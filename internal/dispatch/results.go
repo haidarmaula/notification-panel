@@ -31,10 +31,14 @@ type RecordedResult struct {
 // the provider call. Current ownership/app holds do not discard in-flight results.
 func (s *Execution) RecordResult(ctx context.Context, result *SubmissionResult) (RecordedResult, error) {
 	var recorded RecordedResult
-	if result == nil || result.reservation == nil || !s.owns(result.reservation.lease) || result.reservation.use == nil || !result.reservation.use.Load() || !validResult(result.outcome) {
+	if result == nil || result.reservation == nil {
 		return recorded, ErrExecutionInput
 	}
 	r, out := result.reservation, result.outcome
+	usableReservation := s.owns(r.lease) && r.use != nil && r.use.Load()
+	if !usableReservation || !validResult(out) {
+		return recorded, ErrExecutionInput
+	}
 	encoded, err := json.Marshal(out)
 	if err != nil {
 		return recorded, ErrExecutionInput
@@ -48,19 +52,36 @@ func (s *Execution) RecordResult(ctx context.Context, result *SubmissionResult) 
 		if err := lockDeviceExecutionCampaign(ctx, q, lease); err != nil {
 			return err
 		}
-		installation, err := q.LockResultInstallation(ctx, sqlc.LockResultInstallationParams{ApplicationID: lease.applicationID, InstallationID: r.installationID})
+		installation, err := q.LockResultInstallation(ctx, sqlc.LockResultInstallationParams{
+			ApplicationID:  lease.applicationID,
+			InstallationID: r.installationID,
+		})
 		if err != nil {
 			return executionMissing(err)
 		}
-		binding, err := q.LockResultBinding(ctx, sqlc.LockResultBindingParams{ApplicationID: lease.applicationID, BindingID: r.bindingID})
+		binding, err := q.LockResultBinding(ctx, sqlc.LockResultBindingParams{
+			ApplicationID: lease.applicationID,
+			BindingID:     r.bindingID,
+		})
 		if err != nil {
 			return executionMissing(err)
 		}
-		row, err := q.LockResultDelivery(ctx, sqlc.LockResultDeliveryParams{ApplicationID: lease.applicationID, NotificationID: lease.notificationID, DeliveryID: r.deliveryID, AttemptID: r.attemptID, Generation: lease.generation, OriginEpoch: lease.origin, SourceEpoch: lease.source, Owner: s.owner})
+		row, err := q.LockResultDelivery(ctx, sqlc.LockResultDeliveryParams{
+			ApplicationID:  lease.applicationID,
+			NotificationID: lease.notificationID,
+			DeliveryID:     r.deliveryID,
+			AttemptID:      r.attemptID,
+			Generation:     lease.generation,
+			OriginEpoch:    lease.origin,
+			SourceEpoch:    lease.source,
+			Owner:          s.owner,
+		})
 		if err != nil {
 			return executionMissing(err)
 		}
-		if row.BindingID != r.bindingID || row.InstallationID != r.installationID || row.OwnerUserID != r.ownerUserID || row.OwnerEpoch != r.ownerEpoch {
+		matchesReservation := row.BindingID == r.bindingID && row.InstallationID == r.installationID &&
+			row.OwnerUserID == r.ownerUserID && row.OwnerEpoch == r.ownerEpoch
+		if !matchesReservation {
 			return ErrExecutionHeld
 		}
 		if row.AttemptResolvedAt.Valid {
@@ -79,27 +100,53 @@ func (s *Execution) RecordResult(ctx context.Context, result *SubmissionResult) 
 			increment = 1
 		}
 		updated, err := q.WriteDeliveryResult(ctx, sqlc.WriteDeliveryResultParams{
-			ApplicationID: lease.applicationID, DeliveryID: r.deliveryID, AttemptID: r.attemptID, Generation: lease.generation,
-			OriginEpoch: lease.origin, SourceEpoch: lease.source, Owner: s.owner, Status: desired.Status,
-			ProviderMessageID: desired.ProviderMessageID, ProviderAcceptedAt: desired.ProviderAcceptedAt, FailedAt: desired.FailedAt, TerminalReason: desired.TerminalReason,
-			Disposition: resultText(string(out.Disposition)), Reason: resultText(string(out.Reason)), Fingerprint: fingerprint[:], RecordedAt: row.RecordedAt, NextAttemptAt: desired.NextAttemptAt, VersionIncrement: increment,
+			ApplicationID:      lease.applicationID,
+			DeliveryID:         r.deliveryID,
+			AttemptID:          r.attemptID,
+			Generation:         lease.generation,
+			OriginEpoch:        lease.origin,
+			SourceEpoch:        lease.source,
+			Owner:              s.owner,
+			Status:             desired.Status,
+			ProviderMessageID:  desired.ProviderMessageID,
+			ProviderAcceptedAt: desired.ProviderAcceptedAt,
+			FailedAt:           desired.FailedAt,
+			TerminalReason:     desired.TerminalReason,
+			Disposition:        resultText(string(out.Disposition)),
+			Reason:             resultText(string(out.Reason)),
+			Fingerprint:        fingerprint[:],
+			RecordedAt:         row.RecordedAt,
+			NextAttemptAt:      desired.NextAttemptAt,
+			VersionIncrement:   increment,
 		})
 		if err != nil {
 			return executionMissing(err)
 		}
-		if out.Disposition == fcm.Rejected && out.Reason == fcm.Unregistered && !binding.RetiredAt.Valid && binding.OwnerEpoch == r.ownerEpoch && binding.OwnerUserID == r.ownerUserID &&
-			installation.OwnerEpoch == r.ownerEpoch && installation.OwnerUserID.Valid && installation.OwnerUserID.Int64 == r.ownerUserID {
+		// An unregistered rejection retires the binding only while both the
+		// binding and installation still belong to the reservation's owner.
+		unregistered := out.Disposition == fcm.Rejected && out.Reason == fcm.Unregistered
+		bindingStillOwned := !binding.RetiredAt.Valid && binding.OwnerEpoch == r.ownerEpoch && binding.OwnerUserID == r.ownerUserID
+		installationStillOwned := installation.OwnerEpoch == r.ownerEpoch &&
+			installation.OwnerUserID.Valid && installation.OwnerUserID.Int64 == r.ownerUserID
+		if unregistered && bindingStillOwned && installationStillOwned {
 			if installation.Version == math.MaxInt64 {
 				return ErrExecutionHeld
 			}
-			n, err := q.RetireInstallationBinding(ctx, sqlc.RetireInstallationBindingParams{ApplicationID: lease.applicationID, ID: r.bindingID})
+			n, err := q.RetireInstallationBinding(ctx, sqlc.RetireInstallationBindingParams{
+				ApplicationID: lease.applicationID,
+				ID:            r.bindingID,
+			})
 			if err != nil {
 				return err
 			}
 			if n != 1 {
 				return ErrExecutionUnavailable
 			}
-			_, err = q.AdvanceInvalidatedInstallation(ctx, sqlc.AdvanceInvalidatedInstallationParams{ApplicationID: lease.applicationID, ID: r.installationID, ExpectedVersion: installation.Version})
+			_, err = q.AdvanceInvalidatedInstallation(ctx, sqlc.AdvanceInvalidatedInstallationParams{
+				ApplicationID:   lease.applicationID,
+				ID:              r.installationID,
+				ExpectedVersion: installation.Version,
+			})
 			if err != nil {
 				return executionMissing(err)
 			}
@@ -197,7 +244,10 @@ func resultMutation(row sqlc.LockResultDeliveryRow, out fcm.Outcome, maxAttempts
 			desired.Status = "SENT"
 		}
 	} else if desired.Status == "PENDING" {
-		permanent := out.Disposition == fcm.Rejected && (out.Reason == fcm.Unregistered || out.Reason == fcm.InvalidPayload || configurationFailure(out)) || out.Disposition == fcm.NotSubmitted && (configurationFailure(out) || out.Reason == fcm.InvalidPayload)
+		permanentRejection := out.Disposition == fcm.Rejected &&
+			(out.Reason == fcm.Unregistered || out.Reason == fcm.InvalidPayload || configurationFailure(out))
+		permanentNotSubmitted := out.Disposition == fcm.NotSubmitted && (configurationFailure(out) || out.Reason == fcm.InvalidPayload)
+		permanent := permanentRejection || permanentNotSubmitted
 		reason := ""
 		if permanent {
 			reason = string(out.Reason)
@@ -215,6 +265,7 @@ func resultMutation(row sqlc.LockResultDeliveryRow, out fcm.Outcome, maxAttempts
 			}
 			rounded := next.UTC().Truncate(time.Microsecond)
 			if rounded.Before(next) {
+				// Truncation rounds down; step up so the retry never fires early.
 				rounded = rounded.Add(time.Microsecond)
 			}
 			next = rounded
@@ -231,7 +282,9 @@ func resultMutation(row sqlc.LockResultDeliveryRow, out fcm.Outcome, maxAttempts
 			desired.FailedAt = row.RecordedAt
 		}
 	}
-	changed := desired.Status != row.Status || desired.ProviderMessageID != row.ProviderMessageID || desired.ProviderAcceptedAt != row.ProviderAcceptedAt || desired.FailedAt != row.FailedAt || desired.TerminalReason != row.TerminalReason
+	changed := desired.Status != row.Status || desired.ProviderMessageID != row.ProviderMessageID ||
+		desired.ProviderAcceptedAt != row.ProviderAcceptedAt || desired.FailedAt != row.FailedAt ||
+		desired.TerminalReason != row.TerminalReason
 	return desired, changed
 }
 
@@ -286,15 +339,42 @@ func enqueueDeliveryUpdate(ctx context.Context, q *sqlc.Queries, source delivery
 		return err
 	}
 	return q.InsertDeliveryUpdate(ctx, sqlc.InsertDeliveryUpdateParams{
-		EventID: id, ApplicationID: row.ApplicationID, NotificationID: row.NotificationID,
-		DeliveryID: row.ID, DeliveryVersion: row.DeliveryVersion, OriginEpoch: source.origin,
-		SourceEpoch: source.source, Payload: payload, OccurredAt: at,
+		EventID:         id,
+		ApplicationID:   row.ApplicationID,
+		NotificationID:  row.NotificationID,
+		DeliveryID:      row.ID,
+		DeliveryVersion: row.DeliveryVersion,
+		OriginEpoch:     source.origin,
+		SourceEpoch:     source.source,
+		Payload:         payload,
+		OccurredAt:      at,
 	})
 }
 
 func deliveryProjection(source deliverySource, kind string, row sqlc.NotificationDeliveryIntent, id pgtype.UUID, at time.Time) kafka.ScopedDeliveryUpdated {
 	opened := row.ObservedOpenedAt.Valid || row.Status == "OPENED"
 	delivered := opened || row.ObservedDeliveredAt.Valid || row.Status == "DELIVERED"
-	return kafka.ScopedDeliveryUpdated{SchemaVersion: 2, ApplicationID: source.application.String(), OriginEpoch: source.origin.String(), SourceEpoch: source.source.String(), EventID: id.String(), DeliveryID: row.ID.String(), DeliveryVersion: row.DeliveryVersion, EventKind: kind, NotificationID: row.NotificationID, UserID: row.OwnerUserID, Provider: "FCM", Status: row.Status,
-		ProviderMessageID: eventTextPointer(row.ProviderMessageID), ProviderAcceptedAt: eventTimePointer(row.ProviderAcceptedAt), ObservedDelivered: delivered, ObservedDeliveredAt: eventTimePointer(row.ObservedDeliveredAt), ObservedOpened: opened, ObservedOpenedAt: eventTimePointer(row.ObservedOpenedAt), FailedAt: eventTimePointer(row.FailedAt), Reason: eventTextPointer(row.TerminalReason), OccurredAt: at.UTC().Truncate(time.Microsecond)}
+	return kafka.ScopedDeliveryUpdated{
+		SchemaVersion:       2,
+		ApplicationID:       source.application.String(),
+		OriginEpoch:         source.origin.String(),
+		SourceEpoch:         source.source.String(),
+		EventID:             id.String(),
+		DeliveryID:          row.ID.String(),
+		DeliveryVersion:     row.DeliveryVersion,
+		EventKind:           kind,
+		NotificationID:      row.NotificationID,
+		UserID:              row.OwnerUserID,
+		Provider:            "FCM",
+		Status:              row.Status,
+		ProviderMessageID:   eventTextPointer(row.ProviderMessageID),
+		ProviderAcceptedAt:  eventTimePointer(row.ProviderAcceptedAt),
+		ObservedDelivered:   delivered,
+		ObservedDeliveredAt: eventTimePointer(row.ObservedDeliveredAt),
+		ObservedOpened:      opened,
+		ObservedOpenedAt:    eventTimePointer(row.ObservedOpenedAt),
+		FailedAt:            eventTimePointer(row.FailedAt),
+		Reason:              eventTextPointer(row.TerminalReason),
+		OccurredAt:          at.UTC().Truncate(time.Microsecond),
+	}
 }
