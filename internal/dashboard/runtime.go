@@ -32,7 +32,7 @@ func (r Runtime) Serve(ctx context.Context, mux *http.ServeMux) error {
 		defer cancel()
 		upstream, err := http.NewRequestWithContext(check, http.MethodGet, r.Upstream+"/api/v1/apps", nil)
 		if err != nil {
-			http.Error(w, "unready", 503)
+			http.Error(w, "unready", http.StatusServiceUnavailable)
 			return
 		}
 		upstream.Header.Set("X-API-Key", r.APIKey)
@@ -40,12 +40,12 @@ func (r Runtime) Serve(ctx context.Context, mux *http.ServeMux) error {
 		upstream.Header.Set("X-Forwarded-Proto", "https")
 		response, err := r.Client.Do(upstream)
 		if err != nil {
-			http.Error(w, "unready", 503)
+			http.Error(w, "unready", http.StatusServiceUnavailable)
 			return
 		}
-		defer response.Body.Close()
+		defer func() { _ = response.Body.Close() }()
 		if response.StatusCode != 401 {
-			http.Error(w, "unready", 503)
+			http.Error(w, "unready", http.StatusServiceUnavailable)
 			return
 		}
 		_, _ = io.WriteString(w, "ready\n")
@@ -55,9 +55,9 @@ func (r Runtime) Serve(ctx context.Context, mux *http.ServeMux) error {
 		_, _ = fmt.Fprintln(w, "hello_dashboard_process_up 1")
 	})
 	privateServer := &http.Server{Handler: diagnostics, ReadHeaderTimeout: 2 * time.Second, ReadTimeout: 5 * time.Second, WriteTimeout: 5 * time.Second, IdleTimeout: 10 * time.Second, MaxHeaderBytes: 8192, ErrorLog: log.New(io.Discard, "", 0)}
-	done := make(chan error, 2)
-	go func() { done <- publicServer.Serve(public) }()
-	go func() { done <- privateServer.Serve(private) }()
+	done := make(chan struct{}, 2)
+	go func() { _ = publicServer.Serve(public); done <- struct{}{} }()
+	go func() { _ = privateServer.Serve(private); done <- struct{}{} }()
 	consumed := 0
 	failed := false
 	select {

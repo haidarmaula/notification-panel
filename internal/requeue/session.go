@@ -6,10 +6,11 @@ import (
 	"sync"
 	"time"
 
-	"github.com/jackc/pgx/v5/pgxpool"
 	"hello/internal/deployment"
 	"hello/internal/dispatch"
 	"hello/internal/kafka"
+
+	"github.com/jackc/pgx/v5/pgxpool"
 )
 
 var errSession = errors.New("replay session unavailable")

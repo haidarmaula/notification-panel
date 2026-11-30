@@ -10,12 +10,13 @@ import (
 	"strings"
 	"unicode"
 
-	"github.com/jackc/pgx/v5/pgtype"
-	"github.com/jackc/pgx/v5/pgxpool"
 	"hello/internal/deployment"
 	"hello/internal/dispatch"
 	"hello/internal/jsonobject"
 	"hello/internal/kafka"
+
+	"github.com/jackc/pgx/v5/pgtype"
+	"github.com/jackc/pgx/v5/pgxpool"
 )
 
 // ErrConfiguration deliberately omits decoder, DSN, key and filesystem details.
@@ -95,7 +96,7 @@ func validTopic(value string) bool {
 		return false
 	}
 	for _, r := range value {
-		if !(r >= 'a' && r <= 'z' || r >= 'A' && r <= 'Z' || r >= '0' && r <= '9' || r == '.' || r == '_' || r == '-') {
+		if (r < 'a' || r > 'z') && (r < 'A' || r > 'Z') && (r < '0' || r > '9') && r != '.' && r != '_' && r != '-' {
 			return false
 		}
 	}

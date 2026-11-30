@@ -58,7 +58,7 @@ func TestOnboardingForwardingPreservesConcurrencyAndPolling(t *testing.T) {
 				w.Header().Set("Retry-After", "5")
 				w.Header().Set("Idempotency-Replayed", "true")
 				w.WriteHeader(status)
-				fmt.Fprint(w, `{"data":{}}`)
+				_, _ = fmt.Fprint(w, `{"data":{}}`)
 			})
 			cookie, csrf := signedIn(t, bff)
 			r, err := http.NewRequest(http.MethodPost, bff.URL+"/bff/api"+onboardingTestPath+"/fcm/verify", strings.NewReader(`{}`))
@@ -76,7 +76,7 @@ func TestOnboardingForwardingPreservesConcurrencyAndPolling(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			defer response.Body.Close()
+			defer func() { _ = response.Body.Close() }()
 			if response.StatusCode != status || response.Header.Get("Cache-Control") != "no-store" {
 				t.Fatalf("unexpected response status/cache policy: %d", response.StatusCode)
 			}
@@ -104,7 +104,7 @@ func TestOnboardingRejectsQueriesAndDuplicateConcurrencyHeaders(t *testing.T) {
 			return
 		}
 		calls++
-		fmt.Fprint(w, `{"data":{}}`)
+		_, _ = fmt.Fprint(w, `{"data":{}}`)
 	})
 	cookie, csrf := signedIn(t, bff)
 	for _, variant := range []string{"?unknown=value", "?", "If-Match", "Idempotency-Key"} {
@@ -128,7 +128,7 @@ func TestOnboardingRejectsQueriesAndDuplicateConcurrencyHeaders(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		response.Body.Close()
+		_ = response.Body.Close()
 		if response.StatusCode != http.StatusBadRequest || calls != 0 {
 			t.Fatalf("%s reached upstream or was accepted", variant)
 		}
@@ -147,7 +147,7 @@ func TestOnboardingCredentialBodyLimitIsScoped(t *testing.T) {
 			t.Error(err)
 		}
 		received = len(body)
-		fmt.Fprint(w, `{"data":{}}`)
+		_, _ = fmt.Fprint(w, `{"data":{}}`)
 	})
 	cookie, csrf := signedIn(t, bff)
 	for _, tc := range []struct {
@@ -161,7 +161,7 @@ func TestOnboardingCredentialBodyLimitIsScoped(t *testing.T) {
 	} {
 		received = 0
 		response := request(t, bff, http.MethodPut, "/bff/api"+tc.path, strings.Repeat(" ", tc.size), cookie, csrf)
-		response.Body.Close()
+		_ = response.Body.Close()
 		if response.StatusCode != tc.status || (tc.status == http.StatusOK && received != tc.size) || (tc.status != http.StatusOK && received != 0) {
 			t.Fatalf("%s size %d: status=%d, upstream bytes=%d", tc.path, tc.size, response.StatusCode, received)
 		}

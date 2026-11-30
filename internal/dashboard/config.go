@@ -111,7 +111,7 @@ func protected(path string) ([]byte, error) {
 	if err != nil {
 		return nil, errors.New("cannot open protected file")
 	}
-	defer file.Close()
+	defer func() { _ = file.Close() }()
 	after, err := file.Stat()
 	if err != nil || !os.SameFile(before, after) || after.Mode().Perm()&0o077 != 0 {
 		return nil, errors.New("protected file changed")

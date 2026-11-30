@@ -14,8 +14,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/stretchr/testify/require"
 	"hello/pkg/response"
+
+	"github.com/stretchr/testify/require"
 )
 
 func TestAccessRecordsWireOutcome(t *testing.T) {

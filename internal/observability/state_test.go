@@ -9,8 +9,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/stretchr/testify/require"
 	"hello/internal/fcm"
+
+	"github.com/stretchr/testify/require"
 )
 
 func TestHealthTransitionsAndOutputDeadline(t *testing.T) {
@@ -28,8 +29,8 @@ func TestHealthTransitionsAndOutputDeadline(t *testing.T) {
 	s.draining = true
 	require.Equal(t, "draining", s.reason(now))
 	rd, wr := net.Pipe()
-	defer rd.Close()
-	defer wr.Close()
+	defer func() { _ = rd.Close() }()
+	defer func() { _ = wr.Close() }()
 	drops := 0
 	_, err := BoundedOutput(wr, func() { drops++ }).Write([]byte("log"))
 	require.Error(t, err)

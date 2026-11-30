@@ -7,9 +7,10 @@ import (
 	"strings"
 	"unicode"
 
-	"github.com/jackc/pgx/v5/pgtype"
 	"hello/internal/dispatch"
 	"hello/internal/jsonobject"
+
+	"github.com/jackc/pgx/v5/pgtype"
 )
 
 var errInput = errors.New("invalid replay input")

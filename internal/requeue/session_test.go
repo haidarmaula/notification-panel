@@ -36,8 +36,11 @@ func TestSessionInspectionCannotEnableExecution(t *testing.T) {
 	if !errors.Is(err, dispatch.ErrReplayDenied) || result.Claimed {
 		t.Fatal("inspection session enabled execution")
 	}
-	if s.Close() != nil || s.Close() != nil {
+	if err := s.Close(); err != nil {
 		t.Fatal("empty close failed")
+	}
+	if err := s.Close(); err != nil {
+		t.Fatal("second close failed")
 	}
 }
 func TestStartupErrorsAreSanitized(t *testing.T) {

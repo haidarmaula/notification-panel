@@ -6,8 +6,9 @@ import (
 	"sync"
 	"time"
 
-	"github.com/prometheus/client_golang/prometheus"
 	"hello/internal/kafka"
+
+	"github.com/prometheus/client_golang/prometheus"
 )
 
 type kafkaGroupCollector struct {

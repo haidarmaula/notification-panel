@@ -40,7 +40,7 @@ func request(t *testing.T, server *httptest.Server, method, path, body string, c
 	if err != nil {
 		t.Fatal(err)
 	}
-	t.Cleanup(func() { response.Body.Close() })
+	t.Cleanup(func() { _ = response.Body.Close() })
 	return response
 }
 func anonymous(t *testing.T, bff *httptest.Server) (*http.Cookie, string) {
@@ -49,7 +49,9 @@ func anonymous(t *testing.T, bff *httptest.Server) (*http.Cookie, string) {
 	var out struct {
 		CSRF string `json:"csrfToken"`
 	}
-	json.NewDecoder(r.Body).Decode(&out)
+	if err := json.NewDecoder(r.Body).Decode(&out); err != nil {
+		t.Fatal(err)
+	}
 	if out.CSRF == "" || len(r.Cookies()) != 1 {
 		t.Fatal("missing pre-login CSRF/session")
 	}
@@ -62,7 +64,9 @@ func signedIn(t *testing.T, bff *httptest.Server) (*http.Cookie, string) {
 	var out struct {
 		CSRF string `json:"csrfToken"`
 	}
-	json.NewDecoder(r.Body).Decode(&out)
+	if err := json.NewDecoder(r.Body).Decode(&out); err != nil {
+		t.Fatal(err)
+	}
 	if r.StatusCode != 200 || len(r.Cookies()) != 1 || r.Cookies()[0].Value == old.Value {
 		t.Fatalf("login/session rotation failed: %d", r.StatusCode)
 	}
@@ -70,7 +74,7 @@ func signedIn(t *testing.T, bff *httptest.Server) (*http.Cookie, string) {
 }
 func loginAPI(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Content-Type", "application/json")
-	fmt.Fprint(w, `{"success":true,"data":{"access_token":"old-access","refresh_token":"refresh-one"}}`)
+	_, _ = fmt.Fprint(w, `{"success":true,"data":{"access_token":"old-access","refresh_token":"refresh-one"}}`)
 }
 func TestLoginRejectsCSRFAndKeepsCredentialsPrivate(t *testing.T) {
 	_, bff := fixture(t, loginAPI)
@@ -80,7 +84,9 @@ func TestLoginRejectsCSRFAndKeepsCredentialsPrivate(t *testing.T) {
 	}
 	r := request(t, bff, "POST", "/bff/login", `{"email":"staff@example.invalid","password":"test-only"}`, cookie, csrf)
 	var raw map[string]any
-	json.NewDecoder(r.Body).Decode(&raw)
+	if err := json.NewDecoder(r.Body).Decode(&raw); err != nil {
+		t.Fatal(err)
+	}
 	text := fmt.Sprint(raw)
 	if strings.Contains(text, "access") || strings.Contains(text, "refresh") || strings.Contains(text, "private-key") {
 		t.Fatal("credentials exposed")
@@ -96,7 +102,7 @@ func TestLoginRejectsCSRFAndKeepsCredentialsPrivate(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer response.Body.Close()
+	defer func() { _ = response.Body.Close() }()
 	if response.StatusCode != 403 {
 		t.Fatal(response.StatusCode)
 	}
@@ -112,12 +118,12 @@ func TestConcurrentRequestsRotateRefreshOnce(t *testing.T) {
 			loginAPI(w, r)
 		case "/api/v1/auth/refresh":
 			refreshes.Add(1)
-			fmt.Fprint(w, `{"data":{"access_token":"new-access","refresh_token":"refresh-two"}}`)
+			_, _ = fmt.Fprint(w, `{"data":{"access_token":"new-access","refresh_token":"refresh-two"}}`)
 		default:
 			if r.Header.Get("Authorization") == "Bearer old-access" {
 				w.WriteHeader(401)
 			} else {
-				fmt.Fprint(w, `{"success":true,"data":{"items":[]}}`)
+				_, _ = fmt.Fprint(w, `{"success":true,"data":{"items":[]}}`)
 			}
 		}
 	})
@@ -145,7 +151,7 @@ func TestUncertainRefreshInvalidatesSessionWithoutReplay(t *testing.T) {
 		case "/api/v1/auth/refresh":
 			refreshes.Add(1)
 			connection, _, _ := w.(http.Hijacker).Hijack()
-			connection.Close()
+			_ = connection.Close()
 		default:
 			w.WriteHeader(401)
 		}

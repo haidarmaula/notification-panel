@@ -20,7 +20,7 @@ type output struct {
 func (o *output) Write(data []byte) (int, error) {
 	if d, ok := o.writer.(interface{ SetWriteDeadline(time.Time) error }); ok {
 		if d.SetWriteDeadline(time.Now().Add(250*time.Millisecond)) == nil {
-			defer d.SetWriteDeadline(time.Time{})
+			defer func() { _ = d.SetWriteDeadline(time.Time{}) }()
 		}
 	}
 	n, err := o.writer.Write(data)

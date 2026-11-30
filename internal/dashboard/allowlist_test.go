@@ -119,7 +119,7 @@ func TestRegistryConditionalHeadersAndETagAreForwarded(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			defer response.Body.Close()
+			defer func() { _ = response.Body.Close() }()
 			if response.StatusCode != http.StatusOK || response.Header.Get("ETag") != `"actual-upstream-tag"` {
 				t.Fatalf("response status/ETag = %d/%q", response.StatusCode, response.Header.Get("ETag"))
 			}
@@ -135,12 +135,12 @@ func TestSelfPasswordWrongCurrentPasswordDoesNotRefreshOrLogout(t *testing.T) {
 			loginAPI(w, r)
 		case "/api/v1/auth/refresh":
 			refreshes++
-			fmt.Fprint(w, `{"data":{"access_token":"fresh-access","refresh_token":"fresh-refresh"}}`)
+			_, _ = fmt.Fprint(w, `{"data":{"access_token":"fresh-access","refresh_token":"fresh-refresh"}}`)
 		case "/api/v1/profile/password":
 			passwordCalls++
 			w.Header().Set("Content-Type", "application/json")
 			w.WriteHeader(http.StatusUnauthorized)
-			fmt.Fprint(w, `{"success":false,"message":"current password is incorrect"}`)
+			_, _ = fmt.Fprint(w, `{"success":false,"message":"current password is incorrect"}`)
 		default:
 			t.Errorf("unexpected upstream route %s", r.URL.Path)
 		}
@@ -166,7 +166,7 @@ func TestSelfPasswordDomain401AfterRefreshDoesNotDiscardSession(t *testing.T) {
 			loginAPI(w, r)
 		case "/api/v1/auth/refresh":
 			refreshes++
-			fmt.Fprint(w, `{"data":{"access_token":"fresh-access","refresh_token":"fresh-refresh"}}`)
+			_, _ = fmt.Fprint(w, `{"data":{"access_token":"fresh-access","refresh_token":"fresh-refresh"}}`)
 		case "/api/v1/profile/password":
 			passwordCalls++
 			if r.Header.Get("Authorization") == "Bearer old-access" {
@@ -175,7 +175,7 @@ func TestSelfPasswordDomain401AfterRefreshDoesNotDiscardSession(t *testing.T) {
 			}
 			w.Header().Set("Content-Type", "application/json")
 			w.WriteHeader(http.StatusUnauthorized)
-			fmt.Fprint(w, `{"success":false,"message":"current password is incorrect"}`)
+			_, _ = fmt.Fprint(w, `{"success":false,"message":"current password is incorrect"}`)
 		default:
 			t.Errorf("unexpected upstream route %s", r.URL.Path)
 		}
@@ -200,7 +200,7 @@ func TestSelfPasswordSuccessClearsSession(t *testing.T) {
 			t.Errorf("unexpected upstream route %s", r.URL.Path)
 		}
 		w.Header().Set("Content-Type", "application/json")
-		fmt.Fprint(w, `{"success":true,"message":"password updated successfully","data":null}`)
+		_, _ = fmt.Fprint(w, `{"success":true,"message":"password updated successfully","data":null}`)
 	})
 	cookie, csrf := signedIn(t, bff)
 	response := request(t, bff, http.MethodPatch, "/bff/api/profile/password", `{"current_password":"old","new_password":"replacement"}`, cookie, csrf)

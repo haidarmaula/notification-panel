@@ -65,7 +65,7 @@ func New(config Config, client *http.Client) (*Server, error) {
 	if config.Development && (origin.Scheme != "http" || (origin.Hostname() != "127.0.0.1" && origin.Hostname() != "localhost")) {
 		return nil, errors.New("development requires loopback HTTP")
 	}
-	if origin.Scheme != "https" && !(config.Development && origin.Scheme == "http" && (origin.Hostname() == "127.0.0.1" || origin.Hostname() == "localhost")) {
+	if origin.Scheme != "https" && (!config.Development || origin.Scheme != "http" || (origin.Hostname() != "127.0.0.1" && origin.Hostname() != "localhost")) {
 		return nil, errors.New("dashboard requires HTTPS")
 	}
 	upstream, err := url.Parse(config.Upstream)
@@ -356,7 +356,7 @@ func (s *Server) callWithHeaders(r *http.Request, method, path, query string, bo
 	}
 	request.Header.Set("X-API-Key", s.config.APIKey)
 	request.Header.Set("Accept", "application/json")
-	if body != nil && len(body) > 0 {
+	if len(body) > 0 {
 		request.Header.Set("Content-Type", "application/json")
 	}
 	if token != "" {
@@ -383,7 +383,7 @@ func (s *Server) callWithHeaders(r *http.Request, method, path, query string, bo
 	if err != nil {
 		return 0, nil, nil, err
 	}
-	defer response.Body.Close()
+	defer func() { _ = response.Body.Close() }()
 	raw, err := io.ReadAll(io.LimitReader(response.Body, responseLimit+1))
 	if len(raw) > responseLimit {
 		return 0, nil, nil, errors.New("upstream response too large")

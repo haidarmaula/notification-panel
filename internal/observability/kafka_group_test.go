@@ -7,8 +7,9 @@ import (
 	"net/http/httptest"
 	"testing"
 
-	"github.com/stretchr/testify/require"
 	"hello/internal/kafka"
+
+	"github.com/stretchr/testify/require"
 )
 
 func TestKafkaGroupScrapeOmitsLagWithoutValidCheckpoint(t *testing.T) {

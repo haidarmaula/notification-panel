@@ -113,7 +113,7 @@ func TestDeployedRuntimeRequiresMTLSAndShutsDownCleanly(t *testing.T) {
 			t.Fatal(err)
 		}
 		address := listener.Addr().String()
-		listener.Close()
+		_ = listener.Close()
 		return address
 	}
 	publicAddress, privateAddress := freeAddress(), freeAddress()
@@ -142,7 +142,7 @@ func TestDeployedRuntimeRequiresMTLSAndShutsDownCleanly(t *testing.T) {
 	for range 50 {
 		response, err := client.Get("https://" + privateAddress + "/readyz")
 		if err == nil {
-			response.Body.Close()
+			_ = response.Body.Close()
 			if response.StatusCode == 200 {
 				ready = true
 				break
@@ -157,7 +157,7 @@ func TestDeployedRuntimeRequiresMTLSAndShutsDownCleanly(t *testing.T) {
 	defer anonymousTransport.CloseIdleConnections()
 	anonymousClient := &http.Client{Transport: anonymousTransport, Timeout: time.Second}
 	if response, err := anonymousClient.Get("https://" + publicAddress + "/bff/session"); err == nil {
-		response.Body.Close()
+		_ = response.Body.Close()
 		t.Fatal("unauthenticated TLS client reached BFF")
 	}
 	request, _ := http.NewRequest("GET", "https://"+publicAddress+"/bff/session", nil)
@@ -167,7 +167,7 @@ func TestDeployedRuntimeRequiresMTLSAndShutsDownCleanly(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	response.Body.Close()
+	_ = response.Body.Close()
 	if response.StatusCode != 200 || !response.Cookies()[0].Secure {
 		t.Fatal("verified gateway session failed")
 	}
