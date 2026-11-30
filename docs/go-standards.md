@@ -18,6 +18,10 @@ references on demand rather than the entire collection for each task.
   read clearly; an `is`/`has`/`can` prefix is not mandatory. Persisted audit labels,
   SQL names and public JSON identifiers remain contracts, even if their naming
   differs from new Go conventions.
+- External contracts are frozen during style work: API response shapes, database
+  schema and migrations, Kafka key formats, registered audit action values and
+  persisted SQL/JSON labels. Internal structure may change; contract changes are
+  separate justified work.
 - Prefer small consumer-owned interfaces when substitution is useful. Do not
   mechanically add interfaces, generics, functional options or configuration
   structs to satisfy a numerical parameter-count rule.
@@ -27,6 +31,24 @@ references on demand rather than the entire collection for each task.
 - Prefer the standard library and existing dependencies. Skill examples and tool
   prerequisites do not authorize installations. Dependency additions/upgrades
   must be deliberate, in scope and reviewed; never run broad `go get -u` cleanup.
+
+## chi benchmark patterns
+
+The go-chi/chi repository is the style benchmark for handwritten Go. Adopt its
+transferable patterns: name-first Godoc on all exported symbols, one concern per
+file, short receiver names, standard Go naming, table-driven tests with `t.Run`
+and `t.Helper()`, and goimports formatting.
+
+Four chi traits are library-specific and must not be copied into this application:
+
+- Stdlib-only dependencies: this backend needs pgx, Kafka, Firebase and the other
+  existing direct dependencies.
+- Panic on setup misuse: chi panics at construction; HTTP handlers and services
+  here return errors and never panic on the request path.
+- Unwrapped sentinel errors: application errors carry diagnostic context per the
+  error rules below; chi's bare sentinels are not the model.
+- chi middleware signatures: the repository keeps its own middleware stack;
+  `func(http.Handler) http.Handler` applies only where a chi router is used.
 
 ## Values and generated code
 
@@ -79,9 +101,11 @@ references on demand rather than the entire collection for each task.
   Preserve personal names, technical identifiers and historical conversation
   records. Translating documentation does not authorize changing runtime wire
   messages or a product's localisation contract.
-- Document exported packages, types and functions concisely. Explain purpose,
-  invariants, ownership, cancellation, failures and unusual tradeoffs when useful;
-  avoid comments that merely repeat declarations.
+- Every exported symbol (package, type, func, method, const, var) carries a
+  name-first Godoc comment opening with the symbol name and stating its purpose
+  in one sentence, in the style of go-chi/chi. Extend with invariants, ownership,
+  cancellation, failures or unusual tradeoffs only when useful. Unexported
+  symbols get comments only for non-obvious WHY; function bodies stay sparse.
 - Do not require Parameters/Returns/Example boilerplate on every function. Add
   runnable examples for non-obvious contracts. Never invent rationale, benchmark
   claims, examples or Playground links.
@@ -101,23 +125,37 @@ references on demand rather than the entire collection for each task.
   execution, not correctness.
 - Use isolated opt-in integration fixtures. Do not add `t.Parallel()` to shared
   database/Kafka fixtures without proving isolation. Individual and table-driven
-  tests are both valid; choose useful names and failure reports.
+  tests are both valid; choose useful names and failure reports. Prefer
+  table-driven tests with `t.Run` subtests and `t.Helper()` helpers for new or
+  touched tests; retain testify and mockery rather than rewriting existing tests
+  to stdlib for resemblance alone.
 - Required CI checks remain formatting, module verification, build, unit tests,
   vet and reachable vulnerability scanning. Unit CI uses `-race`; the pinned skill
   snapshot is checked offline for drift. Never skip tests, weaken assertions or
   suppress scanner/network failures to obtain a green result.
 - Additional linters, coverage thresholds and leak-checking dependencies need a
-  separate measured rollout. This adoption does not claim they are enforced.
+  separate measured rollout. The agreed next step is golangci-lint (revive
+  `exported`, goimports, errcheck, staticcheck, govet, unused) configured after
+  the pilot review: strict for new code, baseline for existing code.
 - Review clarity, correctness, security, concurrency, tests and operational behavior.
   Use parallel agents when an applicable workflow calls for them and independent
   work justifies the cost; avoid duplicated context and reviews.
 - Commit coherent changes directly to `main` with scoped Conventional Commits.
   Preserve unrelated user work; do not introduce an unsolicited branch/PR/push flow.
+  The authorized chi-style sweep is the exception: it works on
+  `refactor/go-style-chi` and lands each reviewed feature batch on `main` by
+  fast-forward, rebasing routinely and running full CI before each landing.
 
 ## Adoption workflow
 
 For each change, identify its boundary, read the applicable skills, implement a
 focused slice, review the diff and run appropriate checks. Update matching API,
 schema or operational docs. Fix touched violations where safe and record broader
-issues separately. The next code-quality audit should start with modern
-`internal/dispatch` and `internal/installation`, then address other packages by risk.
+issues separately.
+
+The chi-style sweep proceeds smallest to largest, shared packages before their
+consumers: auth (pilot) → profile → pkg/authz/middleware/repository → staff →
+cmd → applications. The naming roadmap M15–M27 in `code-review.md` is folded into
+the sweep. A feature is done when every exported symbol has name-first Godoc
+(revive `exported` passes), gofmt/goimports are clean, `go test -race` is green,
+no frozen contract changed and related `code-review.md` findings are updated.
