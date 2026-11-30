@@ -9,29 +9,15 @@ import (
 	"hello/pkg/response"
 )
 
-// contextKey is the private type used for context keys owned by this package.
-//
-// It exists so that keys set by this middleware cannot collide with keys set
-// by other packages. See auditContextKey in audit.go for the rationale; the
-// two types are intentionally distinct and must not be merged.
+// contextKey is a private key type distinct from auditContextKey in audit.go;
+// the separation prevents collisions between context namespaces and must
+// not be merged.
 type contextKey string
 
-// UserContextKey is the context key under which the parsed access token
-// claims are stored.
-//
-// The value is a *token.AccessClaims set by JWTMiddleware.Use and read by
-// the audit package's GetStaffID helper and by any handler that needs the
-// authenticated staff user's identity. It is exported because those
-// consumers live in different packages; callers within this repository
-// should read it through audit.GetStaffID or a similar helper rather than
-// performing a direct type assertion, so that the representation can change
-// in one place.
-//
-// The value is absent on requests that did not pass through JWTMiddleware —
-// for example, endpoints that are only gated by the API key middleware (the
-// login endpoint itself). Handlers that require an authenticated staff user
-// should always check the second return value of a type assertion rather
-// than assuming presence.
+// UserContextKey stores the parsed *token.AccessClaims set by JWTMiddleware.
+// It is absent on requests that skip JWT (for example login); consumers must
+// check the type assertion's ok value and should read through helpers such
+// as audit.GetStaffID so the representation can change in one place.
 const UserContextKey = contextKey("staff")
 
 // StaffSessionChecker resolves current database authority for a signed family.
@@ -39,11 +25,14 @@ type StaffSessionChecker interface {
 	SessionActive(context.Context, int64, string) (bool, error)
 }
 
+// JWTMiddleware verifies the access credential and the current database
+// session before passing claims downstream.
 type JWTMiddleware struct {
 	tokenManager *token.TokenManager
 	staffChecker StaffSessionChecker
 }
 
+// NewJWTMiddleware returns a JWTMiddleware bound to manager and checker.
 func NewJWTMiddleware(manager *token.TokenManager, checker StaffSessionChecker) *JWTMiddleware {
 	return &JWTMiddleware{tokenManager: manager, staffChecker: checker}
 }

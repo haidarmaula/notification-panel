@@ -1,10 +1,3 @@
-// Package middleware provides composable HTTP middleware for the
-// notification-panel API. Each middleware in this package follows the
-// http.HandlerFunc decorator pattern and is safe for concurrent use.
-//
-// This file (audit.go) declares the AuditMiddleware which is responsible
-// for extracting request-scoped attributes consumed by the audit
-// subsystem: the client IP address and the raw User-Agent header.
 package middleware
 
 import (
@@ -14,88 +7,41 @@ import (
 	"strings"
 )
 
-// auditContextKey is the private type used for audit-related context keys.
-//
-// It exists to prevent collisions with other context-key namespaces. Go's
-// context package deliberately treats keys as opaque; two keys with the same
-// underlying string value but different static types are still distinct, so
-// declaring a dedicated type here (as opposed to reusing a shared
-// contextKey type) ensures that an audit key can never accidentally match a
-// key from another middleware package. Do not merge this type with the
-// contextKey type declared in jwt.go — the separation is the mechanism.
+// auditContextKey is a private key type distinct from contextKey in jwt.go;
+// the separation prevents collisions between context namespaces and must
+// not be merged.
 type auditContextKey string
 
-// AuditIPKey is the context key under which the resolved client IP is stored.
-//
-// The value is a string set by AuditMiddleware.Use and read by the audit
-// package's GetIP helper. It is exported because the audit package, which
-// lives in a different import path, needs to reference it; callers outside
-// of the audit subsystem should retrieve the value through that helper
-// rather than reading the context directly.
+// AuditIPKey stores the resolved client IP string; read it through the audit
+// package's GetIP helper rather than directly.
 const AuditIPKey auditContextKey = "audit_ip"
 
-// AuditUserAgentKey is the context key under which the raw User-Agent header
-// is stored.
-//
-// The value is a string set by AuditMiddleware.Use and read by the audit
-// package's GetUserAgent helper. As with AuditIPKey, direct reads are
-// discouraged outside the audit package.
+// AuditUserAgentKey stores the raw User-Agent string; read it through the
+// audit package's GetUserAgent helper rather than directly.
 const AuditUserAgentKey auditContextKey = "audit_user_agent"
 
-// AuditMiddleware records request-scoped attributes needed by the audit
-// subsystem: the client IP address and the raw User-Agent header.
-//
-// It performs no logging and makes no authorization decisions. Its sole
-// purpose is to extract these two attributes from the incoming request and
-// attach them to the request context so that downstream handlers — and
-// ultimately the audit service — can read them without re-parsing the
-// request. Placing this work in middleware keeps the extraction logic (in
-// particular, the X-Forwarded-For handling) in one place instead of being
-// duplicated in every audit call site.
-//
-// The middleware is stateless after construction apart from its IPHeader
-// and TrustedProxies configuration fields and is safe for concurrent use.
+// AuditMiddleware attaches the client IP and raw User-Agent to the request
+// context for the audit subsystem. It performs no logging and no
+// authorization, and never rejects a request.
 type AuditMiddleware struct {
 	// VerifiedClientIP uses the authenticated API gateway policy when deployed.
 	VerifiedClientIP func(*http.Request) string
 
-	// IPHeader is the name of the HTTP header from which the client IP is
-	// read. It is exported so that deployments with a non-standard proxy
-	// configuration can override the default without editing this package.
-	// An empty value causes the middleware to skip header-based lookup and
-	// fall back to RemoteAddr.
+	// IPHeader names the client-IP header; empty skips header lookup and
+	// falls back to RemoteAddr.
 	IPHeader string
 
-	// TrustedProxies is the set of CIDR ranges whose members are considered
-	// trusted reverse proxies. The X-Forwarded-For header is honoured only
-	// when the immediate peer (r.RemoteAddr) belongs to one of these
-	// ranges. When the peer is not trusted, the header is ignored entirely
-	// and the peer address itself is used — this closes the IP-spoofing
-	// vector that exists when the service is reachable directly (see C5 in
-	// code-review.md).
-	//
-	// A nil or empty slice means no peer is trusted, in which case the
-	// header is never consulted and every request is attributed to its
-	// immediate peer. Use DefaultTrustedProxies to obtain a sensible
-	// default covering loopback and the RFC 1918 private ranges.
-	//
-	// Entries that are nil are skipped during iteration; callers are not
-	// required to filter them.
+	// TrustedProxies lists CIDRs whose members may supply X-Forwarded-For.
+	// An untrusted peer's header is ignored entirely, closing the IP-spoofing
+	// vector when the service is reachable directly. Nil or empty trusts no
+	// peer; nil entries are skipped.
 	TrustedProxies []*net.IPNet
 }
 
-// NewAuditMiddleware constructs an AuditMiddleware configured to read the
-// client IP from the X-Forwarded-For header and to trust only the loopback
-// and RFC 1918 private address ranges as proxies.
-//
-// The default trust set is deliberately conservative: it covers the
-// addresses typically used by sidecars, container bridges, and same-host
-// proxies, but it does not extend to public ranges. A deployment that
-// terminates at a public-IP proxy must override TrustedProxies after
-// construction; a deployment that is exposed directly to the internet
-// should leave TrustedProxies empty so the header is never consulted.
-//
-// The returned middleware is safe for concurrent use.
+// NewAuditMiddleware returns an AuditMiddleware reading X-Forwarded-For and
+// trusting only loopback and RFC 1918 ranges. Deployments behind a public-IP
+// proxy must override TrustedProxies; directly exposed deployments should
+// leave it empty.
 func NewAuditMiddleware() *AuditMiddleware {
 	return &AuditMiddleware{
 		IPHeader:       "X-Forwarded-For",
@@ -103,21 +49,9 @@ func NewAuditMiddleware() *AuditMiddleware {
 	}
 }
 
-// DefaultTrustedProxies returns the default set of CIDR ranges whose
-// members are considered trusted reverse proxies.
-//
-// The returned slice contains the IPv4 and IPv6 loopback ranges
-// (127.0.0.0/8, ::1/128), the three RFC 1918 IPv4 private ranges
-// (10.0.0.0/8, 172.16.0.0/12, 192.168.0.0/16), and the IPv6 unique-local
-// range (fc00::/7). These cover the addresses used by Docker bridge
-// networks, Kubernetes pod networks, and same-host reverse proxies, which
-// is the common deployment topology for this service.
-//
-// A fresh slice is returned on every call; callers may append to or
-// otherwise mutate the result without affecting subsequent callers.
-// Entries that fail to parse are silently skipped — with the hardcoded
-// values above this never happens in practice, but the guard keeps the
-// function total.
+// DefaultTrustedProxies returns a fresh slice of loopback, RFC 1918 and
+// IPv6 unique-local CIDRs — the common sidecar/bridge/same-host topology.
+// Callers may mutate the result; unparseable entries are skipped.
 func DefaultTrustedProxies() []*net.IPNet {
 	cidrs := []string{
 		"127.0.0.0/8",
@@ -138,36 +72,9 @@ func DefaultTrustedProxies() []*net.IPNet {
 	return out
 }
 
-// Use wraps next with audit-context injection.
-//
-// On every request the middleware resolves the client IP from the configured
-// header (subject to the TrustedProxies check), reads the raw User-Agent
-// string, and stores both on a copy of the request context. The augmented
-// context is propagated to next via r.WithContext; the original request is
-// not mutated.
-//
-// # Failure behaviour
-//
-// The middleware never rejects a request. If the IP cannot be determined,
-// an empty string is recorded; if the User-Agent header is absent, an empty
-// string is recorded. Downstream audit entries with empty values are
-// legitimate — for example, when an action is triggered by an internal job
-// rather than an HTTP request — and are not treated as errors.
-//
-// # Trust behaviour
-//
-// The X-Forwarded-For header is consulted only when the immediate peer
-// (r.RemoteAddr) is itself a trusted proxy. In that case the header is
-// walked from right to left, skipping any intermediate entries that are
-// also trusted proxies, and the first untrusted address encountered is
-// returned. When the peer is not trusted, the header is ignored entirely
-// and the peer address itself is used — this prevents an attacker who can
-// reach the service directly from forging the recorded IP.
-//
-// # Concurrency
-//
-// The returned handler is safe for concurrent use. It does not mutate the
-// receiver and does not share mutable state across requests.
+// Use wraps next with audit-context injection. The resolved IP (trusted-proxy
+// check applied) and raw User-Agent are stored on a context copy; missing
+// values become empty strings, which downstream audit entries accept.
 func (m *AuditMiddleware) Use(next http.HandlerFunc) http.HandlerFunc {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		var ip string
@@ -183,48 +90,12 @@ func (m *AuditMiddleware) Use(next http.HandlerFunc) http.HandlerFunc {
 	})
 }
 
-// extractClientIP resolves the client's IP address from the request,
-// trusting the X-Forwarded-For header only when the immediate peer is a
-// trusted proxy.
-//
-// # Trust model
-//
-// The function is deliberately conservative. It first parses the immediate
-// peer address from r.RemoteAddr. If that address cannot be parsed, or if
-// it does not fall within any of the supplied trusted CIDR ranges, the
-// header is ignored and the peer address is returned verbatim. This means
-// a deployment that is reachable directly — with no proxy in front — will
-// never have its recorded IP influenced by a client-supplied header, which
-// is the vulnerability described as C5 in code-review.md.
-//
-// When the peer is trusted, the header (if present and non-empty) is
-// parsed as a standard X-Forwarded-For list of comma-separated addresses.
-// The list is walked from right to left; entries that are themselves
-// trusted proxies are skipped, and the first untrusted address encountered
-// is returned as the client. This right-to-left walk is what makes the
-// function robust against a client that prepends arbitrary addresses to
-// the header: those entries are never reached unless every proxy between
-// the client and the service has also been marked as trusted.
-//
-// Malformed entries within the header are skipped rather than aborting
-// the walk, on the assumption that a partially-correct value is more
-// useful for auditing than an empty one. If every entry in the header is
-// either malformed or a trusted proxy, the function falls back to the
-// peer address.
-//
-// # Fallback
-//
-// When the header is absent, unparseable, or untrusted, the function falls
-// back to r.RemoteAddr, which for a Go HTTP server is a "host:port" string.
-// The port is stripped with net.SplitHostPort; if parsing fails — which can
-// happen for unusual listeners — the raw RemoteAddr is returned unmodified
-// rather than discarded, on the assumption that a partially-correct value
-// is more useful for debugging than an empty one.
-//
-// An empty header argument disables header lookup entirely; the peer
-// address is always returned. This is the behaviour callers should rely on
-// when TrustedProxies is empty or when header-based resolution has been
-// deliberately disabled.
+// extractClientIP resolves the client IP, consulting the header only when
+// the immediate peer is a trusted proxy. The chain is walked right to left,
+// skipping trusted entries, so a client cannot prepend forged addresses.
+// Malformed entries are skipped; an absent, unparseable or untrusted header
+// falls back to the peer address, keeping a partially-correct value for
+// auditing rather than discarding it.
 func extractClientIP(r *http.Request, header string, trusted []*net.IPNet) string {
 	peerIP := peerIPFromRemoteAddr(r.RemoteAddr)
 
@@ -269,13 +140,8 @@ func extractClientIP(r *http.Request, header string, trusted []*net.IPNet) strin
 	return peerIP.String()
 }
 
-// peerIPFromRemoteAddr parses the IP portion out of a Go HTTP server's
-// RemoteAddr string, which is conventionally formatted as "host:port".
-//
-// If the string cannot be split with net.SplitHostPort — for example,
-// because a custom listener supplied a bare address — the raw value is
-// passed to net.ParseIP directly. The return value is nil when the string
-// does not contain a recognisable IPv4 or IPv6 address in either form.
+// peerIPFromRemoteAddr parses the IP out of a "host:port" RemoteAddr,
+// falling back to the raw value for bare addresses; nil when unparseable.
 func peerIPFromRemoteAddr(remoteAddr string) net.IP {
 	host, _, err := net.SplitHostPort(remoteAddr)
 	if err != nil {
@@ -284,12 +150,8 @@ func peerIPFromRemoteAddr(remoteAddr string) net.IP {
 	return net.ParseIP(host)
 }
 
-// isTrustedProxy reports whether ip falls within any of the supplied CIDR
-// ranges.
-//
-// A nil ip never matches. Nil entries within trusted are skipped. An empty
-// or nil trusted slice returns false for every input, which is the intended
-// behaviour when no proxies are trusted.
+// isTrustedProxy reports whether ip falls in any supplied CIDR. A nil ip or
+// nil/empty trusted set never matches; nil entries are skipped.
 func isTrustedProxy(ip net.IP, trusted []*net.IPNet) bool {
 	if ip == nil {
 		return false
