@@ -1,23 +1,7 @@
-// Package response provides helpers for writing standardized JSON HTTP
-// responses from the Notification Panel API server.
-//
-// Every handler in the codebase emits responses through this package so that
-// clients can rely on a single, stable envelope shape:
-//
-//	{
-//	  "success": true,
-//	  "message": "optional human-readable note",
-//	  "data":    { ... } // omitted when nil
-//	}
-//
-// The envelope is deliberately minimal: transport-level concerns (status
-// code, Content-Type) stay in the HTTP layer, while application-level
-// concerns (the payload and an optional message) live in the JSON body. This
-// keeps client-side decoding uniform and avoids duplicating status-code
-// semantics inside the body.
-//
-// The package is stateless and therefore safe for concurrent use from any
-// number of handler goroutines.
+// Package response writes the canonical JSON envelope shared by every HTTP
+// handler: {"success": bool, "message": string (omitted when empty),
+// "data": any (omitted when nil)}. Success is derived from the status code
+// and always present. The package is stateless and concurrency-safe.
 package response
 
 import (
@@ -25,35 +9,16 @@ import (
 	"net/http"
 )
 
-// APIResponse is the canonical JSON envelope returned by all HTTP handlers in
-// the Notification Panel API.
-//
-// Fields are tagged with omitempty where the absence of a value is
-// meaningful:
-//
-//   - Message is omitted when empty, so clients can distinguish "no message"
-//     from "empty message".
-//   - Data is omitted when nil, keeping error responses terse and avoiding
-//     the awkward `"data": null` on endpoints that have nothing to return.
-//
-// Success is never omitted — it is always serialized as a boolean so that
-// clients can branch on a single, always-present field rather than inferring
-// success from the HTTP status alone.
+// APIResponse is the canonical JSON envelope. Message and Data are omitted
+// when empty/nil; Success is always serialized so clients can branch on it.
 type APIResponse struct {
-	// Success indicates whether the request was handled successfully. It is
-	// derived from the HTTP status code by JSON (status < 400) and is not
-	// set independently by callers.
+	// Success is derived from the HTTP status (status < 400), not set by callers.
 	Success bool `json:"success"`
 
-	// Message is an optional human-readable string accompanying the response.
-	// It is omitted from the JSON body when empty. Callers typically populate
-	// it with a short success note or a domain error description; it is not
-	// intended to carry machine-parseable error codes.
+	// Message is an optional human-readable note, not a machine-parseable code.
 	Message string `json:"message,omitempty"`
 
-	// Data is the response payload. It is omitted from the JSON body when
-	// nil. Any JSON-serializable value is accepted; typed structs, slices,
-	// and maps are the expected inputs.
+	// Data is the response payload; any JSON-serializable value is accepted.
 	Data any `json:"data,omitempty"`
 }
 
