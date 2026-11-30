@@ -40,7 +40,11 @@ func TestBusinessApplicationScopeMigration(t *testing.T) {
 	tx, err := pool.BeginTx(ctx, pgx.TxOptions{IsoLevel: pgx.Serializable})
 	require.NoError(t, err)
 	defer func() { _ = tx.Rollback(context.Background()) }()
-	exec := func(sql string, args ...any) { t.Helper(); _, e := tx.Exec(ctx, sql, args...); require.NoError(t, e) }
+	exec := func(sql string, args ...any) {
+		t.Helper()
+		_, e := tx.Exec(ctx, sql, args...)
+		require.NoError(t, e)
+	}
 	id := func(sql string, args ...any) int64 {
 		t.Helper()
 		var n int64
@@ -57,7 +61,11 @@ func TestBusinessApplicationScopeMigration(t *testing.T) {
 		exec("ROLLBACK TO SAVEPOINT scope_case")
 		exec("RELEASE SAVEPOINT scope_case")
 	}
-	tables := []string{"users", "device_tokens", "templates", "segments", "segment_members", "notifications", "upload_batches", "upload_batch_rows", "notification_targets", "notification_deliveries", "notification_reads"}
+	tables := []string{
+		"users", "device_tokens", "templates", "segments", "segment_members",
+		"notifications", "upload_batches", "upload_batch_rows", "notification_targets",
+		"notification_deliveries", "notification_reads",
+	}
 	snapshot := func(withOwner bool) string {
 		t.Helper()
 		v := map[string]json.RawMessage{}

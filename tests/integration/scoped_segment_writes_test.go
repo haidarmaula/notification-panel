@@ -28,6 +28,8 @@ func (f segmentWriteFixture) BeginTx(ctx context.Context, _ pgx.TxOptions) (pgx.
 }
 
 func TestScopedSegmentWrites(t *testing.T) {
+	// Fixture: one rollback-only transaction; exec/number/request helpers
+	// share it, so every phase below sees the previous phase's writes.
 	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
 	defer cancel()
 	pool, err := database.New(ctx, databaseURL)
@@ -70,6 +72,7 @@ func TestScopedSegmentWrites(t *testing.T) {
 		require.Equal(t, status, w.Code, w.Body.String())
 		return w
 	}
+	// Phase: segment CRUD scoping, member conflicts and audit rollback.
 	request(http.MethodPost, base, `{"name":"Audience"}`, 409)
 	// The production schema only accepts PROVISIONING. Exercise the future
 	// ACTIVE path inside this rollback-only transaction.
@@ -159,6 +162,7 @@ func TestScopedSegmentWrites(t *testing.T) {
 		require.Zero(t, number("SELECT count(*) FROM notification_targets WHERE notification_id=$1", campaignID))
 		require.EqualValues(t, 2, number("SELECT count(*) FROM audit_logs WHERE application_id=$1 AND action IN ('NOTIFICATION_UPDATE','NOTIFICATION_DELETE')", appID))
 
+		// Phase: template lifecycle — foreign scoping, audit rollback, retirement.
 		templates := "/api/v1/apps/" + public + "/templates"
 		templatePath := fmt.Sprintf("%s/%d", templates, template)
 		foreignTemplatePath := fmt.Sprintf("%s/%d", templates, foreignTemplate)
@@ -178,6 +182,7 @@ func TestScopedSegmentWrites(t *testing.T) {
 		require.EqualValues(t, 1, number("SELECT count(*) FROM notifications WHERE application_id=$1 AND template_id=$2", appID, template))
 		require.EqualValues(t, 2, number("SELECT count(*) FROM audit_logs WHERE application_id=$1 AND entity_type='template'", appID))
 
+		// Phase: delivery/read history — legacy rows hidden, private fields redacted.
 		historyCampaign := number("SELECT id FROM notifications WHERE application_id=$1", appID)
 		historyPath := fmt.Sprintf("%s/%d", campaigns, historyCampaign)
 		request(http.MethodGet, foreignPath+"/deliveries", "", 404)
@@ -217,6 +222,7 @@ func TestScopedSegmentWrites(t *testing.T) {
 		require.Len(t, reads.Data.Items, 1)
 		require.Equal(t, fmt.Sprint(user), reads.Data.Items[0]["user_id"])
 
+		// Phase: upload batch/row listing redacts filenames, subjects and errors.
 		uploads := "/api/v1/apps/" + public + "/uploads"
 		batch := number("INSERT INTO upload_batches(application_id,uploaded_by,original_filename,total_rows,valid_rows) VALUES($1,$2,'private-file',1,1) RETURNING id", appID, staff)
 		foreignBatch := number("INSERT INTO upload_batches(application_id,uploaded_by,original_filename) VALUES($1,$2,'foreign-file') RETURNING id", other, staff)
@@ -241,6 +247,7 @@ func TestScopedSegmentWrites(t *testing.T) {
 		require.NotContains(t, w.Body.String(), "private-subject")
 		require.NotContains(t, w.Body.String(), "private-error")
 
+		// Phase: audit listing is app-scoped; a role downgrade revokes audit read.
 		audits := "/api/v1/apps/" + public + "/audit-logs"
 		exec(`INSERT INTO audit_logs(application_id,actor_user_id,action,entity_type,before_json,ip_address) VALUES($1,$2,'OWN_MARKER','fixture','{"private":true}','private-ip')`, appID, staff)
 		exec("INSERT INTO audit_logs(application_id,actor_user_id,action,entity_type) VALUES($1,$2,'FOREIGN_MARKER','fixture')", other, staff)
