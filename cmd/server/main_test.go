@@ -1,6 +1,7 @@
 package main
 
 import (
+	"context"
 	"encoding/json"
 	"net/http/httptest"
 	"os"
@@ -8,7 +9,6 @@ import (
 	"strings"
 	"testing"
 
-	"context"
 	"hello/internal/config"
 	"hello/internal/database/sqlc"
 	"hello/internal/features/applications"
@@ -55,7 +55,7 @@ func TestServerRouteRetirement(t *testing.T) {
 	require.NoError(t, err)
 	require.NoError(t, json.Unmarshal(data, &inventory))
 	pool := new(pgxpool.Pool)
-	mux := serverRoutes(sqlc.New(pool), pool, &config.ServerConfig{APIKey: "fixture-key"})
+	mux := serverRoutes(sqlc.New(pool), pool, &config.ServerConfig{APIKey: "fixture-key"}, nil)
 	placeholder := regexp.MustCompile(`\{[^}]+\}`)
 	for _, route := range inventory.Routes {
 		method, path, ok := strings.Cut(route.Pattern, " ")

@@ -28,6 +28,8 @@ import (
 	"hello/internal/onboarding"
 	"hello/internal/provisioning"
 	"hello/internal/runloop"
+
+	"github.com/jackc/pgx/v5/pgxpool"
 )
 
 func main() { os.Exit(run()) }
@@ -54,15 +56,16 @@ func run() int {
 	return 0
 }
 
+// runServer starts the server in order: database, onboarding dependencies,
+// routes, mobile policy, then the observed public listener. Each step owns
+// its own sanitized failure message.
 func runServer(ctx context.Context, cfg *config.ServerConfig) (err error) {
-	startup, stopStartup := context.WithTimeout(ctx, 15*time.Second)
-	db, err := cfg.OpenDatabase(startup)
-	stopStartup()
+	db, err := openDatabase(ctx, cfg)
 	if err != nil {
-		if ctx.Err() != nil {
-			return nil
-		}
-		return errors.New("server database startup failed")
+		return err
+	}
+	if db == nil {
+		return nil
 	}
 	defer func() {
 		// An uncooperative handler still owns its dependencies. The process
@@ -71,91 +74,176 @@ func runServer(ctx context.Context, cfg *config.ServerConfig) (err error) {
 			db.Close()
 		}
 	}()
-
 	queries := sqlc.New(db)
-	var onboardingService *applications.OnboardingService
-	if cfg.Onboarding != nil {
-		tlsConfig, policyErr := cfg.Onboarding.TLSConfig()
-		if policyErr != nil {
-			return errors.New("invalid onboarding configuration")
-		}
-		stager, clientErr := provisioning.NewClient(cfg.Onboarding.ProvisionerURL, tlsConfig)
-		if clientErr != nil {
-			return errors.New("invalid onboarding provisioner configuration")
-		}
-		defer stager.Close()
-		profiles := make([]applications.OnboardingProfile, 0, len(cfg.Onboarding.Profiles))
-		for _, profile := range cfg.Onboarding.Profiles {
-			mapped := applications.OnboardingProfile{Profile: onboarding.Profile{ID: profile.ID, Name: profile.Name, Platforms: []onboarding.Platform{}}, ApplicationIdentifiers: map[onboarding.Platform][]string{}}
-			mapped.StagingAppID = profile.StagingAppID
-			mapped.StagingProject = profile.StagingProject
-			for _, platform := range profile.Platforms {
-				mapped.Profile.Platforms = append(mapped.Profile.Platforms, platform.Platform)
-				mapped.ApplicationIdentifiers[platform.Platform] = append([]string(nil), platform.ApplicationIdentifiers...)
-			}
-			profiles = append(profiles, mapped)
-		}
-		onboardingService, err = applications.NewOnboardingService(queries, db, applications.OnboardingSettings{FingerprintKey: cfg.Onboarding.FingerprintKey, FingerprintKeyVersion: cfg.Onboarding.FingerprintKeyVersion, Profiles: profiles, Stager: stager})
-		if err != nil {
-			return errors.New("invalid onboarding setup configuration")
-		}
-	}
-	mux := serverRoutes(queries, db, cfg, onboardingService)
-	file, err := cfg.MobilePolicy()
+
+	onboardingService, closeStager, err := buildOnboardingService(cfg, queries, db)
 	if err != nil {
-		return errors.New("cannot open mobile policy file")
+		return err
 	}
-	var mobileHash [32]byte
-	if file != nil {
-		hash := sha256.New()
-		runtime, loadErr := installation.LoadRuntime(io.TeeReader(file, hash), queries, db)
-		copy(mobileHash[:], hash.Sum(nil))
-		closeErr := file.Close()
-		if loadErr != nil || closeErr != nil {
-			return errors.New("invalid mobile policy configuration")
-		}
-		applications.RegisterMobileLifecycle(mux, runtime)
-		if err := applications.RegisterMobileReceipts(mux, runtime, db); err != nil {
-			return errors.New("invalid mobile receipt configuration")
-		}
+	if closeStager != nil {
+		defer closeStager()
+	}
+
+	mux := serverRoutes(queries, db, cfg, onboardingService)
+
+	mobileHash, err := registerMobileRoutes(cfg, mux, queries, db)
+	if err != nil {
+		return err
 	}
 	if ctx.Err() != nil {
 		return nil
 	}
+	return serveWithObservability(ctx, cfg, db, mux, mobileHash)
+}
+
+// openDatabase opens the pool under a bounded startup timeout. Cancellation
+// during startup is a clean exit (nil, nil), not a failure.
+func openDatabase(ctx context.Context, cfg *config.ServerConfig) (*pgxpool.Pool, error) {
+	startup, stopStartup := context.WithTimeout(ctx, 15*time.Second)
+	defer stopStartup()
+	db, err := cfg.OpenDatabase(startup)
+	if err != nil {
+		if ctx.Err() != nil {
+			return nil, nil
+		}
+		return nil, errors.New("server database startup failed")
+	}
+	return db, nil
+}
+
+// buildOnboardingService wires the protected onboarding dependencies when
+// configured. The returned cleanup closes the provisioner client at server
+// shutdown and is nil when onboarding is disabled.
+func buildOnboardingService(cfg *config.ServerConfig, queries *sqlc.Queries, db *pgxpool.Pool) (*applications.OnboardingService, func(), error) {
+	if cfg.Onboarding == nil {
+		return nil, nil, nil
+	}
+	tlsConfig, err := cfg.Onboarding.TLSConfig()
+	if err != nil {
+		return nil, nil, errors.New("invalid onboarding configuration")
+	}
+	stager, err := provisioning.NewClient(cfg.Onboarding.ProvisionerURL, tlsConfig)
+	if err != nil {
+		return nil, nil, errors.New("invalid onboarding provisioner configuration")
+	}
+	profiles := make([]applications.OnboardingProfile, 0, len(cfg.Onboarding.Profiles))
+	for _, profile := range cfg.Onboarding.Profiles {
+		mapped := applications.OnboardingProfile{
+			Profile: onboarding.Profile{
+				ID:        profile.ID,
+				Name:      profile.Name,
+				Platforms: []onboarding.Platform{},
+			},
+			ApplicationIdentifiers: map[onboarding.Platform][]string{},
+			StagingAppID:           profile.StagingAppID,
+			StagingProject:         profile.StagingProject,
+		}
+		for _, platform := range profile.Platforms {
+			mapped.Profile.Platforms = append(mapped.Profile.Platforms, platform.Platform)
+			mapped.ApplicationIdentifiers[platform.Platform] = append([]string(nil), platform.ApplicationIdentifiers...)
+		}
+		profiles = append(profiles, mapped)
+	}
+	service, err := applications.NewOnboardingService(queries, db, applications.OnboardingSettings{
+		FingerprintKey:        cfg.Onboarding.FingerprintKey,
+		FingerprintKeyVersion: cfg.Onboarding.FingerprintKeyVersion,
+		Profiles:              profiles,
+		Stager:                stager,
+	})
+	if err != nil {
+		stager.Close()
+		return nil, nil, errors.New("invalid onboarding setup configuration")
+	}
+	return service, stager.Close, nil
+}
+
+// registerMobileRoutes loads the mobile policy, hashes it for the runtime
+// lease and mounts the mobile lifecycle and receipt routes. A zero hash
+// means no mobile policy is configured.
+func registerMobileRoutes(cfg *config.ServerConfig, mux *http.ServeMux, queries *sqlc.Queries, db *pgxpool.Pool) ([32]byte, error) {
+	var mobileHash [32]byte
+	file, err := cfg.MobilePolicy()
+	if err != nil {
+		return mobileHash, errors.New("cannot open mobile policy file")
+	}
+	if file == nil {
+		return mobileHash, nil
+	}
+	hash := sha256.New()
+	runtime, loadErr := installation.LoadRuntime(io.TeeReader(file, hash), queries, db)
+	copy(mobileHash[:], hash.Sum(nil))
+	closeErr := file.Close()
+	if loadErr != nil || closeErr != nil {
+		return mobileHash, errors.New("invalid mobile policy configuration")
+	}
+	applications.RegisterMobileLifecycle(mux, runtime)
+	if err := applications.RegisterMobileReceipts(mux, runtime, db); err != nil {
+		return mobileHash, errors.New("invalid mobile receipt configuration")
+	}
+	return mobileHash, nil
+}
+
+// serveWithObservability runs the public API under the monitoring lifecycle.
+func serveWithObservability(ctx context.Context, cfg *config.ServerConfig, db *pgxpool.Pool, mux *http.ServeMux, mobileHash [32]byte) error {
 	state := observability.New()
-	logger := slog.New(slog.NewJSONHandler(observability.BoundedOutput(os.Stderr, state.Dropped), nil)).With("component", "server")
+	output := observability.BoundedOutput(os.Stderr, state.Dropped)
+	logger := slog.New(slog.NewJSONHandler(output, nil)).With("component", "server")
 	return state.Run(ctx, cfg.Monitoring, db, logger, func(ctx context.Context) error {
-		var listener net.Listener
-		var handler http.Handler = http.HandlerFunc(middleware.NewCORSMiddleware(cfg.CORSAllowedOrigins)(mux.ServeHTTP))
-		if cfg.Gateway != nil {
-			listener, err = cfg.Gateway.Listener.Listen(ctx)
-			handler = cfg.Gateway.ProtectHandler(mux, handler)
-		} else {
-			var lc net.ListenConfig
-			listener, err = lc.Listen(ctx, "tcp", cfg.ListenAddress)
-		}
-		if err != nil {
-			return errors.New("server listener startup failed")
-		}
-		logger.InfoContext(ctx, "public API listener started")
-		serve := func(ctx context.Context) error {
-			return serveHTTP(ctx, listener, observability.Access(handler, state.Observe), state.TransportLog(), 10*time.Second, 5*time.Second)
-		}
-		if digest, ok := cfg.RuntimePolicyHash(mobileHash); ok {
-			heartbeat, err := onboarding.SharedRuntimeHeartbeat(ctx, db, logger, "SERVER", digest)
-			if err != nil {
-				_ = listener.Close()
-				return errors.New("server runtime lease startup failed")
-			}
-			if heartbeat != nil {
-				return runloop.RunGroup(ctx, serve, heartbeat)
-			}
-		}
-		return serve(ctx)
+		return servePublicAPI(ctx, cfg, db, mux, state, logger, mobileHash)
 	})
 }
 
-func serverRoutes(queries *sqlc.Queries, db applications.Transactor, cfg *config.ServerConfig, onboardingServices ...*applications.OnboardingService) *http.ServeMux {
+// servePublicAPI binds the listener, then serves it alone or alongside the
+// runtime lease heartbeat when a mobile policy digest is configured.
+func servePublicAPI(ctx context.Context, cfg *config.ServerConfig, db *pgxpool.Pool, mux *http.ServeMux, state *observability.State, logger *slog.Logger, mobileHash [32]byte) error {
+	listener, handler, err := startPublicListener(ctx, cfg, mux)
+	if err != nil {
+		return err
+	}
+	logger.InfoContext(ctx, "public API listener started")
+	serve := func(ctx context.Context) error {
+		return serveHTTP(ctx, listener,
+			observability.Access(handler, state.Observe),
+			state.TransportLog(),
+			10*time.Second, 5*time.Second)
+	}
+	digest, ok := cfg.RuntimePolicyHash(mobileHash)
+	if !ok {
+		return serve(ctx)
+	}
+	heartbeat, err := onboarding.SharedRuntimeHeartbeat(ctx, db, logger, "SERVER", digest)
+	if err != nil {
+		_ = listener.Close()
+		return errors.New("server runtime lease startup failed")
+	}
+	if heartbeat == nil {
+		return serve(ctx)
+	}
+	return runloop.RunGroup(ctx, serve, heartbeat)
+}
+
+// startPublicListener binds the public listener and wraps the mux with CORS
+// and, when deployed, the authenticated gateway.
+func startPublicListener(ctx context.Context, cfg *config.ServerConfig, mux *http.ServeMux) (net.Listener, http.Handler, error) {
+	var handler http.Handler = http.HandlerFunc(middleware.NewCORSMiddleware(cfg.CORSAllowedOrigins)(mux.ServeHTTP))
+	var listener net.Listener
+	var err error
+	if cfg.Gateway != nil {
+		listener, err = cfg.Gateway.Listener.Listen(ctx)
+		handler = cfg.Gateway.ProtectHandler(mux, handler)
+	} else {
+		var lc net.ListenConfig
+		listener, err = lc.Listen(ctx, "tcp", cfg.ListenAddress)
+	}
+	if err != nil {
+		return nil, nil, errors.New("server listener startup failed")
+	}
+	return listener, handler, nil
+}
+
+// serverRoutes mounts the staff and application modules behind their guards.
+// onboardingService is nil when onboarding is not configured.
+func serverRoutes(queries *sqlc.Queries, db applications.Transactor, cfg *config.ServerConfig, onboardingService *applications.OnboardingService) *http.ServeMux {
 	tokenManager := cfg.StaffTokens()
 	apiKeyMW := middleware.NewAPIKeyMiddleware(cfg.APIKey)
 	jwtMW := middleware.NewJWTMiddleware(tokenManager, repository.NewStaffUserRepository(queries))
@@ -169,8 +257,8 @@ func serverRoutes(queries *sqlc.Queries, db applications.Transactor, cfg *config
 	applications.NewModule(queries, db, apiKeyMW.Use, jwtMW.Use, auditMW.Use).RegisterRoutes(mux)
 	staff.NewStaffModule(queries, db, apiKeyMW.Use, jwtMW.Use, auditMW.Use).RegisterRoutes(mux)
 	profile.NewProfileModule(queries, db, apiKeyMW.Use, jwtMW.Use).RegisterRoutes(mux)
-	if len(onboardingServices) > 0 {
-		applications.RegisterOnboardingSetup(mux, queries, onboardingServices[0], apiKeyMW.Use, jwtMW.Use, auditMW.Use)
+	if onboardingService != nil {
+		applications.RegisterOnboardingSetup(mux, queries, onboardingService, apiKeyMW.Use, jwtMW.Use, auditMW.Use)
 	}
 	return mux
 }

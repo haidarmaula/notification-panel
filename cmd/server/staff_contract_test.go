@@ -29,7 +29,7 @@ func TestStaffOpenAPIRegistration(t *testing.T) {
 	require.NoError(t, json.Unmarshal(b, &spec))
 	require.NotEmpty(t, spec.Paths)
 	pool := new(pgxpool.Pool)
-	mux := serverRoutes(sqlc.New(pool), pool, &config.ServerConfig{APIKey: "fixture-contract-key"})
+	mux := serverRoutes(sqlc.New(pool), pool, &config.ServerConfig{APIKey: "fixture-contract-key"}, nil)
 	param := regexp.MustCompile(`\{[^}]+\}`)
 	for path, methods := range spec.Paths {
 		for method, operation := range methods {
