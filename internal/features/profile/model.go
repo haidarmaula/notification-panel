@@ -14,9 +14,9 @@ import "time"
 // Profile is deliberately narrower than the full staff_users row: it omits
 // the password hash, the account's audit metadata beyond the two
 // timestamps, and any column that is not displayed in the profile view.
-// This is the same pattern used by MobileUser (in the mobile feature) and
-// by the auth.User model — each feature declares its own narrow view of the
-// shared table rather than importing a single canonical struct.
+// This is the same pattern used by MobileUser (in the mobile feature) —
+// each feature declares its own narrow view of the shared table rather
+// than importing a single canonical struct.
 //
 // The consequence is that adding a column to staff_users requires deciding
 // separately whether each of these views needs to expose it. There is no

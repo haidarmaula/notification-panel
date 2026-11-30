@@ -4,6 +4,7 @@ import (
 	"context"
 	"crypto/sha256"
 	"errors"
+	"fmt"
 
 	"hello/internal/database/sqlc"
 	"hello/internal/token"
@@ -26,13 +27,15 @@ type AuthService struct {
 	tokens *token.TokenManager
 }
 
+// Login verifies the credential pair and opens a new staff session family.
 func (s *AuthService) Login(ctx context.Context, email, password string) (*LoginResponse, error) {
+	// bcrypt silently truncates beyond 72 bytes; reject overlong proofs instead.
 	if len(password) > 72 {
 		return nil, ErrInvalidCredentials
 	}
 	staff, err := s.q.GetStaffUserByEmail(ctx, email)
 	if err != nil && !errors.Is(err, pgx.ErrNoRows) {
-		return nil, err
+		return nil, fmt.Errorf("login: lookup staff: %w", err)
 	}
 	if !validLoginPassword(staff, password) {
 		return nil, ErrInvalidCredentials
@@ -45,7 +48,7 @@ func (s *AuthService) Login(ctx context.Context, email, password string) (*Login
 	added, err := s.q.OpenStaffSession(ctx, sqlc.OpenStaffSessionParams{SessionID: family.ID, StaffID: staff.ID, AuthEpoch: staff.AuthEpoch,
 		RefreshDigest: pair.RefreshDigest[:], ExpiresAt: pgtype.Timestamptz{Time: family.ExpiresAt, Valid: true}})
 	if err != nil {
-		return nil, err
+		return nil, fmt.Errorf("login: open session: %w", err)
 	}
 	if added != 1 {
 		return nil, ErrInvalidCredentials
@@ -71,7 +74,7 @@ func validLoginPassword(staff sqlc.StaffUser, password string) bool {
 func (s *AuthService) issue(ctx context.Context, staff sqlc.StaffUser, family token.Family) (token.Pair, error) {
 	role, err := s.q.GetRoleByID(ctx, staff.RoleID)
 	if err != nil {
-		return token.Pair{}, err
+		return token.Pair{}, fmt.Errorf("issue: lookup role: %w", err)
 	}
 	return s.tokens.Issue(staff.ID, role.Name, staff.Email, family)
 }
@@ -88,7 +91,7 @@ func (s *AuthService) RefreshToken(ctx context.Context, raw string) (*RefreshTok
 		return nil, ErrInvalidCredentials
 	}
 	if err != nil {
-		return nil, err
+		return nil, fmt.Errorf("refresh: lookup staff: %w", err)
 	}
 	if !staff.IsActive {
 		return nil, ErrInvalidCredentials
@@ -108,7 +111,7 @@ func (s *AuthService) RefreshToken(ctx context.Context, raw string) (*RefreshTok
 		return nil, ErrInvalidCredentials
 	}
 	if err != nil {
-		return nil, err
+		return nil, fmt.Errorf("refresh: rotate session: %w", err)
 	}
 	if !rotated {
 		return nil, ErrInvalidCredentials
@@ -128,5 +131,8 @@ func (s *AuthService) Logout(ctx context.Context, raw string) error {
 		return token.ErrInvalidToken
 	}
 	_, err = s.q.RevokeStaffSession(ctx, sqlc.RevokeStaffSessionParams{SessionID: id, StaffID: c.StaffID})
-	return err
+	if err != nil {
+		return fmt.Errorf("logout: revoke session: %w", err)
+	}
+	return nil
 }

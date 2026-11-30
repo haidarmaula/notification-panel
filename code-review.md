@@ -442,7 +442,7 @@ Design inconsistencies, duplication, contract drift, and maintainability hazards
 | M15 | `internal/features/notifications/model.go` | Constants cover `DRAFT`, `SCHEDULED`, `SENDING`, `SENT`, `FAILED`; the code writes raw strings `"PROCESSING"`, `"COMPLETED"`, `"QUEUED"` |
 | M16 | `internal/features/notifications/dto.go` — `NotificationStatistics` | `Delivered` and `Opened` counters overlap — a row can contribute to both |
 | M17 | `internal/features/auth/handler.go` — `RefreshToken` | Returns `res` directly — the handler is coupled to the concrete service return type |
-| M18 | `internal/features/auth/model.go` — `User.Password` | Field named `Password` with tag `json:"password"` carries the bcrypt hash |
+| M18 | `internal/features/auth/model.go` — `User.Password` | Resolved 2026-11-30: the unused `auth.User` type was deleted in the chi-style pilot; no code referenced it, so the misleading `Password` field and its `json:"password"` tag are gone. |
 | M19 | `internal/features/notifications/handler.go` — `Send` | The 202 status presumes the Kafka publish succeeded; the ordering between status transition and publish is unspecified |
 | M20 | `internal/features/segments/handler.go` — `List`, `GetByID` | `&s.Description` always produces a non-nil pointer — the `omitempty` tag is inert |
 | M21 | `internal/features/users/dto.go` — `UserResponse` | `omitempty` on the timestamp fields is inert because `time.Format` never returns an empty string |
@@ -517,7 +517,7 @@ Cosmetic issues, minor divergences, and code smells.
 | L8 | `README.md` | Fixed, verified 2026-11-09. Both claimed versions now match what the repository actually pins: `README.md:5` and `:215` say Go 1.26.10, matching the `go 1.26.10` directive in `go.mod`, and `README.md:76` says Kafka 4.3.1, matching the digest-locked `apache/kafka:4.3.1` image in `compose.integration.yml:30` and `compose.kafka-drill.yml:2`. The integration suite runs that image successfully, which is repository evidence the version exists and works. |
 | L9 | `README.md` | Resolved, verified 2026-11-09. The README no longer mentions `NotificationDeliveryUpdated` anywhere, so the claim this finding contradicted is gone. The underlying behavior was also fixed independently: see C13, where the producer is now invoked per delivery row. |
 | L10 | `internal/features/notifications/dto.go` — `Pagination` | The `Limit` field silently reflects the clamped value, not the client's request |
-| L11 | `internal/features/auth/model.go` — `User.Password` | Field name is misleading about the value it holds |
+| L11 | `internal/features/auth/model.go` — `User.Password` | Resolved 2026-11-30 together with M18: the dead `auth.User` type was deleted. |
 | L12 | `internal/features/segments/handler.go` — `List`, `GetByID` | `&s.Description` takes the address of a plain string |
 | L13 | `internal/features/segments/members_handler.go` | Hand-rolled format string `"2006-01-02T15:04:05Z"` — the trailing `Z` is a literal, not a timezone indicator |
 | L14 | `internal/features/users/dto.go` — `OpenedAt` | `*string` instead of `*time.Time` — the only such case in the codebase |

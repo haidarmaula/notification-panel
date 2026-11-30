@@ -9,10 +9,13 @@ import (
 	"hello/pkg/response"
 )
 
+// AuthHandler serves the staff credential exchange endpoints.
 type AuthHandler struct{ service *AuthService }
 
+// NewAuthHandler returns an AuthHandler backed by service.
 func NewAuthHandler(service *AuthService) *AuthHandler { return &AuthHandler{service: service} }
 
+// Login authenticates a staff credential pair and returns a fresh token pair.
 func (h *AuthHandler) Login(w http.ResponseWriter, r *http.Request) {
 	var req LoginRequest
 	if !httprequest.DecodeJSONWithMediaType(w, r, &req, httprequest.DefaultJSONLimit) {
@@ -22,6 +25,7 @@ func (h *AuthHandler) Login(w http.ResponseWriter, r *http.Request) {
 	credentialResponse(w, pair, err)
 }
 
+// RefreshToken rotates a refresh credential and returns the successor pair.
 func (h *AuthHandler) RefreshToken(w http.ResponseWriter, r *http.Request) {
 	var req RefreshTokenRequest
 	if !httprequest.DecodeJSONWithMediaType(w, r, &req, httprequest.DefaultJSONLimit) {
@@ -31,6 +35,7 @@ func (h *AuthHandler) RefreshToken(w http.ResponseWriter, r *http.Request) {
 	credentialResponse(w, pair, err)
 }
 
+// Logout revokes the session family represented by the refresh credential.
 func (h *AuthHandler) Logout(w http.ResponseWriter, r *http.Request) {
 	var req RefreshTokenRequest
 	if !httprequest.DecodeJSONWithMediaType(w, r, &req, httprequest.DefaultJSONLimit) {
