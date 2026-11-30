@@ -27,39 +27,342 @@ import (
 
 const fixtureStaffPassword = "isolated-release-fixture-only"
 
-func main() {
-	if len(os.Args) >= 2 && slices.Contains([]string{"staff-hash", "staff-login", "register", "upload", "enrollment", "verify", "activate", "test-cohort", "release", "test-installations", "test-cohort-targets", "pilot-campaign"}, os.Args[1]) {
-		if err := staffRequest(os.Args[1:]); err != nil {
+var staffSubcommands = []string{
+	"staff-hash", "staff-login", "register", "upload", "enrollment", "verify",
+	"activate", "test-cohort", "release", "test-installations", "test-cohort-targets", "pilot-campaign",
+}
+
+func main() { os.Exit(run(os.Args)) }
+
+func run(args []string) int {
+	if len(args) >= 2 && slices.Contains(staffSubcommands, args[1]) {
+		if err := staffRequest(args[1:]); err != nil {
 			fmt.Fprintln(os.Stderr, err)
-			os.Exit(1)
+			return 1
 		}
-		return
+		return 0
 	}
-	if len(os.Args) != 2 && len(os.Args) != 4 {
+	if len(args) != 2 && len(args) != 4 {
 		fmt.Fprintln(os.Stderr, "usage: fixture-onboarding-mobile <app-uuid> [campaign-id binding-id]")
-		os.Exit(2)
+		return 2
 	}
-	appID, err := uuid.Parse(os.Args[1])
-	if err != nil || appID == uuid.Nil || !strings.EqualFold(os.Args[1], appID.String()) {
+	appID, err := uuid.Parse(args[1])
+	if err != nil || appID == uuid.Nil || !strings.EqualFold(args[1], appID.String()) {
 		fmt.Fprintln(os.Stderr, "expected an application UUID")
-		os.Exit(2)
+		return 2
 	}
-	if len(os.Args) == 4 {
-		if err := recordReceipt(appID, os.Args[2], os.Args[3]); err != nil {
+	if len(args) == 4 {
+		if err := recordReceipt(appID, args[2], args[3]); err != nil {
 			fmt.Fprintln(os.Stderr, err)
-			os.Exit(1)
+			return 1
 		}
-		return
+		return 0
 	}
 	installationID, err := enroll(appID)
 	if err != nil {
 		fmt.Fprintln(os.Stderr, err)
-		os.Exit(1)
+		return 1
 	}
 	fmt.Println(installationID)
+	return 0
 }
 
-func sendPilotCampaign(args []string, do func(string, string, map[string]string, any, int, any) (http.Header, error)) error {
+// fixtureDo performs one authenticated fixture HTTP call and checks its status.
+type fixtureDo func(method, path string, headers map[string]string, body any, status int, output any) (http.Header, error)
+
+func staffRequest(args []string) error {
+	if args[0] == "staff-hash" {
+		digest, err := bcrypt.GenerateFromPassword([]byte(fixtureStaffPassword), bcrypt.DefaultCost)
+		if err == nil {
+			fmt.Println(string(digest))
+		}
+		return err
+	}
+	transport, err := fixtureTransport()
+	if err != nil {
+		return err
+	}
+	defer transport.CloseIdleConnections()
+	client := &http.Client{
+		Transport: transport,
+		Timeout:   10 * time.Second,
+		CheckRedirect: func(*http.Request, []*http.Request) error {
+			return http.ErrUseLastResponse
+		},
+	}
+	do := newFixtureDo(client)
+	switch args[0] {
+	case "pilot-campaign":
+		return sendPilotCampaign(args[1:], do)
+	case "staff-login":
+		return fixtureStaffLogin(do)
+	case "test-installations", "test-cohort-targets":
+		return fixtureScopedRead(args, do)
+	case "register", "upload":
+		return fixtureBootstrap(args, do)
+	case "release", "enrollment", "verify", "activate", "test-cohort":
+		return fixtureOnboardingOperation(args, do)
+	default:
+		return errors.New("invalid fixture operation arguments")
+	}
+}
+
+func newFixtureDo(client *http.Client) fixtureDo {
+	return func(method, path string, headers map[string]string, body any, status int, output any) (http.Header, error) {
+		encoded, err := json.Marshal(body)
+		if err != nil {
+			return nil, err
+		}
+		var reader io.Reader
+		if body != nil {
+			reader = bytes.NewReader(encoded)
+		}
+		req, err := http.NewRequest(method, "https://127.0.0.1:8080"+path, reader)
+		if err != nil {
+			return nil, err
+		}
+		req.Header.Set("X-API-Key", "fixture-api-key-not-for-deployment")
+		req.Header.Set("X-Forwarded-Proto", "https")
+		req.Header.Set("X-Forwarded-For", "127.0.0.1")
+		if body != nil {
+			req.Header.Set("Content-Type", "application/json")
+		}
+		for key, value := range headers {
+			req.Header.Set(key, value)
+		}
+		resp, err := client.Do(req)
+		if err != nil {
+			return nil, err
+		}
+		defer func() { _ = resp.Body.Close() }()
+		if resp.StatusCode != status {
+			return nil, fmt.Errorf("%s %s: got HTTP %d, want %d", method, path, resp.StatusCode, status)
+		}
+		if output != nil {
+			if err := json.NewDecoder(io.LimitReader(resp.Body, 1<<16)).Decode(output); err != nil {
+				return nil, err
+			}
+		}
+		return resp.Header, nil
+	}
+}
+
+func fixtureStaffLogin(do fixtureDo) error {
+	var login struct {
+		Data struct {
+			AccessToken string `json:"access_token"`
+		} `json:"data"`
+	}
+	_, err := do(http.MethodPost, "/api/v1/auth/login", nil, map[string]string{
+		"email": "activation@fixture.invalid", "password": fixtureStaffPassword,
+	}, http.StatusOK, &login)
+	if err != nil {
+		return err
+	}
+	if login.Data.AccessToken == "" {
+		return errors.New("missing fixture access token")
+	}
+	fmt.Println(login.Data.AccessToken)
+	return nil
+}
+
+func fixtureScopedRead(args []string, do fixtureDo) error {
+	token, err := io.ReadAll(io.LimitReader(os.Stdin, 8192))
+	if err != nil || len(token) == 0 || len(args) < 3 {
+		return errors.New("invalid fixture read arguments")
+	}
+	path := "/api/v1/admin/apps/" + args[1] + "/onboarding"
+	headers := map[string]string{"Authorization": "Bearer " + strings.TrimSpace(string(token))}
+	if args[0] == "test-installations" {
+		var result struct {
+			Data struct {
+				Installations []struct {
+					ID string `json:"installation_id"`
+				} `json:"installations"`
+			} `json:"data"`
+		}
+		_, err := do(http.MethodGet, path+"/test-installations", headers, nil, http.StatusOK, &result)
+		if err != nil {
+			return err
+		}
+		for _, item := range result.Data.Installations {
+			if item.ID == args[2] {
+				fmt.Println(item.ID)
+				return nil
+			}
+		}
+		return errors.New("expected scoped installation missing")
+	}
+	if len(args) != 4 {
+		return errors.New("invalid target arguments")
+	}
+	var result struct {
+		Data []struct {
+			ID      string  `json:"installation_id"`
+			Outcome *string `json:"outcome"`
+		} `json:"data"`
+	}
+	_, err = do(http.MethodGet, path+"/operations/"+args[2]+"/targets", headers, nil, http.StatusOK, &result)
+	if err != nil {
+		return err
+	}
+	for _, item := range result.Data {
+		if item.ID == args[3] && item.Outcome != nil {
+			fmt.Println(*item.Outcome)
+			return nil
+		}
+	}
+	fmt.Println("PENDING")
+	return nil
+}
+
+func fixtureBootstrap(args []string, do fixtureDo) error {
+	token, err := io.ReadAll(io.LimitReader(os.Stdin, 8192))
+	if err != nil || len(token) == 0 {
+		return errors.New("missing fixture access token on stdin")
+	}
+	headers := map[string]string{"Authorization": "Bearer " + strings.TrimSpace(string(token))}
+	var resource struct {
+		Data struct {
+			ID    uuid.UUID `json:"id"`
+			State string    `json:"state"`
+		} `json:"data"`
+	}
+	switch {
+	case args[0] == "register" && len(args) == 1:
+		_, err = do(http.MethodPost, "/api/v1/admin/apps", headers,
+			map[string]string{"key": "preflight-fixture", "name": "Preflight Fixture"}, http.StatusCreated, &resource)
+	case args[0] == "upload" && len(args) == 3:
+		path := "/api/v1/admin/apps/" + args[1] + "/onboarding"
+		current, readErr := do(http.MethodGet, path, headers, nil, http.StatusOK, nil)
+		if readErr != nil {
+			return readErr
+		}
+		account, readErr := os.ReadFile("/fixtures/service-account.json")
+		if readErr != nil {
+			return readErr
+		}
+		var identity struct {
+			Project string `json:"project_id"`
+			Email   string `json:"client_email"`
+		}
+		if json.Unmarshal(account, &identity) != nil || identity.Project != "integration-fixture" ||
+			identity.Email != "fixture@integration-fixture.iam.gserviceaccount.com" {
+			return errors.New("refusing a non-fixture Firebase credential")
+		}
+		headers["If-Match"], headers["Idempotency-Key"] = current.Get("ETag"), args[2]
+		_, err = do(http.MethodPut, path+"/fcm", headers, map[string]any{
+			"environment": "staging", "target_project_id": identity.Project,
+			"service_account": json.RawMessage(account),
+		}, http.StatusCreated, &resource)
+		if err == nil && resource.Data.State != "STORED" {
+			return errors.New("fixture credential was not stored")
+		}
+	default:
+		return errors.New("invalid fixture bootstrap operation arguments")
+	}
+	if err != nil {
+		return err
+	}
+	if resource.Data.ID == uuid.Nil {
+		return errors.New("missing created resource ID")
+	}
+	fmt.Println(resource.Data.ID)
+	return nil
+}
+
+func fixtureOnboardingOperation(args []string, do fixtureDo) error {
+	var method, suffix, kind, key, replayed, expectedStatus string
+	var payload any
+	switch {
+	case args[0] == "release" && len(args) == 8:
+		method, suffix, kind = http.MethodPost, "/dispatch/release", "RELEASE_"+args[2]
+		payload = map[string]string{"mode": args[2], "cohort_id": args[3], "evidence_id": args[4]}
+		key, expectedStatus, replayed = args[5], args[6], args[7]
+	case args[0] == "enrollment" && len(args) == 3:
+		method, suffix = http.MethodPut, "/enrollment"
+		payload = map[string]any{"profile_id": "50000000-0000-4000-8000-000000000001",
+			"platforms": []map[string]string{{"platform": "ANDROID", "application_identifier": "invalid.fixture.onboarding"}}}
+		key, expectedStatus = args[2], "200"
+	case args[0] == "verify" && len(args) == 4:
+		method, suffix, kind = http.MethodPost, "/fcm/verify", "VERIFY"
+		payload = map[string]string{"configuration_id": args[2]}
+		key, expectedStatus, replayed = args[3], "202", "false"
+	case args[0] == "activate" && len(args) == 6:
+		method, suffix, kind = http.MethodPost, "/activate", "ACTIVATE"
+		payload = map[string]string{"configuration_id": args[2]}
+		key, expectedStatus, replayed = args[3], args[4], args[5]
+	case args[0] == "test-cohort" && len(args) == 7:
+		method, suffix, kind = http.MethodPut, "/test-cohort", "TEST_COHORT"
+		payload = map[string]any{"evidence_id": args[2], "installation_ids": strings.Split(args[3], ","), "reason": "fixture cohort"}
+		key, expectedStatus, replayed = args[4], args[5], args[6]
+	default:
+		return errors.New("invalid fixture onboarding operation arguments")
+	}
+	status, err := strconv.Atoi(expectedStatus)
+	if err != nil {
+		return err
+	}
+	token, err := io.ReadAll(io.LimitReader(os.Stdin, 8192))
+	if err != nil || len(token) == 0 {
+		return errors.New("missing fixture access token on stdin")
+	}
+	path := "/api/v1/admin/apps/" + args[1] + "/onboarding"
+	headers := map[string]string{"Authorization": "Bearer " + strings.TrimSpace(string(token))}
+	responseHeaders, err := do(http.MethodGet, path, headers, nil, http.StatusOK, nil)
+	if err != nil {
+		return err
+	}
+	headers["If-Match"] = responseHeaders.Get("ETag")
+	headers["Idempotency-Key"] = key
+	var operation struct {
+		Data struct {
+			ID    uuid.UUID `json:"id"`
+			Kind  string    `json:"kind"`
+			State string    `json:"state"`
+		} `json:"data"`
+	}
+	responseHeaders, err = do(method, path+suffix, headers, payload, status, &operation)
+	if err != nil || status != http.StatusAccepted {
+		return err
+	}
+	if operation.Data.ID == uuid.Nil || operation.Data.Kind != kind || operation.Data.State != "PENDING" ||
+		responseHeaders.Get("Location") != path+"/operations/"+operation.Data.ID.String() || responseHeaders.Get("Idempotency-Replayed") != replayed {
+		return errors.New("invalid accepted onboarding operation response")
+	}
+	if kind == "VERIFY" {
+		return pollFixtureVerification(responseHeaders.Get("Location"), headers, do)
+	}
+	fmt.Println(operation.Data.ID)
+	return nil
+}
+
+// pollFixtureVerification waits for the asynchronous OAuth verification to
+// succeed; any other terminal state is a fixture failure.
+func pollFixtureVerification(location string, headers map[string]string, do fixtureDo) error {
+	var operation struct {
+		Data struct {
+			ID    uuid.UUID `json:"id"`
+			State string    `json:"state"`
+		} `json:"data"`
+	}
+	for deadline := time.Now().Add(30 * time.Second); time.Now().Before(deadline); time.Sleep(250 * time.Millisecond) {
+		if _, err := do(http.MethodGet, location, headers, nil, http.StatusOK, &operation); err != nil {
+			return err
+		}
+		switch operation.Data.State {
+		case "SUCCEEDED":
+			fmt.Println(operation.Data.ID)
+			return nil
+		case "PENDING", "RUNNING":
+		default:
+			return fmt.Errorf("fixture OAuth verification ended in %s", operation.Data.State)
+		}
+	}
+	return errors.New("fixture OAuth verification did not finish")
+}
+
+func sendPilotCampaign(args []string, do fixtureDo) error {
 	if len(args) != 4 {
 		return errors.New("expected app, staff, enrolled user and send key")
 	}
@@ -124,261 +427,6 @@ func sendPilotCampaign(args []string, do func(string, string, map[string]string,
 	return nil
 }
 
-func staffRequest(args []string) error {
-	if args[0] == "staff-hash" {
-		digest, err := bcrypt.GenerateFromPassword([]byte(fixtureStaffPassword), bcrypt.DefaultCost)
-		if err == nil {
-			fmt.Println(string(digest))
-		}
-		return err
-	}
-	transport, err := fixtureTransport()
-	if err != nil {
-		return err
-	}
-	defer transport.CloseIdleConnections()
-	client := &http.Client{Transport: transport, Timeout: 10 * time.Second,
-		CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
-	do := func(method, path string, headers map[string]string, body any, status int, output any) (http.Header, error) {
-		encoded, err := json.Marshal(body)
-		if err != nil {
-			return nil, err
-		}
-		var reader io.Reader
-		if body != nil {
-			reader = bytes.NewReader(encoded)
-		}
-		req, err := http.NewRequest(method, "https://127.0.0.1:8080"+path, reader)
-		if err != nil {
-			return nil, err
-		}
-		req.Header.Set("X-API-Key", "fixture-api-key-not-for-deployment")
-		req.Header.Set("X-Forwarded-Proto", "https")
-		req.Header.Set("X-Forwarded-For", "127.0.0.1")
-		if body != nil {
-			req.Header.Set("Content-Type", "application/json")
-		}
-		for key, value := range headers {
-			req.Header.Set(key, value)
-		}
-		resp, err := client.Do(req)
-		if err != nil {
-			return nil, err
-		}
-		defer resp.Body.Close()
-		if resp.StatusCode != status {
-			return nil, fmt.Errorf("%s %s: got HTTP %d, want %d", method, path, resp.StatusCode, status)
-		}
-		if output != nil {
-			if err := json.NewDecoder(io.LimitReader(resp.Body, 1<<16)).Decode(output); err != nil {
-				return nil, err
-			}
-		}
-		return resp.Header, nil
-	}
-	if args[0] == "pilot-campaign" {
-		return sendPilotCampaign(args[1:], do)
-	}
-	if args[0] == "staff-login" {
-		var login struct {
-			Data struct {
-				AccessToken string `json:"access_token"`
-			} `json:"data"`
-		}
-		_, err := do(http.MethodPost, "/api/v1/auth/login", nil, map[string]string{
-			"email": "activation@fixture.invalid", "password": fixtureStaffPassword,
-		}, http.StatusOK, &login)
-		if err != nil {
-			return err
-		}
-		if login.Data.AccessToken == "" {
-			return errors.New("missing fixture access token")
-		}
-		fmt.Println(login.Data.AccessToken)
-		return nil
-	}
-	if args[0] == "test-installations" || args[0] == "test-cohort-targets" {
-		token, err := io.ReadAll(io.LimitReader(os.Stdin, 8192))
-		if err != nil || len(token) == 0 || len(args) < 3 {
-			return errors.New("invalid fixture read arguments")
-		}
-		path := "/api/v1/admin/apps/" + args[1] + "/onboarding"
-		headers := map[string]string{"Authorization": "Bearer " + strings.TrimSpace(string(token))}
-		if args[0] == "test-installations" {
-			var result struct {
-				Data struct {
-					Installations []struct {
-						ID string `json:"installation_id"`
-					} `json:"installations"`
-				} `json:"data"`
-			}
-			_, err := do(http.MethodGet, path+"/test-installations", headers, nil, http.StatusOK, &result)
-			if err != nil {
-				return err
-			}
-			for _, item := range result.Data.Installations {
-				if item.ID == args[2] {
-					fmt.Println(item.ID)
-					return nil
-				}
-			}
-			return errors.New("expected scoped installation missing")
-		}
-		if len(args) != 4 {
-			return errors.New("invalid target arguments")
-		}
-		var result struct {
-			Data []struct {
-				ID      string  `json:"installation_id"`
-				Outcome *string `json:"outcome"`
-			} `json:"data"`
-		}
-		_, err = do(http.MethodGet, path+"/operations/"+args[2]+"/targets", headers, nil, http.StatusOK, &result)
-		if err != nil {
-			return err
-		}
-		for _, item := range result.Data {
-			if item.ID == args[3] && item.Outcome != nil {
-				fmt.Println(*item.Outcome)
-				return nil
-			}
-		}
-		fmt.Println("PENDING")
-		return nil
-	}
-	if args[0] == "register" || args[0] == "upload" {
-		token, err := io.ReadAll(io.LimitReader(os.Stdin, 8192))
-		if err != nil || len(token) == 0 {
-			return errors.New("missing fixture access token on stdin")
-		}
-		headers := map[string]string{"Authorization": "Bearer " + strings.TrimSpace(string(token))}
-		var resource struct {
-			Data struct {
-				ID    uuid.UUID `json:"id"`
-				State string    `json:"state"`
-			} `json:"data"`
-		}
-		switch {
-		case args[0] == "register" && len(args) == 1:
-			_, err = do(http.MethodPost, "/api/v1/admin/apps", headers,
-				map[string]string{"key": "preflight-fixture", "name": "Preflight Fixture"}, http.StatusCreated, &resource)
-		case args[0] == "upload" && len(args) == 3:
-			path := "/api/v1/admin/apps/" + args[1] + "/onboarding"
-			current, readErr := do(http.MethodGet, path, headers, nil, http.StatusOK, nil)
-			if readErr != nil {
-				return readErr
-			}
-			account, readErr := os.ReadFile("/fixtures/service-account.json")
-			if readErr != nil {
-				return readErr
-			}
-			var identity struct {
-				Project string `json:"project_id"`
-				Email   string `json:"client_email"`
-			}
-			if json.Unmarshal(account, &identity) != nil || identity.Project != "integration-fixture" ||
-				identity.Email != "fixture@integration-fixture.iam.gserviceaccount.com" {
-				return errors.New("refusing a non-fixture Firebase credential")
-			}
-			headers["If-Match"], headers["Idempotency-Key"] = current.Get("ETag"), args[2]
-			_, err = do(http.MethodPut, path+"/fcm", headers, map[string]any{
-				"environment": "staging", "target_project_id": identity.Project,
-				"service_account": json.RawMessage(account),
-			}, http.StatusCreated, &resource)
-			if err == nil && resource.Data.State != "STORED" {
-				return errors.New("fixture credential was not stored")
-			}
-		default:
-			return errors.New("invalid fixture bootstrap operation arguments")
-		}
-		if err != nil {
-			return err
-		}
-		if resource.Data.ID == uuid.Nil {
-			return errors.New("missing created resource ID")
-		}
-		fmt.Println(resource.Data.ID)
-		return nil
-	}
-	var method, suffix, kind, key, replayed, expectedStatus string
-	var payload any
-	switch {
-	case args[0] == "release" && len(args) == 8:
-		method, suffix, kind = http.MethodPost, "/dispatch/release", "RELEASE_"+args[2]
-		payload = map[string]string{"mode": args[2], "cohort_id": args[3], "evidence_id": args[4]}
-		key, expectedStatus, replayed = args[5], args[6], args[7]
-	case args[0] == "enrollment" && len(args) == 3:
-		method, suffix = http.MethodPut, "/enrollment"
-		payload = map[string]any{"profile_id": "50000000-0000-4000-8000-000000000001",
-			"platforms": []map[string]string{{"platform": "ANDROID", "application_identifier": "invalid.fixture.onboarding"}}}
-		key, expectedStatus = args[2], "200"
-	case args[0] == "verify" && len(args) == 4:
-		method, suffix, kind = http.MethodPost, "/fcm/verify", "VERIFY"
-		payload = map[string]string{"configuration_id": args[2]}
-		key, expectedStatus, replayed = args[3], "202", "false"
-	case args[0] == "activate" && len(args) == 6:
-		method, suffix, kind = http.MethodPost, "/activate", "ACTIVATE"
-		payload = map[string]string{"configuration_id": args[2]}
-		key, expectedStatus, replayed = args[3], args[4], args[5]
-	case args[0] == "test-cohort" && len(args) == 7:
-		method, suffix, kind = http.MethodPut, "/test-cohort", "TEST_COHORT"
-		payload = map[string]any{"evidence_id": args[2], "installation_ids": strings.Split(args[3], ","), "reason": "fixture cohort"}
-		key, expectedStatus, replayed = args[4], args[5], args[6]
-	default:
-		return errors.New("invalid fixture onboarding operation arguments")
-	}
-	status, err := strconv.Atoi(expectedStatus)
-	if err != nil {
-		return err
-	}
-	token, err := io.ReadAll(io.LimitReader(os.Stdin, 8192))
-	if err != nil || len(token) == 0 {
-		return errors.New("missing fixture access token on stdin")
-	}
-	path := "/api/v1/admin/apps/" + args[1] + "/onboarding"
-	headers := map[string]string{"Authorization": "Bearer " + strings.TrimSpace(string(token))}
-	responseHeaders, err := do(http.MethodGet, path, headers, nil, http.StatusOK, nil)
-	if err != nil {
-		return err
-	}
-	headers["If-Match"] = responseHeaders.Get("ETag")
-	headers["Idempotency-Key"] = key
-	var operation struct {
-		Data struct {
-			ID    uuid.UUID `json:"id"`
-			Kind  string    `json:"kind"`
-			State string    `json:"state"`
-		} `json:"data"`
-	}
-	responseHeaders, err = do(method, path+suffix, headers, payload, status, &operation)
-	if err != nil || status != http.StatusAccepted {
-		return err
-	}
-	if operation.Data.ID == uuid.Nil || operation.Data.Kind != kind || operation.Data.State != "PENDING" ||
-		responseHeaders.Get("Location") != path+"/operations/"+operation.Data.ID.String() || responseHeaders.Get("Idempotency-Replayed") != replayed {
-		return errors.New("invalid accepted onboarding operation response")
-	}
-	if kind == "VERIFY" {
-		location := responseHeaders.Get("Location")
-		for deadline := time.Now().Add(30 * time.Second); time.Now().Before(deadline); time.Sleep(250 * time.Millisecond) {
-			if _, err := do(http.MethodGet, location, headers, nil, http.StatusOK, &operation); err != nil {
-				return err
-			}
-			switch operation.Data.State {
-			case "SUCCEEDED":
-				fmt.Println(operation.Data.ID)
-				return nil
-			case "PENDING", "RUNNING":
-			default:
-				return fmt.Errorf("fixture OAuth verification ended in %s", operation.Data.State)
-			}
-		}
-		return errors.New("fixture OAuth verification did not finish")
-	}
-	fmt.Println(operation.Data.ID)
-	return nil
-}
-
 func enroll(appID uuid.UUID) (uuid.UUID, error) {
 	transport, err := fixtureTransport()
 	if err != nil {
@@ -438,7 +486,7 @@ func enroll(appID uuid.UUID) (uuid.UUID, error) {
 	if err != nil {
 		return uuid.Nil, errors.New("send fixture enrollment request")
 	}
-	defer resp.Body.Close()
+	defer func() { _ = resp.Body.Close() }()
 	if resp.StatusCode != http.StatusCreated {
 		return uuid.Nil, fmt.Errorf("fixture enrollment returned HTTP %d, want 201", resp.StatusCode)
 	}
@@ -487,8 +535,13 @@ func recordReceipt(appID uuid.UUID, campaign, binding string) error {
 		return err
 	}
 	defer transport.CloseIdleConnections()
-	client := &http.Client{Transport: transport, Timeout: 10 * time.Second,
-		CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
+	client := &http.Client{
+		Transport: transport,
+		Timeout:   10 * time.Second,
+		CheckRedirect: func(*http.Request, []*http.Request) error {
+			return http.ErrUseLastResponse
+		},
+	}
 	body, err := json.Marshal(map[string]string{
 		"delivery_id": delivery.String(), "client_event_id": eventID.String(),
 		"event": "DELIVERED", "receipt_token": data["receipt_token"],
@@ -497,6 +550,7 @@ func recordReceipt(appID uuid.UUID, campaign, binding string) error {
 		return errors.New("encode fixture receipt")
 	}
 	url := "https://127.0.0.1:8080/api/v1/apps/" + appID.String() + "/mobile/notifications/" + campaign + "/receipt"
+	// Send twice: the receipt endpoint must be idempotent for the same event.
 	for range 2 {
 		req, err := http.NewRequest(http.MethodPost, url, bytes.NewReader(body))
 		if err != nil {
@@ -510,7 +564,7 @@ func recordReceipt(appID uuid.UUID, campaign, binding string) error {
 		if err != nil {
 			return errors.New("send fixture receipt request")
 		}
-		resp.Body.Close()
+		_ = resp.Body.Close()
 		if resp.StatusCode != http.StatusOK {
 			return fmt.Errorf("fixture receipt returned HTTP %d, want 200", resp.StatusCode)
 		}

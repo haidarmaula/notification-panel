@@ -24,6 +24,7 @@ case "${1:-}" in
   test)
     go test -mod=readonly -race ./...
     go test -mod=readonly -race scripts/integration-provider.go scripts/integration_provider_test.go
+    go test -mod=readonly scripts/fixture-onboarding-mobile.go scripts/fixture_onboarding_mobile_test.go
     go test -mod=readonly scripts/local-dev/setup.go scripts/local-dev/setup_test.go
     python3 -B -m unittest discover -s scripts -p test_local_dev.py
     ;;
