@@ -799,6 +799,159 @@ func (s *OnboardingService) StoreFCM(ctx context.Context, id pgtype.UUID, input 
 	return result, replay, err
 }
 
+// queueAdmission carries the shared locked state the per-kind admission
+// checks need, so each check reads as one named step instead of a long switch.
+type queueAdmission struct {
+	m        onboardingMutation
+	command  OnboardingCommand
+	configID pgtype.UUID
+	runtime  sqlc.LockNotificationRuntimeRow
+	policy   sqlc.GetApplicationOnboardingRow
+}
+
+// admitVerify checks verifier availability, configuration and rate budget.
+// A test-installation dry run is deliberately unavailable here: it requires
+// the later approved device/cohort execution path.
+func (a queueAdmission) admitVerify(ctx context.Context) (pgtype.UUID, error) {
+	q, app, setup := a.m.q, a.m.app, a.m.setup
+	available, err := q.HasApplicationOnboardingVerifier(ctx, app.ID)
+	if err != nil {
+		return pgtype.UUID{}, err
+	}
+	if !available {
+		return pgtype.UUID{}, ErrOnboardingUnavailable
+	}
+	if a.configID != setup.CandidateConfigurationID && a.configID != setup.CurrentConfigurationID {
+		return pgtype.UUID{}, ErrOnboardingConflict
+	}
+	n, err := q.CountRecentApplicationFCMVerifications(ctx, app.ID)
+	if err != nil {
+		return pgtype.UUID{}, err
+	}
+	if n >= maxRecentVerifications {
+		return pgtype.UUID{}, ErrOnboardingRateLimited
+	}
+	if a.command.TestInstallationID == nil {
+		return pgtype.UUID{}, nil
+	}
+	testID, err := onboardingID(*a.command.TestInstallationID)
+	if err != nil {
+		return pgtype.UUID{}, err
+	}
+	if _, err = q.FindOnboardingTestInstallation(ctx, sqlc.FindOnboardingTestInstallationParams{ApplicationID: app.ID, PublicID: testID}); err != nil {
+		return pgtype.UUID{}, appError(err)
+	}
+	return pgtype.UUID{}, ErrOnboardingUnavailable
+}
+
+// admitActivate adopts a greenfield candidate: provisioning only, no current
+// configuration yet, with a fresh OAuth pass.
+func (a queueAdmission) admitActivate(ctx context.Context) error {
+	q, app, setup := a.m.q, a.m.app, a.m.setup
+	activateReady := app.Status == "PROVISIONING" && !setup.CurrentConfigurationID.Valid &&
+		a.configID == setup.CandidateConfigurationID && setup.EnrollmentProfileID.Valid && setup.Greenfield
+	if !activateReady {
+		return ErrOnboardingConflict
+	}
+	if a.runtime.Sealed || a.runtime.MigrationHold {
+		return ErrOnboardingUnavailable
+	}
+	checks, err := q.ListApplicationProviderChecks(ctx, sqlc.ListApplicationProviderChecksParams{ApplicationID: app.ID, ConfigurationID: a.configID})
+	if err != nil {
+		return err
+	}
+	if !hasFreshOAuthPass(checks, a.runtime) {
+		return ErrOnboardingConflict
+	}
+	return nil
+}
+
+// admitPromote swaps an active application's current configuration for its
+// verified candidate.
+func (a queueAdmission) admitPromote(ctx context.Context) error {
+	q, app, setup := a.m.q, a.m.app, a.m.setup
+	promoteReady := app.Status == "ACTIVE" && setup.CurrentConfigurationID.Valid &&
+		a.configID == setup.CandidateConfigurationID && a.configID != setup.CurrentConfigurationID
+	if !promoteReady {
+		return ErrOnboardingConflict
+	}
+	checks, err := q.ListApplicationProviderChecks(ctx, sqlc.ListApplicationProviderChecksParams{ApplicationID: app.ID, ConfigurationID: a.configID})
+	if err != nil {
+		return err
+	}
+	if !hasFreshOAuthPass(checks, a.runtime) {
+		return ErrOnboardingConflict
+	}
+	return nil
+}
+
+// admitRelease validates the consent approval and, for releases, retires a
+// dead delegation in the same transaction. Test cohorts return their parsed
+// installation list; releases return the cohort bound to the approval.
+func (a queueAdmission) admitRelease(ctx context.Context) (approvalID, cohortID pgtype.UUID, installations []pgtype.UUID, err error) {
+	q, app, setup := a.m.q, a.m.app, a.m.setup
+	installations = make([]pgtype.UUID, 0)
+	if app.Status != "ACTIVE" || a.configID != setup.CurrentConfigurationID {
+		return pgtype.UUID{}, pgtype.UUID{}, nil, ErrOnboardingConflict
+	}
+	approvalID, err = onboardingID(a.command.EvidenceID)
+	if err != nil {
+		return pgtype.UUID{}, pgtype.UUID{}, nil, err
+	}
+	approval, err := q.GetApplicationOnboardingApproval(ctx, sqlc.GetApplicationOnboardingApprovalParams{ApplicationID: app.ID, ID: approvalID})
+	if err != nil {
+		return pgtype.UUID{}, pgtype.UUID{}, nil, appError(err)
+	}
+	expectedKind := strings.TrimPrefix(string(a.command.Kind), "RELEASE_")
+	approvalMatches := approval.Kind == expectedKind && approval.ConfigurationID == a.configID
+	approvalLive := !approval.RevokedAt.Valid && !approval.ConsumedAt.Valid && approval.ExpiresAt.Time.After(time.Now())
+	epochsMatch := approval.OriginEpoch == a.runtime.OriginEpoch && approval.SourceEpoch == a.runtime.SourceEpoch
+	revisionsMatch := approval.ApplicationRevision == app.Revision && approval.DispatchRevision == a.policy.DispatchRevision
+	if !approvalMatches || !approvalLive || !epochsMatch || !revisionsMatch {
+		return pgtype.UUID{}, pgtype.UUID{}, nil, ErrOnboardingConflict
+	}
+	if a.command.Kind == onboarding.OperationTestCohort {
+		if a.policy.DispatchMode != "HELD" || len(a.command.InstallationIDs) < 1 || len(a.command.InstallationIDs) > maxCohortInstallations {
+			return pgtype.UUID{}, pgtype.UUID{}, nil, ErrOnboardingConflict
+		}
+		seen := map[pgtype.UUID]bool{}
+		for _, raw := range a.command.InstallationIDs {
+			value, err := onboardingID(raw)
+			if err != nil || seen[value] {
+				return pgtype.UUID{}, pgtype.UUID{}, nil, ErrOnboardingConflict
+			}
+			seen[value] = true
+			installations = append(installations, value)
+		}
+		return approvalID, pgtype.UUID{}, installations, nil
+	}
+	cohortID, err = onboardingID(a.command.CohortID)
+	if err != nil {
+		return pgtype.UUID{}, pgtype.UUID{}, nil, err
+	}
+	if cohortID != setup.CohortID || cohortID != approval.CohortID {
+		return pgtype.UUID{}, pgtype.UUID{}, nil, ErrOnboardingConflict
+	}
+	previousMode := "HELD"
+	if a.command.Kind == onboarding.OperationReleaseFull {
+		previousMode = "PILOT"
+	}
+	if a.policy.DispatchMode != previousMode || setup.RuntimeGeneration <= 0 {
+		return pgtype.UUID{}, pgtype.UUID{}, nil, ErrOnboardingConflict
+	}
+	if a.runtime.Sealed || a.runtime.MigrationHold {
+		return pgtype.UUID{}, pgtype.UUID{}, nil, ErrOnboardingUnavailable
+	}
+	// A live (or not yet bound) operation still owns the mutation slot.
+	// Retiring a dead delegation and queuing its replacement commit together.
+	if err := q.SupersedeUnusableOnboardingRelease(ctx, sqlc.SupersedeUnusableOnboardingReleaseParams{
+		ApplicationID: app.ID, Kind: string(a.command.Kind),
+	}); err != nil {
+		return pgtype.UUID{}, pgtype.UUID{}, nil, err
+	}
+	return approvalID, cohortID, installations, nil
+}
+
 // Queue admits an onboarding command under preconditions and returns its operation.
 func (s *OnboardingService) Queue(ctx context.Context, id pgtype.UUID, command OnboardingCommand, pre OnboardingPreconditions) (onboarding.Operation, bool, error) {
 	if _, err := s.managed(ctx, id); err != nil {
@@ -863,129 +1016,28 @@ func (s *OnboardingService) Queue(ctx context.Context, id pgtype.UUID, command O
 		if policy.DispatchRevision <= 0 && command.Kind != onboarding.OperationVerify {
 			return ErrOnboardingUnavailable
 		}
+		admission := queueAdmission{m: m, command: command, configID: configID, runtime: runtime, policy: policy}
 		var approvalID, cohortID, testID pgtype.UUID
 		// pgx encodes nil slices as SQL NULL; non-cohort operations store '{}'.
 		installations := make([]pgtype.UUID, 0)
 		switch command.Kind {
 		case onboarding.OperationVerify:
-			available, err := q.HasApplicationOnboardingVerifier(ctx, app.ID)
+			testID, err = admission.admitVerify(ctx)
 			if err != nil {
 				return err
-			}
-			if !available {
-				return ErrOnboardingUnavailable
-			}
-			if configID != setup.CandidateConfigurationID && configID != setup.CurrentConfigurationID {
-				return ErrOnboardingConflict
-			}
-			n, err := q.CountRecentApplicationFCMVerifications(ctx, app.ID)
-			if err != nil {
-				return err
-			}
-			if n >= maxRecentVerifications {
-				return ErrOnboardingRateLimited
-			}
-			if command.TestInstallationID != nil {
-				testID, err = onboardingID(*command.TestInstallationID)
-				if err != nil {
-					return err
-				}
-				if _, err = q.FindOnboardingTestInstallation(ctx, sqlc.FindOnboardingTestInstallationParams{ApplicationID: app.ID, PublicID: testID}); err != nil {
-					return appError(err)
-				}
-				// OAuth verification is available now; target-permission dry-run
-				// requires the later approved device/cohort execution path.
-				return ErrOnboardingUnavailable
 			}
 		case onboarding.OperationActivate:
-			// Activation adopts a greenfield candidate: provisioning only, no current configuration yet.
-			activateReady := app.Status == "PROVISIONING" && !setup.CurrentConfigurationID.Valid &&
-				configID == setup.CandidateConfigurationID && setup.EnrollmentProfileID.Valid && setup.Greenfield
-			if !activateReady {
-				return ErrOnboardingConflict
-			}
-			if runtime.Sealed || runtime.MigrationHold {
-				return ErrOnboardingUnavailable
-			}
-			checks, err := q.ListApplicationProviderChecks(ctx, sqlc.ListApplicationProviderChecksParams{ApplicationID: app.ID, ConfigurationID: configID})
-			if err != nil {
+			if err := admission.admitActivate(ctx); err != nil {
 				return err
-			}
-			if !hasFreshOAuthPass(checks, runtime) {
-				return ErrOnboardingConflict
 			}
 		case onboarding.OperationPromote:
-			// Promotion swaps an active application's current configuration for its verified candidate.
-			promoteReady := app.Status == "ACTIVE" && setup.CurrentConfigurationID.Valid &&
-				configID == setup.CandidateConfigurationID && configID != setup.CurrentConfigurationID
-			if !promoteReady {
-				return ErrOnboardingConflict
-			}
-			checks, err := q.ListApplicationProviderChecks(ctx, sqlc.ListApplicationProviderChecksParams{ApplicationID: app.ID, ConfigurationID: configID})
-			if err != nil {
+			if err := admission.admitPromote(ctx); err != nil {
 				return err
-			}
-			if !hasFreshOAuthPass(checks, runtime) {
-				return ErrOnboardingConflict
 			}
 		case onboarding.OperationTestCohort, onboarding.OperationReleasePilot, onboarding.OperationReleaseFull:
-			if app.Status != "ACTIVE" || configID != setup.CurrentConfigurationID {
-				return ErrOnboardingConflict
-			}
-			approvalID, err = onboardingID(command.EvidenceID)
+			approvalID, cohortID, installations, err = admission.admitRelease(ctx)
 			if err != nil {
 				return err
-			}
-			approval, err := q.GetApplicationOnboardingApproval(ctx, sqlc.GetApplicationOnboardingApprovalParams{ApplicationID: app.ID, ID: approvalID})
-			if err != nil {
-				return appError(err)
-			}
-			expectedKind := strings.TrimPrefix(string(command.Kind), "RELEASE_")
-			approvalMatches := approval.Kind == expectedKind && approval.ConfigurationID == configID
-			approvalLive := !approval.RevokedAt.Valid && !approval.ConsumedAt.Valid && approval.ExpiresAt.Time.After(time.Now())
-			epochsMatch := approval.OriginEpoch == runtime.OriginEpoch && approval.SourceEpoch == runtime.SourceEpoch
-			revisionsMatch := approval.ApplicationRevision == app.Revision && approval.DispatchRevision == policy.DispatchRevision
-			if !approvalMatches || !approvalLive || !epochsMatch || !revisionsMatch {
-				return ErrOnboardingConflict
-			}
-			if command.Kind == onboarding.OperationTestCohort {
-				if policy.DispatchMode != "HELD" || len(command.InstallationIDs) < 1 || len(command.InstallationIDs) > maxCohortInstallations {
-					return ErrOnboardingConflict
-				}
-				seen := map[pgtype.UUID]bool{}
-				for _, raw := range command.InstallationIDs {
-					value, err := onboardingID(raw)
-					if err != nil || seen[value] {
-						return ErrOnboardingConflict
-					}
-					seen[value] = true
-					installations = append(installations, value)
-				}
-			} else {
-				cohortID, err = onboardingID(command.CohortID)
-				if err != nil {
-					return err
-				}
-				if cohortID != setup.CohortID || cohortID != approval.CohortID {
-					return ErrOnboardingConflict
-				}
-				previousMode := "HELD"
-				if command.Kind == onboarding.OperationReleaseFull {
-					previousMode = "PILOT"
-				}
-				if policy.DispatchMode != previousMode || setup.RuntimeGeneration <= 0 {
-					return ErrOnboardingConflict
-				}
-				if runtime.Sealed || runtime.MigrationHold {
-					return ErrOnboardingUnavailable
-				}
-				// A live (or not yet bound) operation still owns the mutation slot.
-				// Retiring a dead delegation and queuing its replacement commit together.
-				if err := q.SupersedeUnusableOnboardingRelease(ctx, sqlc.SupersedeUnusableOnboardingReleaseParams{
-					ApplicationID: app.ID, Kind: string(command.Kind),
-				}); err != nil {
-					return err
-				}
 			}
 		default:
 			return onboarding.ErrInvalidRequest
