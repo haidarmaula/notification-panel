@@ -340,7 +340,10 @@ func (s *OnboardingService) Readiness(ctx context.Context, id pgtype.UUID) (onbo
 // match is downgraded to inconclusive, and missing fresh OAuth verification
 // becomes an explicit blocker.
 func (s *OnboardingService) appendProviderChecks(ctx context.Context, row sqlc.GetApplicationOnboardingRow, config pgtype.UUID, result *onboarding.Readiness) error {
-	checks, err := s.base.q.ListApplicationProviderChecks(ctx, sqlc.ListApplicationProviderChecksParams{ApplicationID: row.ApplicationID, ConfigurationID: config})
+	checks, err := s.base.q.ListApplicationProviderChecks(ctx, sqlc.ListApplicationProviderChecksParams{
+		ApplicationID:   row.ApplicationID,
+		ConfigurationID: config,
+	})
 	if err != nil {
 		return err
 	}
@@ -358,7 +361,12 @@ func (s *OnboardingService) appendProviderChecks(ctx context.Context, row sqlc.G
 		if c.Kind == "OAUTH" && outcome == onboarding.CheckPassed {
 			freshOAuth = true
 		}
-		result.Checks = append(result.Checks, onboarding.ReadinessCheck{Code: c.Kind, Outcome: outcome, CheckedAt: onboardingTime(c.CheckedAt), ExpiresAt: onboardingTime(c.ExpiresAt)})
+		result.Checks = append(result.Checks, onboarding.ReadinessCheck{
+			Code:      c.Kind,
+			Outcome:   outcome,
+			CheckedAt: onboardingTime(c.CheckedAt),
+			ExpiresAt: onboardingTime(c.ExpiresAt),
+		})
 	}
 	if freshOAuth {
 		return nil
@@ -433,7 +441,12 @@ func (s *OnboardingService) Approvals(ctx context.Context, id pgtype.UUID) ([]on
 		} else if !a.ExpiresAt.Time.After(time.Now()) {
 			status = "EXPIRED"
 		}
-		results = append(results, onboarding.Approval{ID: a.ID.String(), Kind: onboarding.ApprovalKind(a.Kind), Status: status, ExpiresAt: a.ExpiresAt.Time.UTC().Format(time.RFC3339Nano)})
+		results = append(results, onboarding.Approval{
+			ID:        a.ID.String(),
+			Kind:      onboarding.ApprovalKind(a.Kind),
+			Status:    status,
+			ExpiresAt: a.ExpiresAt.Time.UTC().Format(time.RFC3339Nano),
+		})
 	}
 	return results, nil
 }
@@ -447,7 +460,10 @@ func (s *OnboardingService) Operation(ctx context.Context, id, operationID pgtyp
 	if err := validID(operationID); err != nil {
 		return onboarding.Operation{}, err
 	}
-	operation, err := s.base.q.GetApplicationOnboardingOperation(ctx, sqlc.GetApplicationOnboardingOperationParams{ApplicationID: row.ApplicationID, ID: operationID})
+	operation, err := s.base.q.GetApplicationOnboardingOperation(ctx, sqlc.GetApplicationOnboardingOperationParams{
+		ApplicationID: row.ApplicationID,
+		ID:            operationID,
+	})
 	return operationView(operation), appError(err)
 }
 
@@ -573,9 +589,16 @@ func (s *OnboardingService) ConfigureEnrollment(ctx context.Context, id pgtype.U
 		if err != nil {
 			return ErrInvalidPrecondition
 		}
-		old, err := q.FindApplicationOnboardingRequest(ctx, sqlc.FindApplicationOnboardingRequestParams{ApplicationID: app.ID, ActorID: session.actorID, Kind: "ENROLLMENT", IdempotencyKey: key})
+		old, err := q.FindApplicationOnboardingRequest(ctx, sqlc.FindApplicationOnboardingRequestParams{
+			ApplicationID:  app.ID,
+			ActorID:        session.actorID,
+			Kind:           "ENROLLMENT",
+			IdempotencyKey: key,
+		})
 		if err == nil {
-			if !hmac.Equal(old.RequestFingerprint, fingerprint) || old.FingerprintKeyVersion != s.settings.FingerprintKeyVersion || !old.ExpiresAt.Time.After(time.Now()) {
+			replayValid := hmac.Equal(old.RequestFingerprint, fingerprint) &&
+				old.FingerprintKeyVersion == s.settings.FingerprintKeyVersion && old.ExpiresAt.Time.After(time.Now())
+			if !replayValid {
 				return ErrOnboardingConflict
 			}
 			replay = true
@@ -595,7 +618,12 @@ func (s *OnboardingService) ConfigureEnrollment(ctx context.Context, id pgtype.U
 			return ErrOnboardingConflict
 		}
 		platforms, _ := json.Marshal(validated.Platforms)
-		_, err = q.ConfigureApplicationEnrollment(ctx, sqlc.ConfigureApplicationEnrollmentParams{ApplicationID: app.ID, EnrollmentProfileID: profile, EnrollmentPlatforms: platforms, Revision: setup.Revision})
+		_, err = q.ConfigureApplicationEnrollment(ctx, sqlc.ConfigureApplicationEnrollmentParams{
+			ApplicationID:       app.ID,
+			EnrollmentProfileID: profile,
+			EnrollmentPlatforms: platforms,
+			Revision:            setup.Revision,
+		})
 		if err != nil {
 			return casError(err)
 		}
@@ -619,7 +647,8 @@ func (s *OnboardingService) ConfigureEnrollment(ctx context.Context, id pgtype.U
 		}); err != nil {
 			return err
 		}
-		return logChange(ctx, q, app, audit.ACTION_APPLICATION_ENROLLMENT_CONFIGURE, audit.ENTITY_TYPE_APPLICATION_ONBOARDING, app.ID, nil, map[string]any{"profile_id": profile.String(), "revision": result.Revision})
+		return logChange(ctx, q, app, audit.ACTION_APPLICATION_ENROLLMENT_CONFIGURE, audit.ENTITY_TYPE_APPLICATION_ONBOARDING, app.ID, nil,
+			map[string]any{"profile_id": profile.String(), "revision": result.Revision})
 	})
 	return result, replay, err
 }
@@ -643,7 +672,10 @@ func (s *OnboardingService) StoreFCM(ctx context.Context, id pgtype.UUID, input 
 	var identity struct {
 		ClientEmail string `json:"client_email"`
 	}
-	if json.Unmarshal(input.ServiceAccount, &identity) != nil || fcm.ValidateServiceAccount(input.ServiceAccount, input.TargetProjectID, identity.ClientEmail) != nil {
+	if json.Unmarshal(input.ServiceAccount, &identity) != nil {
+		return onboarding.Candidate{}, false, onboarding.ErrInvalidRequest
+	}
+	if fcm.ValidateServiceAccount(input.ServiceAccount, input.TargetProjectID, identity.ClientEmail) != nil {
 		return onboarding.Candidate{}, false, onboarding.ErrInvalidRequest
 	}
 	if input.Environment != onboarding.EnvironmentStaging && input.Environment != onboarding.EnvironmentProduction {
@@ -678,9 +710,15 @@ func (s *OnboardingService) StoreFCM(ctx context.Context, id pgtype.UUID, input 
 		if err != nil {
 			return ErrInvalidPrecondition
 		}
-		old, err := q.FindApplicationFCMIngestion(ctx, sqlc.FindApplicationFCMIngestionParams{ApplicationID: app.ID, ActorID: session.actorID, IdempotencyKey: key})
+		old, err := q.FindApplicationFCMIngestion(ctx, sqlc.FindApplicationFCMIngestionParams{
+			ApplicationID:  app.ID,
+			ActorID:        session.actorID,
+			IdempotencyKey: key,
+		})
 		if err == nil {
-			if old.FingerprintKeyVersion != s.settings.FingerprintKeyVersion || !hmac.Equal(old.RequestFingerprint, fingerprint) || !old.ExpiresAt.Time.After(time.Now()) || old.State == "ABANDONED" {
+			replayValid := old.FingerprintKeyVersion == s.settings.FingerprintKeyVersion &&
+				hmac.Equal(old.RequestFingerprint, fingerprint) && old.ExpiresAt.Time.After(time.Now()) && old.State != "ABANDONED"
+			if !replayValid {
 				return ErrOnboardingConflict
 			}
 			if old.State == "RESERVED" && (old.SessionID != session.id || old.SessionEpoch != epoch || old.ExpectedRevision != setup.Revision) {
@@ -688,7 +726,10 @@ func (s *OnboardingService) StoreFCM(ctx context.Context, id pgtype.UUID, input 
 			}
 			ingestion = old
 			if old.State == "COMMITTED" {
-				c, err := q.GetApplicationProviderConfiguration(ctx, sqlc.GetApplicationProviderConfigurationParams{ApplicationID: app.ID, ID: old.ConfigurationID})
+				c, err := q.GetApplicationProviderConfiguration(ctx, sqlc.GetApplicationProviderConfigurationParams{
+					ApplicationID: app.ID,
+					ID:            old.ConfigurationID,
+				})
 				if err != nil {
 					return err
 				}
@@ -740,7 +781,15 @@ func (s *OnboardingService) StoreFCM(ctx context.Context, id pgtype.UUID, input 
 		return result, replay, err
 	}
 	// External publication is deliberately outside retryable DB transactions.
-	staged, err := s.settings.Stager.Stage(ctx, provisioning.StageRequest{AppID: id.String(), ReservationID: ingestion.ID.String(), ConfigID: ingestion.ConfigurationID.String(), Environment: string(input.Environment), TargetProject: input.TargetProjectID, ExpectedEmail: identity.ClientEmail, ServiceAccount: input.ServiceAccount})
+	staged, err := s.settings.Stager.Stage(ctx, provisioning.StageRequest{
+		AppID:          id.String(),
+		ReservationID:  ingestion.ID.String(),
+		ConfigID:       ingestion.ConfigurationID.String(),
+		Environment:    string(input.Environment),
+		TargetProject:  input.TargetProjectID,
+		ExpectedEmail:  identity.ClientEmail,
+		ServiceAccount: input.ServiceAccount,
+	})
 	if err != nil {
 		return result, false, ErrOnboardingUnavailable
 	}
@@ -755,11 +804,16 @@ func (s *OnboardingService) StoreFCM(ctx context.Context, id pgtype.UUID, input 
 		if err != nil {
 			return err
 		}
-		if current.ActorID != session.actorID || current.SessionID != session.id || current.SessionEpoch != epoch || !current.ExpiresAt.Time.After(time.Now()) {
+		ownedBySession := current.ActorID == session.actorID && current.SessionID == session.id &&
+			current.SessionEpoch == epoch && current.ExpiresAt.Time.After(time.Now())
+		if !ownedBySession {
 			return ErrOnboardingConflict
 		}
 		if current.State == "COMMITTED" {
-			c, err := q.GetApplicationProviderConfiguration(ctx, sqlc.GetApplicationProviderConfigurationParams{ApplicationID: app.ID, ID: current.ConfigurationID})
+			c, err := q.GetApplicationProviderConfiguration(ctx, sqlc.GetApplicationProviderConfigurationParams{
+				ApplicationID: app.ID,
+				ID:            current.ConfigurationID,
+			})
 			if err != nil {
 				return err
 			}
@@ -782,7 +836,12 @@ func (s *OnboardingService) StoreFCM(ctx context.Context, id pgtype.UUID, input 
 		if err != nil {
 			return err
 		}
-		updated, err := q.SetApplicationOnboardingCandidate(ctx, sqlc.SetApplicationOnboardingCandidateParams{ApplicationID: app.ID, Environment: pgtype.Text{String: string(input.Environment), Valid: true}, CandidateConfigurationID: c.ID, Revision: setup.Revision})
+		updated, err := q.SetApplicationOnboardingCandidate(ctx, sqlc.SetApplicationOnboardingCandidateParams{
+			ApplicationID:            app.ID,
+			Environment:              pgtype.Text{String: string(input.Environment), Valid: true},
+			CandidateConfigurationID: c.ID,
+			Revision:                 setup.Revision,
+		})
 		if err != nil {
 			return casError(err)
 		}
@@ -794,7 +853,8 @@ func (s *OnboardingService) StoreFCM(ctx context.Context, id pgtype.UUID, input 
 			return ErrOnboardingConflict
 		}
 		result = uploadCandidateView(c, updated.Revision)
-		return logChange(ctx, q, app, audit.ACTION_APPLICATION_FCM_CONFIGURE, audit.ENTITY_TYPE_APPLICATION_ONBOARDING, app.ID, nil, map[string]any{"configuration_id": c.ID.String(), "revision": result.Revision})
+		return logChange(ctx, q, app, audit.ACTION_APPLICATION_FCM_CONFIGURE, audit.ENTITY_TYPE_APPLICATION_ONBOARDING, app.ID, nil,
+			map[string]any{"configuration_id": c.ID.String(), "revision": result.Revision})
 	})
 	return result, replay, err
 }
@@ -838,7 +898,10 @@ func (a queueAdmission) admitVerify(ctx context.Context) (pgtype.UUID, error) {
 	if err != nil {
 		return pgtype.UUID{}, err
 	}
-	if _, err = q.FindOnboardingTestInstallation(ctx, sqlc.FindOnboardingTestInstallationParams{ApplicationID: app.ID, PublicID: testID}); err != nil {
+	if _, err = q.FindOnboardingTestInstallation(ctx, sqlc.FindOnboardingTestInstallationParams{
+		ApplicationID: app.ID,
+		PublicID:      testID,
+	}); err != nil {
 		return pgtype.UUID{}, appError(err)
 	}
 	return pgtype.UUID{}, ErrOnboardingUnavailable
@@ -856,7 +919,10 @@ func (a queueAdmission) admitActivate(ctx context.Context) error {
 	if a.runtime.Sealed || a.runtime.MigrationHold {
 		return ErrOnboardingUnavailable
 	}
-	checks, err := q.ListApplicationProviderChecks(ctx, sqlc.ListApplicationProviderChecksParams{ApplicationID: app.ID, ConfigurationID: a.configID})
+	checks, err := q.ListApplicationProviderChecks(ctx, sqlc.ListApplicationProviderChecksParams{
+		ApplicationID:   app.ID,
+		ConfigurationID: a.configID,
+	})
 	if err != nil {
 		return err
 	}
@@ -875,7 +941,10 @@ func (a queueAdmission) admitPromote(ctx context.Context) error {
 	if !promoteReady {
 		return ErrOnboardingConflict
 	}
-	checks, err := q.ListApplicationProviderChecks(ctx, sqlc.ListApplicationProviderChecksParams{ApplicationID: app.ID, ConfigurationID: a.configID})
+	checks, err := q.ListApplicationProviderChecks(ctx, sqlc.ListApplicationProviderChecksParams{
+		ApplicationID:   app.ID,
+		ConfigurationID: a.configID,
+	})
 	if err != nil {
 		return err
 	}
@@ -898,7 +967,10 @@ func (a queueAdmission) admitRelease(ctx context.Context) (approvalID, cohortID 
 	if err != nil {
 		return pgtype.UUID{}, pgtype.UUID{}, nil, err
 	}
-	approval, err := q.GetApplicationOnboardingApproval(ctx, sqlc.GetApplicationOnboardingApprovalParams{ApplicationID: app.ID, ID: approvalID})
+	approval, err := q.GetApplicationOnboardingApproval(ctx, sqlc.GetApplicationOnboardingApprovalParams{
+		ApplicationID: app.ID,
+		ID:            approvalID,
+	})
 	if err != nil {
 		return pgtype.UUID{}, pgtype.UUID{}, nil, appError(err)
 	}
@@ -970,9 +1042,15 @@ func (s *OnboardingService) Queue(ctx context.Context, id pgtype.UUID, command O
 		if err != nil {
 			return ErrInvalidPrecondition
 		}
-		old, err := q.FindApplicationOnboardingOperation(ctx, sqlc.FindApplicationOnboardingOperationParams{ApplicationID: app.ID, ActorID: session.actorID, Kind: string(command.Kind), IdempotencyKey: key})
+		old, err := q.FindApplicationOnboardingOperation(ctx, sqlc.FindApplicationOnboardingOperationParams{
+			ApplicationID:  app.ID,
+			ActorID:        session.actorID,
+			Kind:           string(command.Kind),
+			IdempotencyKey: key,
+		})
 		if err == nil {
-			if old.FingerprintKeyVersion != s.settings.FingerprintKeyVersion || !hmac.Equal(old.RequestFingerprint, fingerprint) {
+			replayValid := old.FingerprintKeyVersion == s.settings.FingerprintKeyVersion && hmac.Equal(old.RequestFingerprint, fingerprint)
+			if !replayValid {
 				return ErrOnboardingConflict
 			}
 			if old.CreatedAt.Time.Add(operationReplayWindow).Before(time.Now()) {
@@ -998,7 +1076,10 @@ func (s *OnboardingService) Queue(ctx context.Context, id pgtype.UUID, command O
 				return err
 			}
 		}
-		config, err := q.GetApplicationProviderConfiguration(ctx, sqlc.GetApplicationProviderConfigurationParams{ApplicationID: app.ID, ID: configID})
+		config, err := q.GetApplicationProviderConfiguration(ctx, sqlc.GetApplicationProviderConfigurationParams{
+			ApplicationID: app.ID,
+			ID:            configID,
+		})
 		if err != nil {
 			return appError(err)
 		}
@@ -1046,7 +1127,10 @@ func (s *OnboardingService) Queue(ctx context.Context, id pgtype.UUID, command O
 		if err != nil {
 			return err
 		}
-		revision, err := q.AdvanceApplicationOnboardingRevision(ctx, sqlc.AdvanceApplicationOnboardingRevisionParams{ApplicationID: app.ID, Revision: setup.Revision})
+		revision, err := q.AdvanceApplicationOnboardingRevision(ctx, sqlc.AdvanceApplicationOnboardingRevisionParams{
+			ApplicationID: app.ID,
+			Revision:      setup.Revision,
+		})
 		if err != nil {
 			return casError(err)
 		}
@@ -1092,7 +1176,8 @@ func (s *OnboardingService) Queue(ctx context.Context, id pgtype.UUID, command O
 		case onboarding.OperationReleasePilot, onboarding.OperationReleaseFull:
 			action = audit.ACTION_APPLICATION_DISPATCH_RELEASE
 		}
-		return logChange(ctx, q, app, action, audit.ENTITY_TYPE_APPLICATION_ONBOARDING, app.ID, nil, map[string]any{"operation_id": operation.ID.String(), "kind": operation.Kind})
+		return logChange(ctx, q, app, action, audit.ENTITY_TYPE_APPLICATION_ONBOARDING, app.ID, nil,
+			map[string]any{"operation_id": operation.ID.String(), "kind": operation.Kind})
 	})
 	return result, replay, err
 }
@@ -1122,7 +1207,12 @@ func (s *OnboardingService) Hold(ctx context.Context, id pgtype.UUID, input onbo
 		if err != nil {
 			return ErrInvalidPrecondition
 		}
-		old, err := q.FindApplicationOnboardingRequest(ctx, sqlc.FindApplicationOnboardingRequestParams{ApplicationID: app.ID, ActorID: session.actorID, Kind: "HOLD", IdempotencyKey: key})
+		old, err := q.FindApplicationOnboardingRequest(ctx, sqlc.FindApplicationOnboardingRequestParams{
+			ApplicationID:  app.ID,
+			ActorID:        session.actorID,
+			Kind:           "HOLD",
+			IdempotencyKey: key,
+		})
 		if err == nil {
 			if old.FingerprintKeyVersion != s.settings.FingerprintKeyVersion || !hmac.Equal(old.RequestFingerprint, fingerprint) || !old.ExpiresAt.Time.After(time.Now()) {
 				return ErrOnboardingConflict
@@ -1146,7 +1236,10 @@ func (s *OnboardingService) Hold(ctx context.Context, id pgtype.UUID, input onbo
 		if err = q.SupersedeApplicationOnboardingMutations(ctx, app.ID); err != nil {
 			return err
 		}
-		if _, err = q.AdvanceApplicationOnboardingRevision(ctx, sqlc.AdvanceApplicationOnboardingRevisionParams{ApplicationID: app.ID, Revision: setup.Revision}); err != nil {
+		if _, err = q.AdvanceApplicationOnboardingRevision(ctx, sqlc.AdvanceApplicationOnboardingRevisionParams{
+			ApplicationID: app.ID,
+			Revision:      setup.Revision,
+		}); err != nil {
 			return casError(err)
 		}
 		row, err := q.GetApplicationOnboarding(ctx, id)
@@ -1169,7 +1262,8 @@ func (s *OnboardingService) Hold(ctx context.Context, id pgtype.UUID, input onbo
 		}); err != nil {
 			return err
 		}
-		return logChange(ctx, q, app, audit.ACTION_APPLICATION_DISPATCH_HOLD, audit.ENTITY_TYPE_APPLICATION_ONBOARDING, app.ID, nil, map[string]any{"reason": input.Reason, "revision": result.Revision})
+		return logChange(ctx, q, app, audit.ACTION_APPLICATION_DISPATCH_HOLD, audit.ENTITY_TYPE_APPLICATION_ONBOARDING, app.ID, nil,
+			map[string]any{"reason": input.Reason, "revision": result.Revision})
 	})
 	return result, replay, err
 }
