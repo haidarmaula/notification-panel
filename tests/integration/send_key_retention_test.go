@@ -265,8 +265,17 @@ func TestSendKeyRetentionQuarantineRace(t *testing.T) {
 	// campaign. A started or merely published attempt cannot settle that position.
 	request := f.request(t, ctx)
 	require.NoError(t, f.q.InsertReplayControl(ctx, sqlc.InsertReplayControlParams{LogSourceID: f.source, OriginalOffset: 42}))
-	attempt, err := f.q.InsertReplayAttempt(ctx, sqlc.InsertReplayAttemptParams{ApplicationID: f.app, RequestID: request, LogSourceID: f.source, OriginalOffset: 42,
-		NotificationID: pgtype.Int8{Int64: f.campaign, Valid: true}, OriginEpoch: p.OriginEpoch, SourceEpoch: p.SourceEpoch, ClaimToken: replayUUID(t, ctx, f.pool), Outcome: "started"})
+	attempt, err := f.q.InsertReplayAttempt(ctx, sqlc.InsertReplayAttemptParams{
+		ApplicationID:  f.app,
+		RequestID:      request,
+		LogSourceID:    f.source,
+		OriginalOffset: 42,
+		NotificationID: pgtype.Int8{Int64: f.campaign, Valid: true},
+		OriginEpoch:    p.OriginEpoch,
+		SourceEpoch:    p.SourceEpoch,
+		ClaimToken:     replayUUID(t, ctx, f.pool),
+		Outcome:        "started",
+	})
 	require.NoError(t, err)
 	n, err := f.q.ClaimReplayControl(ctx, replayClaim(attempt))
 	require.NoError(t, err)
@@ -280,8 +289,14 @@ func TestSendKeyRetentionQuarantineRace(t *testing.T) {
 	r, err = f.call(ctx, f.nextSendGrant(t, ctx, false))
 	require.NoError(t, err)
 	require.Zero(t, r.Quantity)
-	n, err = f.q.ResolveReplayControl(ctx, sqlc.ResolveReplayControlParams{ApplicationID: pgtype.Int8{Int64: f.app, Valid: true}, RequestID: request, LogSourceID: f.source,
-		OriginalOffset: 42, ExpectedToken: attempt.ClaimToken, Outcome: pgtype.Text{String: "published", Valid: true}})
+	n, err = f.q.ResolveReplayControl(ctx, sqlc.ResolveReplayControlParams{
+		ApplicationID:  pgtype.Int8{Int64: f.app, Valid: true},
+		RequestID:      request,
+		LogSourceID:    f.source,
+		OriginalOffset: 42,
+		ExpectedToken:  attempt.ClaimToken,
+		Outcome:        pgtype.Text{String: "published", Valid: true},
+	})
 	require.NoError(t, err)
 	require.EqualValues(t, 1, n)
 	next := f.nextSendGrant(t, ctx, false)

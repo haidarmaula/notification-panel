@@ -100,7 +100,9 @@ func TestSchedulerAndAuthenticatedWorkerComposeDurablePipeline(t *testing.T) {
 	defer transport.CloseIdleConnections()
 	client := &broker.Client{Addr: broker.TCP("127.0.0.1:19092"), Timeout: 3 * time.Second, Transport: transport}
 	topic := fmt.Sprintf("runtime-fixture-%d", time.Now().UnixNano())
-	created, err := client.CreateTopics(ctx, &broker.CreateTopicsRequest{Topics: []broker.TopicConfig{{Topic: topic, NumPartitions: 2, ReplicationFactor: 1}}})
+	created, err := client.CreateTopics(ctx, &broker.CreateTopicsRequest{
+		Topics: []broker.TopicConfig{{Topic: topic, NumPartitions: 2, ReplicationFactor: 1}},
+	})
 	require.NoError(t, err)
 	require.NoError(t, created.Errors[topic])
 	defer func() {
@@ -192,7 +194,9 @@ func TestSchedulerAndAuthenticatedWorkerComposeDurablePipeline(t *testing.T) {
 	runCtx, stop := context.WithCancel(ctx)
 	done := make(chan error, 1)
 	go func() {
-		done <- runloop.RunGroup(runCtx, func(ctx context.Context) error { return scheduledRuntime.Run(ctx, logger) }, func(ctx context.Context) error { return worker.Run(ctx, logger) })
+		done <- runloop.RunGroup(runCtx,
+			func(ctx context.Context) error { return scheduledRuntime.Run(ctx, logger) },
+			func(ctx context.Context) error { return worker.Run(ctx, logger) })
 	}()
 	defer func() {
 		stop()

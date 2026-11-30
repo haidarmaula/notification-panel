@@ -36,7 +36,10 @@ func TestSubjectErasureImpactScopesAndBounds(t *testing.T) {
 	ctx, cancel := context.WithTimeout(t.Context(), 25*time.Second)
 	defer cancel()
 	f := newExecutionFixture(t, ctx)
-	exec := func(s string, args ...any) { t.Helper(); executionSQL(t, ctx, f, s, args...) }
+	exec := func(s string, args ...any) {
+		t.Helper()
+		executionSQL(t, ctx, f, s, args...)
+	}
 	const namespace, subject = "case-fixture:mobile", "private-subject ' \\ \n :untrusted"
 	exec("INSERT INTO mobile_identities VALUES($1,$2,$3,$4),($1,'separate-issuer','private-alias',$4)", f.app, namespace, subject, f.user)
 	exec("UPDATE users SET email='private-person@example.invalid' WHERE id=$1", f.user)
@@ -74,6 +77,7 @@ func TestSubjectErasureImpactScopesAndBounds(t *testing.T) {
 		Route: installation.Route{Namespace: "execution-fixture", Key: "route", Platform: "ANDROID", AddressType: installation.FCMRegistrationToken}, Address: "private-modern-address"})
 	require.NoError(t, err)
 
+	// Phase: a least-privilege reader role is denied every secret column.
 	schema := strings.Split(f.pool.Config().ConnConfig.RuntimeParams["search_path"], ",")[0]
 	quotedSchema := pgx.Identifier{schema}.Sanitize()
 	role := fmt.Sprintf("privacy_inventory_%d", time.Now().UnixNano())
@@ -129,6 +133,7 @@ func TestSubjectErasureImpactScopesAndBounds(t *testing.T) {
 		require.NoError(t, err)
 		return string(b)
 	}
+	// Phase: the impact preview redacts secrets and reports exact group counts.
 	primary := selectFor(f.project, namespace)
 	report := run(primary)
 	checkErasurePreviewPSQL(t, ctx, role, query, primary, report)
@@ -154,18 +159,21 @@ func TestSubjectErasureImpactScopesAndBounds(t *testing.T) {
 		require.Contains(t, report.Unknown, external)
 		require.Nil(t, report.Unknown[external])
 	}
+	// Phase: other projects/issuers match only their own aliases.
 	for _, sel := range []string{selectFor(otherProject, namespace), selectFor(f.project, "third-issuer")} {
 		other := run(sel)
 		require.Equal(t, "matched", other.Selection)
 		require.Equal(t, 1, other.Groups["identity_aliases"].Counts["mappings"])
 		require.Zero(t, other.Groups["delivery_intents"].Counts["total"])
 	}
+	// Phase: malformed or oversized selections resolve to unresolved.
 	for _, bad := range []string{"{}", selectFor(f.project, "unknown"), `{"subject":"a","subject":"b"}`, "not-json",
 		strings.Replace(primary, `"application_id":`, `"extra":true,"application_id":`, 1), primary + strings.Repeat(" ", 4096)} {
 		missing := run(bad)
 		require.Equal(t, "unresolved", missing.Selection)
 		require.Nil(t, missing.Groups)
 	}
+	// Phase: large selections degrade to lower_bound coverage.
 	exec("INSERT INTO mobile_identities SELECT $1,'bounded','private-'||i::text,$2 FROM generate_series(1,502) i", f.app, f.user)
 	exec(`INSERT INTO notification_targets(application_id,notification_id,target_type,user_id)
         SELECT $1,$2,'INDIVIDUAL',$3 FROM generate_series(1,502)`, f.app, f.campaign, f.user)

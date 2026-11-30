@@ -21,6 +21,7 @@ import (
 func TestScopedCampaignHistoryModernLedger(t *testing.T) {
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	defer cancel()
+	// Fixture: one recorded delivery plus an unrelated campaign sharing the ledger.
 	f := newObservationFixture(t, ctx, "execution-address-0")
 	_, err := f.worker.RecordResult(ctx, f.result)
 	require.NoError(t, err)
@@ -81,6 +82,7 @@ func TestScopedCampaignHistoryModernLedger(t *testing.T) {
 		}
 		return p
 	}
+	// Phase: cursor pagination fetches limit+1 and terminates exactly.
 	first := request(base+"?limit=1", 200)
 	require.Len(t, first.Data.Items, 1)
 	require.NotNil(t, first.Data.Next, "the query must fetch limit+1")
@@ -97,6 +99,7 @@ func TestScopedCampaignHistoryModernLedger(t *testing.T) {
 		request(base+"?after_id="+cursor, 400)
 	}
 
+	// Phase: attribution and timestamps survive an owner switch.
 	var sent, delivered, opened time.Time
 	require.NoError(t, f.pool.QueryRow(ctx, `SELECT provider_accepted_at,observed_delivered_at,observed_opened_at FROM notification_delivery_intents WHERE id=$1`, f.report.DeliveryID).Scan(&sent, &delivered, &opened))
 	assertAttribution := func(p page) {

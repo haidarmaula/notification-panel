@@ -156,7 +156,11 @@ func TestManagedDispatchPilotScope(t *testing.T) {
 	snapshot, err := prep.Prepare(ctx, event)
 	require.NoError(t, err)
 	require.EqualValues(t, 2, snapshot.EligibleDevices)
-	due, err := f.q.ListExecutionRecoveryCampaigns(ctx, sqlc.ListExecutionRecoveryCampaignsParams{ApplicationPublicID: f.project, PageSize: 100, MaxAttempts: 3})
+	due, err := f.q.ListExecutionRecoveryCampaigns(ctx, sqlc.ListExecutionRecoveryCampaignsParams{
+		ApplicationPublicID: f.project,
+		PageSize:            100,
+		MaxAttempts:         3,
+	})
 	require.NoError(t, err)
 	var dueIDs []int64
 	for _, row := range due {

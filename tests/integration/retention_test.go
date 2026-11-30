@@ -104,6 +104,8 @@ func TestRetentionNonceScopeCheckpointsAndHold(t *testing.T) {
 		}
 		executionSQL(t, ctx, f.executionFixture, "INSERT INTO mobile_origin_uses VALUES($1,'issuer',$2,$3)", project, bytes.Repeat([]byte{byte(i)}, 32), expiry)
 	}
+	// Phase: preview is scoped to the grant; foreign project/epoch/class/batch
+	// mutations are denied.
 	p := f.args
 	p.Apply = true
 	_, err := f.call(ctx, p)
@@ -123,6 +125,7 @@ func TestRetentionNonceScopeCheckpointsAndHold(t *testing.T) {
 		requireRetentionDenied(t, err)
 	}
 
+	// Phase: apply is denied while the policy is held or the runtime sealed.
 	p.Apply = true
 	executionSQL(t, ctx, f.executionFixture, "UPDATE retention_policies SET held=true")
 	_, err = f.call(ctx, p)
@@ -154,6 +157,7 @@ func TestRetentionNonceScopeCheckpointsAndHold(t *testing.T) {
 		require.Equal(t, sqlc.RunRetentionBatchRow{Outcome: "more", Quantity: 2}, a.r)
 	}
 	require.Equal(t, 3, f.count(t, ctx, "SELECT count(*) FROM mobile_origin_uses"))
+	// Phase: batch 2 completes the checkpoint; a revoked grant is denied.
 	p.BatchNo = 2
 	p.Apply = false
 	r, err := f.call(ctx, p)
@@ -173,6 +177,7 @@ func TestRetentionNonceScopeCheckpointsAndHold(t *testing.T) {
 func TestRetentionReceiptExpiryPreservesEvidence(t *testing.T) {
 	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
 	defer cancel()
+	// Phase: expired receipt requests delete; live evidence and observations survive.
 	f := newRetentionFixture(t, ctx, "receipt_request")
 	old, live := time.Now().Add(-2*time.Hour).Unix(), time.Now().Add(time.Hour).Unix()
 	for i, expiry := range []int64{old, live} {

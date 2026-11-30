@@ -116,6 +116,8 @@ func TestMobileConsumersAcrossProjects(t *testing.T) {
 		require.NoError(t, err)
 		return raw
 	}
+	// Phase: enrollment binds the origin to its project; a foreign origin is
+	// rejected, and a conflicting address conflicts.
 	a, b := consumers[0], consumers[1]
 	bodyA := map[string]string{"platform": a.platform, "address_type": installation.FCMRegistrationToken, "address": "consumer-address-a", "origin": origin(a, "enroll-a")}
 	stateA := request(a, a.project, "", bodyA, 201)
@@ -129,11 +131,13 @@ func TestMobileConsumersAcrossProjects(t *testing.T) {
 	bodyB["address"] = "consumer-address-b"
 	stateB := request(b, b.project, "", bodyB, 201)
 	require.NotEqual(t, stateA["installation_id"], stateB["installation_id"])
+	// Phase: refresh and logout are project- and proof-scoped.
 	refresh := map[string]string{"proof": stateA["proof"], "version": "1", "platform": b.platform, "address_type": installation.FCMRegistrationToken, "address": bodyB["address"]}
 	request(b, b.project, "/"+stateA["installation_id"]+"/refresh", refresh, 404)
 	request(a, b.project, "/"+stateA["installation_id"]+"/refresh", refresh, 401)
 	request(a, a.project, "/"+stateA["installation_id"]+"/logout", map[string]string{"proof": stateA["proof"], "version": "1"}, 200)
 
+	// Phase: state requires the owner's proof; after logout the binding is gone.
 	proofA := map[string]string{"proof": stateA["proof"]}
 	request(b, b.project, "/"+stateA["installation_id"]+"/state", proofA, 404)
 	request(a, a.project, "/"+stateA["installation_id"]+"/state", map[string]string{"proof": "wrong"}, 404)
@@ -159,6 +163,7 @@ func TestMobileConsumersAcrossProjects(t *testing.T) {
 	require.Equal(t, "2", snapshot.Data.Version)
 	require.False(t, snapshot.Data.HasActiveBinding)
 	require.Nil(t, snapshot.Data.Proof)
+	// Phase: a valid refresh rotates the version and drops the proof.
 	refresh["proof"] = stateB["proof"]
 	stateB = request(b, b.project, "/"+stateB["installation_id"]+"/refresh", refresh, 200)
 	require.Equal(t, "1", stateB["version"])
