@@ -16,6 +16,11 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 )
 
+const (
+	maxReceiptTokenBytes = 256
+	observationSkew      = 5 * time.Minute
+)
+
 var (
 	// ErrObservationInput reports an invalid device receipt.
 	ErrObservationInput = errors.New("invalid device receipt")
@@ -66,11 +71,13 @@ func NewObservations(db Transactor, verifier *receipt.Verifier, installationPerM
 
 // Record reauthorizes retries under lock, including exact duplicates.
 func (s *Observations) Record(ctx context.Context, project pgtype.UUID, session installation.MobileSession, report Observation) error {
-	if !executionUUID(project) || report.CampaignID <= 0 || !executionUUID(report.DeliveryID) || !executionUUID(report.ClientEventID) ||
-		(report.Event != "DELIVERED" && report.Event != "OPENED") {
+	validReport := executionUUID(project) && report.CampaignID > 0 &&
+		executionUUID(report.DeliveryID) && executionUUID(report.ClientEventID) &&
+		(report.Event == "DELIVERED" || report.Event == "OPENED")
+	if !validReport {
 		return ErrObservationInput
 	}
-	if len(report.Token) == 0 || len(report.Token) > 256 {
+	if len(report.Token) == 0 || len(report.Token) > maxReceiptTokenBytes {
 		return ErrObservationNotFound
 	}
 	return ledgerTransaction(ctx, s.db, func(ctx context.Context, q *sqlc.Queries) error {
@@ -112,55 +119,92 @@ func (s *Observations) lock(ctx context.Context, q *sqlc.Queries, project pgtype
 	if app.Status != "ACTIVE" || app.ID != actor.ApplicationID {
 		return locked, ErrObservationNotFound
 	}
-	_, err = q.LockInstallationUser(ctx, sqlc.LockInstallationUserParams{ApplicationID: app.ID, UserID: actor.UserID})
+	_, err = q.LockInstallationUser(ctx, sqlc.LockInstallationUserParams{
+		ApplicationID: app.ID,
+		UserID:        actor.UserID,
+	})
 	if err != nil {
 		return locked, err
 	}
 	if err = session.LockIdentity(ctx, q, project); err != nil {
 		return locked, err
 	}
-	campaign, err := q.LockCampaignAcceptance(ctx, sqlc.LockCampaignAcceptanceParams{ApplicationID: app.ID, CampaignID: r.CampaignID})
+	campaign, err := q.LockCampaignAcceptance(ctx, sqlc.LockCampaignAcceptanceParams{
+		ApplicationID: app.ID,
+		CampaignID:    r.CampaignID,
+	})
 	if err != nil {
 		return locked, err
 	}
 	if campaign.Status != "PROCESSING" && campaign.Status != "COMPLETED" && campaign.Status != "FAILED" {
 		return locked, ErrObservationNotFound
 	}
-	identity, err := q.GetExecutionIntentIdentity(ctx, sqlc.GetExecutionIntentIdentityParams{ApplicationID: app.ID, NotificationID: r.CampaignID, DeliveryID: r.DeliveryID})
+	identity, err := q.GetExecutionIntentIdentity(ctx, sqlc.GetExecutionIntentIdentityParams{
+		ApplicationID:  app.ID,
+		NotificationID: r.CampaignID,
+		DeliveryID:     r.DeliveryID,
+	})
 	if err != nil {
 		return locked, err
 	}
 	if identity.OwnerUserID != actor.UserID {
 		return locked, ErrObservationNotFound
 	}
-	instance, err := q.LockExecutionInstallation(ctx, sqlc.LockExecutionInstallationParams{ApplicationID: app.ID, InstallationID: identity.InstallationID})
+	instance, err := q.LockExecutionInstallation(ctx, sqlc.LockExecutionInstallationParams{
+		ApplicationID:  app.ID,
+		InstallationID: identity.InstallationID,
+	})
 	if err != nil {
 		return locked, err
 	}
-	if !instance.OwnerUserID.Valid || instance.OwnerUserID.Int64 != actor.UserID || instance.OwnerEpoch != identity.OwnerEpoch {
+	instanceOwned := instance.OwnerUserID.Valid && instance.OwnerUserID.Int64 == actor.UserID && instance.OwnerEpoch == identity.OwnerEpoch
+	if !instanceOwned {
 		return locked, ErrObservationNotFound
 	}
-	binding, err := q.LockExecutionBinding(ctx, sqlc.LockExecutionBindingParams{ApplicationID: app.ID, BindingID: identity.BindingID})
+	binding, err := q.LockExecutionBinding(ctx, sqlc.LockExecutionBindingParams{
+		ApplicationID: app.ID,
+		BindingID:     identity.BindingID,
+	})
 	if err != nil {
 		return locked, err
 	}
-	if binding.InstallationID != instance.ID || binding.OwnerEpoch != identity.OwnerEpoch || binding.OwnerUserID != actor.UserID {
+	bindingMatches := binding.InstallationID == instance.ID && binding.OwnerEpoch == identity.OwnerEpoch && binding.OwnerUserID == actor.UserID
+	if !bindingMatches {
 		return locked, ErrObservationNotFound
 	}
-	row, err := q.LockObservationDelivery(ctx, sqlc.LockObservationDeliveryParams{ApplicationID: app.ID, NotificationID: r.CampaignID, DeliveryID: r.DeliveryID})
+	row, err := q.LockObservationDelivery(ctx, sqlc.LockObservationDeliveryParams{
+		ApplicationID:  app.ID,
+		NotificationID: r.CampaignID,
+		DeliveryID:     r.DeliveryID,
+	})
 	if err != nil {
 		return locked, err
 	}
 	if row.AttemptCount < 1 {
 		return locked, ErrObservationNotFound
 	}
-	m, err := q.GetFrozenReceiptMetadata(ctx, sqlc.GetFrozenReceiptMetadataParams{ApplicationID: app.ID, DeliveryID: r.DeliveryID})
+	m, err := q.GetFrozenReceiptMetadata(ctx, sqlc.GetFrozenReceiptMetadataParams{
+		ApplicationID: app.ID,
+		DeliveryID:    r.DeliveryID,
+	})
 	if err != nil {
 		return locked, err
 	}
-	material := receipt.Material{Version: m.Version, KeyID: m.KeyID, Environment: m.Environment, Scope: receipt.Scope{
-		ApplicationID: project, OriginEpoch: campaign.OriginEpoch, NotificationID: r.CampaignID, DeliveryID: r.DeliveryID,
-		BindingID: identity.BindingID, InstallationID: instance.PublicID, OwnerEpoch: identity.OwnerEpoch, ExpiresUnix: m.ExpiresUnix}}
+	material := receipt.Material{
+		Version:     m.Version,
+		KeyID:       m.KeyID,
+		Environment: m.Environment,
+		Scope: receipt.Scope{
+			ApplicationID:  project,
+			OriginEpoch:    campaign.OriginEpoch,
+			NotificationID: r.CampaignID,
+			DeliveryID:     r.DeliveryID,
+			BindingID:      identity.BindingID,
+			InstallationID: instance.PublicID,
+			OwnerEpoch:     identity.OwnerEpoch,
+			ExpiresUnix:    m.ExpiresUnix,
+		},
+	}
 	if !m.CoversDeadline {
 		return locked, ErrObservationNotFound
 	}
@@ -180,11 +224,21 @@ func (s *Observations) lock(ctx context.Context, q *sqlc.Queries, project pgtype
 	if lineage.OriginEpoch != campaign.OriginEpoch || lineage.SourceEpoch != campaign.SourceEpoch {
 		return locked, ErrExecutionHeld
 	}
-	if r.ObservedAt != nil && (r.ObservedAt.Before(row.CreatedAt.Time.Add(-5*time.Minute)) ||
-		r.ObservedAt.After(row.ReceivedAt.Time.Add(5*time.Minute)) || r.ObservedAt.After(time.Unix(m.ExpiresUnix, 0).Add(5*time.Minute))) {
-		return locked, ErrObservationInput
+	if r.ObservedAt != nil {
+		// Device clocks may skew; bound the claim against creation, receipt and expiry.
+		notBefore := row.CreatedAt.Time.Add(-observationSkew)
+		notAfterReceived := row.ReceivedAt.Time.Add(observationSkew)
+		notAfterExpiry := time.Unix(m.ExpiresUnix, 0).Add(observationSkew)
+		if r.ObservedAt.Before(notBefore) || r.ObservedAt.After(notAfterReceived) || r.ObservedAt.After(notAfterExpiry) {
+			return locked, ErrObservationInput
+		}
 	}
-	return lockedObservation{source: deliverySource{application: project, origin: campaign.OriginEpoch, source: campaign.SourceEpoch}, actor: actor, received: row.ReceivedAt, expires: m.ExpiresUnix}, nil
+	return lockedObservation{
+		source:   deliverySource{application: project, origin: campaign.OriginEpoch, source: campaign.SourceEpoch},
+		actor:    actor,
+		received: row.ReceivedAt,
+		expires:  m.ExpiresUnix,
+	}, nil
 }
 
 func (r Observation) apply(ctx context.Context, q *sqlc.Queries, locked lockedObservation) error {
@@ -197,13 +251,23 @@ func (r Observation) apply(ctx context.Context, q *sqlc.Queries, locked lockedOb
 	}
 	// The verified capability includes the project, campaign, delivery, binding and epoch.
 	digest := sha256.Sum256([]byte(r.Token + "\x00" + r.Event + "\x00" + normalized))
-	added, err := q.RegisterReceiptRequest(ctx, sqlc.RegisterReceiptRequestParams{ApplicationID: actor.ApplicationID, UserID: actor.UserID,
-		ClientEventID: r.ClientEventID, DeliveryID: r.DeliveryID, Fingerprint: digest[:], ExpiresUnix: locked.expires})
+	added, err := q.RegisterReceiptRequest(ctx, sqlc.RegisterReceiptRequestParams{
+		ApplicationID: actor.ApplicationID,
+		UserID:        actor.UserID,
+		ClientEventID: r.ClientEventID,
+		DeliveryID:    r.DeliveryID,
+		Fingerprint:   digest[:],
+		ExpiresUnix:   locked.expires,
+	})
 	if err != nil {
 		return err
 	}
 	if added == 0 {
-		existing, err := q.GetReceiptFingerprint(ctx, sqlc.GetReceiptFingerprintParams{ApplicationID: actor.ApplicationID, UserID: actor.UserID, ClientEventID: r.ClientEventID})
+		existing, err := q.GetReceiptFingerprint(ctx, sqlc.GetReceiptFingerprintParams{
+			ApplicationID: actor.ApplicationID,
+			UserID:        actor.UserID,
+			ClientEventID: r.ClientEventID,
+		})
 		if err != nil {
 			return err
 		}
@@ -212,18 +276,32 @@ func (r Observation) apply(ctx context.Context, q *sqlc.Queries, locked lockedOb
 		}
 		return nil
 	}
-	added, err = q.RecordObservationFact(ctx, sqlc.RecordObservationFactParams{ApplicationID: actor.ApplicationID, DeliveryID: r.DeliveryID, Event: r.Event, ReceivedAt: locked.received, ObservedAt: observed})
+	added, err = q.RecordObservationFact(ctx, sqlc.RecordObservationFactParams{
+		ApplicationID: actor.ApplicationID,
+		DeliveryID:    r.DeliveryID,
+		Event:         r.Event,
+		ReceivedAt:    locked.received,
+		ObservedAt:    observed,
+	})
 	if err != nil || added == 0 {
 		return err
 	}
 	if r.Event == "OPENED" {
-		added, err = q.RecordObservedRead(ctx, sqlc.RecordObservedReadParams{ApplicationID: pgtype.Int8{Int64: actor.ApplicationID, Valid: true},
-			UserID: actor.UserID, NotificationID: r.CampaignID, ReceivedAt: locked.received})
+		added, err = q.RecordObservedRead(ctx, sqlc.RecordObservedReadParams{
+			ApplicationID:  pgtype.Int8{Int64: actor.ApplicationID, Valid: true},
+			UserID:         actor.UserID,
+			NotificationID: r.CampaignID,
+			ReceivedAt:     locked.received,
+		})
 		if err != nil {
 			return err
 		}
 		if added == 0 {
-			ok, err := q.CheckScopedObservedRead(ctx, sqlc.CheckScopedObservedReadParams{ApplicationID: actor.ApplicationID, UserID: actor.UserID, NotificationID: r.CampaignID})
+			ok, err := q.CheckScopedObservedRead(ctx, sqlc.CheckScopedObservedReadParams{
+				ApplicationID:  actor.ApplicationID,
+				UserID:         actor.UserID,
+				NotificationID: r.CampaignID,
+			})
 			if err != nil {
 				return err
 			}
@@ -232,10 +310,16 @@ func (r Observation) apply(ctx context.Context, q *sqlc.Queries, locked lockedOb
 			}
 		}
 	}
-	updated, err := q.ApplyDeliveryObservation(ctx, sqlc.ApplyDeliveryObservationParams{ApplicationID: actor.ApplicationID, DeliveryID: r.DeliveryID, Event: r.Event, ReceivedAt: locked.received})
+	updated, err := q.ApplyDeliveryObservation(ctx, sqlc.ApplyDeliveryObservationParams{
+		ApplicationID: actor.ApplicationID,
+		DeliveryID:    r.DeliveryID,
+		Event:         r.Event,
+		ReceivedAt:    locked.received,
+	})
 	if errors.Is(err, pgx.ErrNoRows) {
+		// The fact added no new publishable timestamp.
 		return nil
-	} // The fact added no new publishable timestamp.
+	}
 	if err != nil {
 		return err
 	}
