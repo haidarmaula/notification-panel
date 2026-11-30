@@ -13,6 +13,16 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 )
 
+const (
+	minLeaseDuration  = 30 * time.Second
+	maxLeaseDuration  = 5 * time.Minute
+	minRetryFloor     = 10 * time.Second
+	maxRetryFloor     = 24 * time.Hour
+	maxAttemptBudget  = 100
+	ledgerTxTimeout   = 5 * time.Second
+	ledgerCleanupWait = time.Second
+)
+
 var (
 	// ErrExecutionInput reports invalid execution input or policy.
 	ErrExecutionInput = errors.New("invalid execution input or policy")
@@ -33,8 +43,10 @@ type ExecutionPolicy struct {
 
 // Validate rejects unbounded/overflowing intervals before SQL second conversion.
 func (p ExecutionPolicy) Validate() error {
-	if p.LeaseDuration < 30*time.Second || p.LeaseDuration > 5*time.Minute || p.LeaseDuration%time.Second != 0 ||
-		p.RetryFloor < 10*time.Second || p.RetryFloor > 24*time.Hour || p.RetryFloor%time.Second != 0 || p.MaxAttempts < 1 || p.MaxAttempts > 100 || p.Receipt.Validate() != nil {
+	leaseBounded := p.LeaseDuration >= minLeaseDuration && p.LeaseDuration <= maxLeaseDuration && p.LeaseDuration%time.Second == 0
+	retryBounded := p.RetryFloor >= minRetryFloor && p.RetryFloor <= maxRetryFloor && p.RetryFloor%time.Second == 0
+	attemptsBounded := p.MaxAttempts >= 1 && p.MaxAttempts <= maxAttemptBudget
+	if !leaseBounded || !retryBounded || !attemptsBounded || p.Receipt.Validate() != nil {
 		return ErrExecutionInput
 	}
 	return nil
@@ -101,23 +113,37 @@ func (s *Execution) acquire(ctx context.Context, application pgtype.UUID, notifi
 		if err != nil {
 			return err
 		}
-		if discovered == nil && !sendAllowed ||
-			discovered != nil && (discovered.origin != runtime.OriginEpoch || discovered.source != runtime.SourceEpoch) {
+		// A discovered recovery must match the runtime epochs it was found under;
+		// a fresh acquisition must still be allowed to send.
+		freshAllowed := discovered == nil && sendAllowed
+		recoveryMatches := discovered != nil && discovered.origin == runtime.OriginEpoch && discovered.source == runtime.SourceEpoch
+		if !freshAllowed && !recoveryMatches {
 			return ErrExecutionHeld
 		}
 		if err := lockExecutionCampaign(ctx, q, appID, notificationID, runtime); err != nil {
 			return err
 		}
 		row, err := q.AcquireExecutionLease(ctx, sqlc.AcquireExecutionLeaseParams{
-			ApplicationID: appID, NotificationID: notificationID, Owner: s.owner, OriginEpoch: runtime.OriginEpoch, SourceEpoch: runtime.SourceEpoch,
-			LeaseSeconds: int32(s.policy.LeaseDuration / time.Second), MaxAttempts: s.policy.MaxAttempts, SendAllowed: sendAllowed,
+			ApplicationID:  appID,
+			NotificationID: notificationID,
+			Owner:          s.owner,
+			OriginEpoch:    runtime.OriginEpoch,
+			SourceEpoch:    runtime.SourceEpoch,
+			LeaseSeconds:   int32(s.policy.LeaseDuration / time.Second),
+			MaxAttempts:    s.policy.MaxAttempts,
+			SendAllowed:    sendAllowed,
 		})
 		if err != nil {
 			return executionMissing(err)
 		}
 		provisional = &ExecutionLease{
-			service: s, application: application, applicationID: appID, notificationID: notificationID,
-			generation: row.LeaseGeneration, origin: runtime.OriginEpoch, source: runtime.SourceEpoch,
+			service:         s,
+			application:     application,
+			applicationID:   appID,
+			notificationID:  notificationID,
+			generation:      row.LeaseGeneration,
+			origin:          runtime.OriginEpoch,
+			source:          runtime.SourceEpoch,
 			bookkeepingOnly: !sendAllowed,
 		}
 		return nil
@@ -158,11 +184,24 @@ func (s *Execution) changeLease(ctx context.Context, lease *ExecutionLease, rene
 		var count int64
 		var err error
 		if renew {
-			count, err = q.RenewExecutionLease(ctx, sqlc.RenewExecutionLeaseParams{ApplicationID: lease.applicationID, NotificationID: lease.notificationID,
-				Owner: s.owner, Generation: lease.generation, OriginEpoch: lease.origin, SourceEpoch: lease.source, LeaseSeconds: int32(s.policy.LeaseDuration / time.Second)})
+			count, err = q.RenewExecutionLease(ctx, sqlc.RenewExecutionLeaseParams{
+				ApplicationID:  lease.applicationID,
+				NotificationID: lease.notificationID,
+				Owner:          s.owner,
+				Generation:     lease.generation,
+				OriginEpoch:    lease.origin,
+				SourceEpoch:    lease.source,
+				LeaseSeconds:   int32(s.policy.LeaseDuration / time.Second),
+			})
 		} else {
-			count, err = q.ReleaseExecutionLease(ctx, sqlc.ReleaseExecutionLeaseParams{ApplicationID: lease.applicationID, NotificationID: lease.notificationID,
-				Owner: s.owner, Generation: lease.generation, OriginEpoch: lease.origin, SourceEpoch: lease.source})
+			count, err = q.ReleaseExecutionLease(ctx, sqlc.ReleaseExecutionLeaseParams{
+				ApplicationID:  lease.applicationID,
+				NotificationID: lease.notificationID,
+				Owner:          s.owner,
+				Generation:     lease.generation,
+				OriginEpoch:    lease.origin,
+				SourceEpoch:    lease.source,
+			})
 		}
 		if err != nil {
 			return err
@@ -210,8 +249,11 @@ func (s *Execution) Reserve(ctx context.Context, lease *ExecutionLease, delivery
 		if err != nil {
 			return executionMissing(err)
 		}
-		if !installation.OwnerUserID.Valid || installation.OwnerUserID.Int64 != identity.OwnerUserID || installation.OwnerEpoch != identity.OwnerEpoch ||
-			binding.RetiredAt.Valid || binding.InstallationID != identity.InstallationID || binding.OwnerUserID != identity.OwnerUserID || binding.OwnerEpoch != identity.OwnerEpoch {
+		installationMatches := installation.OwnerUserID.Valid && installation.OwnerUserID.Int64 == identity.OwnerUserID &&
+			installation.OwnerEpoch == identity.OwnerEpoch
+		bindingLive := !binding.RetiredAt.Valid && binding.InstallationID == identity.InstallationID &&
+			binding.OwnerUserID == identity.OwnerUserID && binding.OwnerEpoch == identity.OwnerEpoch
+		if !installationMatches || !bindingLive {
 			return ErrExecutionUnavailable
 		}
 		delivery, err := q.LockReceiptDelivery(ctx, sqlc.LockReceiptDeliveryParams{ApplicationID: lease.applicationID, NotificationID: lease.notificationID, DeliveryID: deliveryID})
@@ -232,13 +274,34 @@ func (s *Execution) Reserve(ctx context.Context, lease *ExecutionLease, delivery
 		// Commit the backoff with the charge so a crash before RecordResult
 		// cannot shorten the next attempt's delay.
 		retryDelay := max(s.policy.RetryFloor, deliveryRetryDelay(delivery.AttemptCount+1, attemptID))
-		_, err = q.ReserveExecutionAttempt(ctx, sqlc.ReserveExecutionAttemptParams{ApplicationID: lease.applicationID, NotificationID: lease.notificationID, DeliveryID: deliveryID,
-			AttemptID: attemptID, Owner: s.owner, Generation: lease.generation, OriginEpoch: lease.origin, SourceEpoch: lease.source,
-			MaxAttempts: s.policy.MaxAttempts, RetryFloorMicros: retryDelay.Microseconds()})
+		_, err = q.ReserveExecutionAttempt(ctx, sqlc.ReserveExecutionAttemptParams{
+			ApplicationID:    lease.applicationID,
+			NotificationID:   lease.notificationID,
+			DeliveryID:       deliveryID,
+			AttemptID:        attemptID,
+			Owner:            s.owner,
+			Generation:       lease.generation,
+			OriginEpoch:      lease.origin,
+			SourceEpoch:      lease.source,
+			MaxAttempts:      s.policy.MaxAttempts,
+			RetryFloorMicros: retryDelay.Microseconds(),
+		})
 		if err != nil {
 			return executionMissing(err)
 		}
-		provisional = &AttemptReservation{lease: lease, deliveryID: deliveryID, attemptID: attemptID, bindingID: identity.BindingID, installationID: identity.InstallationID, ownerUserID: identity.OwnerUserID, ownerEpoch: identity.OwnerEpoch, routeRevision: identity.AuthorizationRevision, dispatchRevision: identity.DispatchRevision, material: material, use: new(atomic.Bool)}
+		provisional = &AttemptReservation{
+			lease:            lease,
+			deliveryID:       deliveryID,
+			attemptID:        attemptID,
+			bindingID:        identity.BindingID,
+			installationID:   identity.InstallationID,
+			ownerUserID:      identity.OwnerUserID,
+			ownerEpoch:       identity.OwnerEpoch,
+			routeRevision:    identity.AuthorizationRevision,
+			dispatchRevision: identity.DispatchRevision,
+			material:         material,
+			use:              new(atomic.Bool),
+		}
 		return nil
 	})
 	if err != nil {
@@ -286,7 +349,9 @@ func (s *Execution) lockLeaseBase(ctx context.Context, q *sqlc.Queries, lease *E
 	if err != nil {
 		return err
 	}
-	if !sendAllowed || appID != lease.applicationID || runtime.OriginEpoch != lease.origin || runtime.SourceEpoch != lease.source {
+	leaseStillValid := sendAllowed && appID == lease.applicationID &&
+		runtime.OriginEpoch == lease.origin && runtime.SourceEpoch == lease.source
+	if !leaseStillValid {
 		return ErrExecutionHeld
 	}
 	return nil
@@ -340,7 +405,7 @@ func (s *Execution) transaction(ctx context.Context, run func(context.Context, *
 }
 
 func ledgerTransaction(ctx context.Context, db Transactor, run func(context.Context, *sqlc.Queries) error) error {
-	ctx, cancel := context.WithTimeout(ctx, 5*time.Second)
+	ctx, cancel := context.WithTimeout(ctx, ledgerTxTimeout)
 	defer cancel()
 	if err := ctx.Err(); err != nil {
 		return err
@@ -350,7 +415,7 @@ func ledgerTransaction(ctx context.Context, db Transactor, run func(context.Cont
 		return err
 	}
 	defer func() {
-		cleanup, stop := context.WithTimeout(context.WithoutCancel(ctx), time.Second)
+		cleanup, stop := context.WithTimeout(context.WithoutCancel(ctx), ledgerCleanupWait)
 		defer stop()
 		_ = tx.Rollback(cleanup)
 	}()
@@ -370,8 +435,14 @@ func (r *AttemptReservation) ReceiptMaterial() (receipt.Material, bool) {
 }
 func (s *Execution) freezeReceipt(ctx context.Context, q *sqlc.Queries, lease *ExecutionLease, deliveryID pgtype.UUID, identity sqlc.GetExecutionIntentIdentityRow, installationPublicID pgtype.UUID) (receipt.Material, error) {
 	none := receipt.Material{}
-	if err := q.FreezeReceiptMetadata(ctx, sqlc.FreezeReceiptMetadataParams{ApplicationID: lease.applicationID, NotificationID: lease.notificationID, DeliveryID: deliveryID,
-		KeyID: s.policy.Receipt.KeyID, Environment: s.policy.Receipt.Environment, WindowSeconds: int64(s.policy.Receipt.ObservationWindow / time.Second)}); err != nil {
+	if err := q.FreezeReceiptMetadata(ctx, sqlc.FreezeReceiptMetadataParams{
+		ApplicationID:  lease.applicationID,
+		NotificationID: lease.notificationID,
+		DeliveryID:     deliveryID,
+		KeyID:          s.policy.Receipt.KeyID,
+		Environment:    s.policy.Receipt.Environment,
+		WindowSeconds:  int64(s.policy.Receipt.ObservationWindow / time.Second),
+	}); err != nil {
 		return none, err
 	}
 	frozen, err := q.GetFrozenReceiptMetadata(ctx, sqlc.GetFrozenReceiptMetadataParams{ApplicationID: lease.applicationID, DeliveryID: deliveryID})
@@ -381,8 +452,21 @@ func (s *Execution) freezeReceipt(ctx context.Context, q *sqlc.Queries, lease *E
 	if err != nil {
 		return none, err
 	}
-	material := receipt.Material{Version: frozen.Version, KeyID: frozen.KeyID, Environment: frozen.Environment,
-		Scope: receipt.Scope{ApplicationID: lease.application, OriginEpoch: lease.origin, NotificationID: lease.notificationID, DeliveryID: deliveryID, BindingID: identity.BindingID, InstallationID: installationPublicID, OwnerEpoch: identity.OwnerEpoch, ExpiresUnix: frozen.ExpiresUnix}}
+	material := receipt.Material{
+		Version:     frozen.Version,
+		KeyID:       frozen.KeyID,
+		Environment: frozen.Environment,
+		Scope: receipt.Scope{
+			ApplicationID:  lease.application,
+			OriginEpoch:    lease.origin,
+			NotificationID: lease.notificationID,
+			DeliveryID:     deliveryID,
+			BindingID:      identity.BindingID,
+			InstallationID: installationPublicID,
+			OwnerEpoch:     identity.OwnerEpoch,
+			ExpiresUnix:    frozen.ExpiresUnix,
+		},
+	}
 	if !frozen.CoversDeadline || !material.Valid() || material.Environment != s.policy.Receipt.Environment {
 		return none, ErrExecutionHeld
 	}
