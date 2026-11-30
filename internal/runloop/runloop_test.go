@@ -86,8 +86,8 @@ func TestRunGroupJoinsSiblingCleanup(t *testing.T) {
 		t.Fatal("sibling did not cancel")
 	}
 	select {
-	case <-done:
-		t.Fatal("group returned before cleanup joined")
+	case err := <-done:
+		t.Fatalf("group returned before cleanup joined: %v", err)
 	default:
 	}
 	close(release)

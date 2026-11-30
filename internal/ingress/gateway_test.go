@@ -8,8 +8,9 @@ import (
 	"net/netip"
 	"testing"
 
-	"github.com/stretchr/testify/require"
 	"hello/internal/ratelimit"
+
+	"github.com/stretchr/testify/require"
 )
 
 func testGateway(t *testing.T) *Gateway {

@@ -11,10 +11,11 @@ import (
 	"unicode"
 	"unicode/utf8"
 
-	"firebase.google.com/go/v4/messaging"
-	"github.com/jackc/pgx/v5/pgtype"
 	"hello/internal/installation"
 	"hello/internal/receipt"
+
+	"firebase.google.com/go/v4/messaging"
+	"github.com/jackc/pgx/v5/pgtype"
 )
 
 // ErrPayload contains no address, capability or user-provided payload details.
@@ -109,6 +110,7 @@ func (b *Builder) Build(now time.Time, request Request) (*messaging.Message, err
 	if b.route.AddressType == installation.FCMFID {
 		message.Fid = request.Destination.Address
 	} else {
+		//nolint:staticcheck // SA1019: registration-token routes require the legacy token wire field; fid is a different FCM target.
 		message.Token = request.Destination.Address
 	}
 	return message, nil
@@ -131,7 +133,7 @@ func environmentLabel(value string) bool {
 		return false
 	}
 	for _, b := range []byte(value) {
-		if !(b >= 'a' && b <= 'z' || b >= 'A' && b <= 'Z' || b >= '0' && b <= '9' || b == '_' || b == '-') {
+		if (b < 'a' || b > 'z') && (b < 'A' || b > 'Z') && (b < '0' || b > '9') && b != '_' && b != '-' {
 			return false
 		}
 	}

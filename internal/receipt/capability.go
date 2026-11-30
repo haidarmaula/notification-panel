@@ -12,14 +12,18 @@ import (
 	"strings"
 	"time"
 
-	"github.com/jackc/pgx/v5/pgtype"
 	"hello/internal/cryptokey"
+
+	"github.com/jackc/pgx/v5/pgtype"
 )
 
 var (
+	// ErrConfiguration reports invalid receipt key configuration.
 	ErrConfiguration = errors.New("invalid receipt key configuration")
-	ErrInvalid       = errors.New("invalid receipt capability")
-	ErrExpired       = errors.New("receipt capability expired")
+	// ErrInvalid reports a malformed receipt capability.
+	ErrInvalid = errors.New("invalid receipt capability")
+	// ErrExpired reports an expired receipt capability.
+	ErrExpired = errors.New("receipt capability expired")
 )
 
 const (
@@ -73,9 +77,16 @@ type Capability struct {
 	wire        string
 }
 
-func (c Capability) String() string               { return redacted }
-func (c Capability) GoString() string             { return redacted }
-func (c Capability) LogValue() slog.Value         { return slog.StringValue(redacted) }
+// String redacts the capability; use WireValue only for the mobile push payload.
+func (c Capability) String() string { return redacted }
+
+// GoString redacts the capability in %#v formatting.
+func (c Capability) GoString() string { return redacted }
+
+// LogValue redacts the capability in slog output.
+func (c Capability) LogValue() slog.Value { return slog.StringValue(redacted) }
+
+// MarshalJSON redacts the capability in JSON output.
 func (c Capability) MarshalJSON() ([]byte, error) { return []byte(`"[REDACTED]"`), nil }
 
 // WireValue reveals the capability for the mobile push payload only. Do not log,
@@ -95,9 +106,15 @@ type Signer struct {
 }
 
 // String redacts retained private signing material.
-func (s Signer) String() string               { return redacted }
-func (s Signer) GoString() string             { return redacted }
-func (s Signer) LogValue() slog.Value         { return slog.StringValue(redacted) }
+func (s Signer) String() string { return redacted }
+
+// GoString redacts the signer in %#v formatting.
+func (s Signer) GoString() string { return redacted }
+
+// LogValue redacts the signer in slog output.
+func (s Signer) LogValue() slog.Value { return slog.StringValue(redacted) }
+
+// MarshalJSON redacts the signer in JSON output.
 func (s Signer) MarshalJSON() ([]byte, error) { return []byte(`"[REDACTED]"`), nil }
 
 // NewSigner validates/copies a bounded key ring. Private keys must be complete,
@@ -194,7 +211,7 @@ func label(value string, limit int) bool {
 		return false
 	}
 	for _, b := range []byte(value) {
-		if !(b >= 'a' && b <= 'z' || b >= 'A' && b <= 'Z' || b >= '0' && b <= '9' || b == '_' || b == '-') {
+		if (b < 'a' || b > 'z') && (b < 'A' || b > 'Z') && (b < '0' || b > '9') && b != '_' && b != '-' {
 			return false
 		}
 	}

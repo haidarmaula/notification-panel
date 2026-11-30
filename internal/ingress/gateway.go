@@ -41,7 +41,7 @@ func Parse(data json.RawMessage) (*Gateway, error) {
 	g := &Gateway{Listener: endpoint, peers: make(map[netip.Addr]bool, len(peers)), active: make(chan struct{}, concurrent)}
 	for _, value := range peers {
 		a, err := netip.ParseAddr(value)
-		if err != nil || a.Zone() != "" || a.Unmap().String() != value || !(a.IsPrivate() || a.IsLoopback()) || g.peers[a] {
+		if err != nil || a.Zone() != "" || a.Unmap().String() != value || (!a.IsPrivate() && !a.IsLoopback()) || g.peers[a] {
 			return nil, deployment.ErrConfiguration
 		}
 		g.peers[a] = true

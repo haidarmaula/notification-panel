@@ -115,7 +115,7 @@ type BaseConfig struct {
 // environment-mutating code because godotenv.Load mutates the process
 // environment.
 func LoadBaseConfig() *BaseConfig {
-	godotenv.Load()
+	_ = godotenv.Load()
 
 	cfg := &BaseConfig{
 		DBHost:     os.Getenv("DB_HOST"),

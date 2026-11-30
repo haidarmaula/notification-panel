@@ -651,6 +651,7 @@ Focus: design consistency and maintainability.
 - [ ] M1–M8 — consolidate the duplicated helpers and DTOs
 - [ ] M9–M14 — remove dead code
 - [ ] M15–M27 — reconcile the divergent contracts and naming conventions. Naming/stutter resolved in the chi-style sweep (auth, profile, shared packages, staff). Remaining items are wire-contract changes (M22, M24, M26) frozen by the sweep's contract guard, or reference feature paths that no longer exist (notifications/segments/users/mobile); re-scope against the current layout before acting.
+- [ ] SA1019 `internal/pushpayload` — FCM `Message.Token` deprecation deferred: `token` and `fid` are different wire targets, registration-token routes require `Token`, and tests assert the split. Migrate only after provider-contract verification; suppressed with reasoned nolint.
 - [x] M43 (body cap and mounted JSON media type), M44 — bounded full-body reads for all 17 JSON inputs; media-type behavior is locally tested, not deployed
 - [ ] M43 — remaining request/abuse controls beyond mounted JSON media-type enforcement and body limits
 - [x] H43 — graceful HTTP shutdown, forced cancellation and bounded handler join

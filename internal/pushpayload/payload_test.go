@@ -10,9 +10,10 @@ import (
 	"testing"
 	"time"
 
-	"github.com/jackc/pgx/v5/pgtype"
 	"hello/internal/installation"
 	"hello/internal/receipt"
+
+	"github.com/jackc/pgx/v5/pgtype"
 )
 
 func fixture(t *testing.T, platform, addressType string) (*Builder, Request, time.Time) {
@@ -45,10 +46,12 @@ func TestBuildPlatformAndAddressModes(t *testing.T) {
 					t.Fatal(err)
 				}
 				if addressType == installation.FCMFID {
+					//nolint:staticcheck // SA1019: asserts the legacy token field stays empty on FID routes.
 					if message.Fid != request.Destination.Address || message.Token != "" {
 						t.Fatal("wrong FID target")
 					}
 				} else {
+					//nolint:staticcheck // SA1019: registration-token routes must use the legacy token wire field.
 					if message.Token != request.Destination.Address || message.Fid != "" {
 						t.Fatal("wrong registration-token target")
 					}

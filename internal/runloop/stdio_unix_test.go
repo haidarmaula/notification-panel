@@ -36,8 +36,8 @@ func TestInheritedFullOutputPipe(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer reader.Close()
-	defer writer.Close()
+	defer func() { _ = reader.Close() }()
+	defer func() { _ = writer.Close() }()
 	fd := int(writer.Fd())
 	if err := unix.SetNonblock(fd, true); err != nil {
 		t.Fatal(err)
