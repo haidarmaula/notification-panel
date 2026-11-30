@@ -49,6 +49,8 @@ func run() int {
 	defer restore()
 	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
 	defer stop()
+	// The returned function unregisters the interrupt at exit; the interrupt
+	// itself fires when ctx is cancelled, unblocking pipe writes.
 	defer runloop.InterruptOutputOnCancel(ctx, os.Stdout, os.Stderr)()
 	cfg, err := config.ServerForCommand(os.Args[1:])
 	if err != nil {
@@ -69,6 +71,7 @@ func runServer(ctx context.Context, cfg *config.ServerConfig) (err error) {
 	db, err := openDatabase(ctx, cfg)
 	if err != nil {
 		if ctx.Err() != nil {
+			// Shutdown requested during startup is a clean exit, not a failure.
 			return nil
 		}
 		return err
@@ -99,6 +102,7 @@ func runServer(ctx context.Context, cfg *config.ServerConfig) (err error) {
 		return err
 	}
 	if ctx.Err() != nil {
+		// Shutdown requested mid-startup is a clean exit.
 		return nil
 	}
 
@@ -112,6 +116,8 @@ func runServer(ctx context.Context, cfg *config.ServerConfig) (err error) {
 		var listenErr error
 		if cfg.Gateway != nil {
 			listener, listenErr = cfg.Gateway.Listener.Listen(ctx)
+			// The gateway needs the mux for route-specific limits and wraps the
+			// CORS handler for everything else.
 			handler = cfg.Gateway.ProtectHandler(mux, handler)
 		} else {
 			var lc net.ListenConfig
@@ -128,6 +134,7 @@ func runServer(ctx context.Context, cfg *config.ServerConfig) (err error) {
 		}
 		digest, ok := cfg.RuntimePolicyHash(mobileHash)
 		if !ok {
+			// No mobile policy is configured, so there is no runtime lease to renew.
 			return serve(ctx)
 		}
 		heartbeat, hbErr := onboarding.SharedRuntimeHeartbeat(ctx, db, logger, "SERVER", digest)
@@ -136,6 +143,7 @@ func runServer(ctx context.Context, cfg *config.ServerConfig) (err error) {
 			return errors.New("server runtime lease startup failed")
 		}
 		if heartbeat == nil {
+			// This database identity lacks the lease grant; serve without renewal.
 			return serve(ctx)
 		}
 		return runloop.RunGroup(ctx, serve, heartbeat)
@@ -175,6 +183,7 @@ func buildOnboardingService(cfg *config.ServerConfig, queries *sqlc.Queries, db 
 		Stager:                stager,
 	})
 	if err != nil {
+		// The caller never receives cleanup on this path, so close here.
 		stager.Close()
 		return nil, nil, errors.New("invalid onboarding setup configuration")
 	}
@@ -190,7 +199,7 @@ func onboardingProfiles(configured []onboarding.ProfilePolicy) []applications.On
 			Profile: onboarding.Profile{
 				ID:        profile.ID,
 				Name:      profile.Name,
-				Platforms: []onboarding.Platform{},
+				Platforms: []onboarding.Platform{}, // non-nil: the wire shape is [] not null
 			},
 			ApplicationIdentifiers: map[onboarding.Platform][]string{},
 			StagingAppID:           profile.StagingAppID,
@@ -218,11 +227,11 @@ func registerMobileRoutes(cfg *config.ServerConfig, mux *http.ServeMux, queries 
 	}
 	hash := sha256.New()
 	runtime, loadErr := installation.LoadRuntime(io.TeeReader(file, hash), queries, db)
-	copy(mobileHash[:], hash.Sum(nil))
 	closeErr := file.Close()
 	if loadErr != nil || closeErr != nil {
 		return mobileHash, errors.New("invalid mobile policy configuration")
 	}
+	copy(mobileHash[:], hash.Sum(nil))
 	applications.RegisterMobileLifecycle(mux, runtime)
 	if err := applications.RegisterMobileReceipts(mux, runtime, db); err != nil {
 		return mobileHash, errors.New("invalid mobile receipt configuration")
