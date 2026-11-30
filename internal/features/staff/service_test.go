@@ -60,7 +60,7 @@ func TestStaffService_Create(t *testing.T) {
 	type testCase struct {
 		name          string
 		params        CreateStaffParams
-		mockSetup     func(*mocks.MockStaffUserRepository, *mocks.MockRoleRepository, *mocks.MockAuditService)
+		mockSetup     func(*mocks.MockUserRepository, *mocks.MockRoleRepository, *mocks.MockAuditService)
 		expectedError error
 		verifyResult  func(*testing.T, *Staff)
 	}
@@ -74,7 +74,7 @@ func TestStaffService_Create(t *testing.T) {
 				Email:    "new@example.com",
 				Password: "password123",
 			},
-			mockSetup: func(repo *mocks.MockStaffUserRepository, roleRepo *mocks.MockRoleRepository, audit *mocks.MockAuditService) {
+			mockSetup: func(repo *mocks.MockUserRepository, roleRepo *mocks.MockRoleRepository, audit *mocks.MockAuditService) {
 				repo.EXPECT().ExistsByEmail(mock.Anything, "new@example.com").Return(false, nil).Once()
 				roleRepo.EXPECT().FindByName(mock.Anything, "ADMIN").Return(dummyRole(), nil).Once()
 				repo.EXPECT().Create(mock.Anything, mock.MatchedBy(func(p sqlc.CreateStaffUserParams) bool {
@@ -95,7 +95,7 @@ func TestStaffService_Create(t *testing.T) {
 			params: CreateStaffParams{
 				Email: "existing@example.com",
 			},
-			mockSetup: func(repo *mocks.MockStaffUserRepository, roleRepo *mocks.MockRoleRepository, audit *mocks.MockAuditService) {
+			mockSetup: func(repo *mocks.MockUserRepository, roleRepo *mocks.MockRoleRepository, audit *mocks.MockAuditService) {
 				repo.EXPECT().ExistsByEmail(mock.Anything, "existing@example.com").Return(true, nil).Once()
 			},
 			expectedError: ErrEmailAlreadyRegistered,
@@ -109,7 +109,7 @@ func TestStaffService_Create(t *testing.T) {
 				Role:  "INVALID",
 				Email: "new@example.com",
 			},
-			mockSetup: func(repo *mocks.MockStaffUserRepository, roleRepo *mocks.MockRoleRepository, audit *mocks.MockAuditService) {
+			mockSetup: func(repo *mocks.MockUserRepository, roleRepo *mocks.MockRoleRepository, audit *mocks.MockAuditService) {
 				repo.EXPECT().ExistsByEmail(mock.Anything, "new@example.com").Return(false, nil).Once()
 				roleRepo.EXPECT().FindByName(mock.Anything, "INVALID").Return(sqlc.Role{}, pgx.ErrNoRows).Once()
 			},
@@ -124,7 +124,7 @@ func TestStaffService_Create(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
 
-			mockStaffRepo := mocks.NewMockStaffUserRepository(t)
+			mockStaffRepo := mocks.NewMockUserRepository(t)
 			mockRoleRepo := mocks.NewMockRoleRepository(t)
 			mockAudit := mocks.NewMockAuditService(t)
 
@@ -145,7 +145,7 @@ func TestStaffService_CreateRejectsTextOverColumnLimitBeforePersistence(t *testi
 	t.Parallel()
 
 	service := newOperations(
-		mocks.NewMockStaffUserRepository(t),
+		mocks.NewMockUserRepository(t),
 		mocks.NewMockRoleRepository(t),
 		mocks.NewMockAuditService(t),
 		testAuthority("SUPER_ADMIN"),
@@ -174,7 +174,7 @@ func TestStaffService_GetByID(t *testing.T) {
 	type testCase struct {
 		name          string
 		id            int64
-		mockSetup     func(*mocks.MockStaffUserRepository, *mocks.MockRoleRepository)
+		mockSetup     func(*mocks.MockUserRepository, *mocks.MockRoleRepository)
 		expectedError error
 	}
 
@@ -182,7 +182,7 @@ func TestStaffService_GetByID(t *testing.T) {
 		{
 			name: "success",
 			id:   1,
-			mockSetup: func(repo *mocks.MockStaffUserRepository, roleRepo *mocks.MockRoleRepository) {
+			mockSetup: func(repo *mocks.MockUserRepository, roleRepo *mocks.MockRoleRepository) {
 				repo.EXPECT().FindByID(mock.Anything, int64(1)).Return(dummyStaffUser(1), nil).Once()
 				roleRepo.EXPECT().FindByID(mock.Anything, int64(1)).Return(dummyRole(), nil).Once()
 			},
@@ -191,7 +191,7 @@ func TestStaffService_GetByID(t *testing.T) {
 		{
 			name: "not found",
 			id:   999,
-			mockSetup: func(repo *mocks.MockStaffUserRepository, roleRepo *mocks.MockRoleRepository) {
+			mockSetup: func(repo *mocks.MockUserRepository, roleRepo *mocks.MockRoleRepository) {
 				repo.EXPECT().FindByID(mock.Anything, int64(999)).Return(sqlc.StaffUser{}, pgx.ErrNoRows).Once()
 			},
 			expectedError: ErrStaffNotFound,
@@ -202,7 +202,7 @@ func TestStaffService_GetByID(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
 
-			mockStaffRepo := mocks.NewMockStaffUserRepository(t)
+			mockStaffRepo := mocks.NewMockUserRepository(t)
 			mockRoleRepo := mocks.NewMockRoleRepository(t)
 			mockAudit := mocks.NewMockAuditService(t)
 
@@ -234,7 +234,7 @@ func TestStaffService_List(t *testing.T) {
 		page          int32
 		limit         int32
 		search        string
-		mockSetup     func(*mocks.MockStaffUserRepository)
+		mockSetup     func(*mocks.MockUserRepository)
 		expectedError error
 		verifyResult  func(*testing.T, []Staff, int64)
 	}
@@ -245,7 +245,7 @@ func TestStaffService_List(t *testing.T) {
 			page:   1,
 			limit:  10,
 			search: "",
-			mockSetup: func(repo *mocks.MockStaffUserRepository) {
+			mockSetup: func(repo *mocks.MockUserRepository) {
 				rows := []sqlc.ListStaffUsersRow{
 					{ID: 1, Name: "A", RoleName: "ADMIN"},
 					{ID: 2, Name: "B", RoleName: "ADMIN"},
@@ -264,7 +264,7 @@ func TestStaffService_List(t *testing.T) {
 			page:   1,
 			limit:  10,
 			search: "test",
-			mockSetup: func(repo *mocks.MockStaffUserRepository) {
+			mockSetup: func(repo *mocks.MockUserRepository) {
 				rows := []sqlc.SearchStaffUsersRow{
 					{ID: 1, Name: "Test User", RoleName: "ADMIN"},
 				}
@@ -282,14 +282,14 @@ func TestStaffService_List(t *testing.T) {
 			page:          21474838,
 			limit:         100,
 			expectedError: ErrInvalidPagination,
-			mockSetup:     func(*mocks.MockStaffUserRepository) {},
+			mockSetup:     func(*mocks.MockUserRepository) {},
 		},
 		{
 			name:          "rejects invalid limit before repository access",
 			page:          1,
 			limit:         101,
 			expectedError: ErrInvalidPagination,
-			mockSetup:     func(*mocks.MockStaffUserRepository) {},
+			mockSetup:     func(*mocks.MockUserRepository) {},
 		},
 	}
 
@@ -297,7 +297,7 @@ func TestStaffService_List(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
 
-			mockStaffRepo := mocks.NewMockStaffUserRepository(t)
+			mockStaffRepo := mocks.NewMockUserRepository(t)
 			mockRoleRepo := mocks.NewMockRoleRepository(t)
 			mockAudit := mocks.NewMockAuditService(t)
 
@@ -324,7 +324,7 @@ func TestStaffService_Update(t *testing.T) {
 	type testCase struct {
 		name          string
 		params        UpdateStaffParams
-		mockSetup     func(*mocks.MockStaffUserRepository, *mocks.MockRoleRepository, *mocks.MockAuditService)
+		mockSetup     func(*mocks.MockUserRepository, *mocks.MockRoleRepository, *mocks.MockAuditService)
 		expectedError error
 		verifyResult  func(*testing.T, *Staff)
 	}
@@ -338,7 +338,7 @@ func TestStaffService_Update(t *testing.T) {
 				Name:  "Updated",
 				Email: "updated@example.com",
 			},
-			mockSetup: func(repo *mocks.MockStaffUserRepository, roleRepo *mocks.MockRoleRepository, audit *mocks.MockAuditService) {
+			mockSetup: func(repo *mocks.MockUserRepository, roleRepo *mocks.MockRoleRepository, audit *mocks.MockAuditService) {
 				existing := dummyStaffUser(1)
 				updated := existing
 				updated.Name = "Updated"
@@ -367,7 +367,7 @@ func TestStaffService_Update(t *testing.T) {
 				ID:    1,
 				Email: "taken@example.com",
 			},
-			mockSetup: func(repo *mocks.MockStaffUserRepository, roleRepo *mocks.MockRoleRepository, audit *mocks.MockAuditService) {
+			mockSetup: func(repo *mocks.MockUserRepository, roleRepo *mocks.MockRoleRepository, audit *mocks.MockAuditService) {
 				repo.EXPECT().FindByID(mock.Anything, int64(1)).Return(dummyStaffUser(1), nil).Once()
 				repo.EXPECT().ExistsByEmail(mock.Anything, "taken@example.com").Return(true, nil).Once()
 			},
@@ -382,7 +382,7 @@ func TestStaffService_Update(t *testing.T) {
 				ID:   1,
 				Role: "INVALID",
 			},
-			mockSetup: func(repo *mocks.MockStaffUserRepository, roleRepo *mocks.MockRoleRepository, audit *mocks.MockAuditService) {
+			mockSetup: func(repo *mocks.MockUserRepository, roleRepo *mocks.MockRoleRepository, audit *mocks.MockAuditService) {
 				repo.EXPECT().FindByID(mock.Anything, int64(1)).Return(dummyStaffUser(1), nil).Once()
 				roleRepo.EXPECT().FindByName(mock.Anything, "INVALID").Return(sqlc.Role{}, pgx.ErrNoRows).Once()
 			},
@@ -396,7 +396,7 @@ func TestStaffService_Update(t *testing.T) {
 			params: UpdateStaffParams{
 				ID: 999,
 			},
-			mockSetup: func(repo *mocks.MockStaffUserRepository, roleRepo *mocks.MockRoleRepository, audit *mocks.MockAuditService) {
+			mockSetup: func(repo *mocks.MockUserRepository, roleRepo *mocks.MockRoleRepository, audit *mocks.MockAuditService) {
 				repo.EXPECT().FindByID(mock.Anything, int64(999)).Return(sqlc.StaffUser{}, pgx.ErrNoRows).Once()
 			},
 			expectedError: ErrStaffNotFound,
@@ -410,7 +410,7 @@ func TestStaffService_Update(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
 
-			mockStaffRepo := mocks.NewMockStaffUserRepository(t)
+			mockStaffRepo := mocks.NewMockUserRepository(t)
 			mockRoleRepo := mocks.NewMockRoleRepository(t)
 			mockAudit := mocks.NewMockAuditService(t)
 
@@ -431,7 +431,7 @@ func TestStaffService_UpdateRejectsTextOverColumnLimitBeforePersistence(t *testi
 	t.Parallel()
 
 	service := newOperations(
-		mocks.NewMockStaffUserRepository(t),
+		mocks.NewMockUserRepository(t),
 		mocks.NewMockRoleRepository(t),
 		mocks.NewMockAuditService(t),
 		testAuthority("SUPER_ADMIN"),
@@ -454,7 +454,7 @@ func TestStaffService_UpdateStatus(t *testing.T) {
 	t.Run("successful status update", func(t *testing.T) {
 		t.Parallel()
 
-		mockStaffRepo := mocks.NewMockStaffUserRepository(t)
+		mockStaffRepo := mocks.NewMockUserRepository(t)
 		mockRoleRepo := mocks.NewMockRoleRepository(t)
 		mockAudit := mocks.NewMockAuditService(t)
 
@@ -479,7 +479,7 @@ func TestStaffService_UpdateStatus(t *testing.T) {
 	t.Run("staff not found", func(t *testing.T) {
 		t.Parallel()
 
-		mockStaffRepo := mocks.NewMockStaffUserRepository(t)
+		mockStaffRepo := mocks.NewMockUserRepository(t)
 		mockRoleRepo := mocks.NewMockRoleRepository(t)
 		mockAudit := mocks.NewMockAuditService(t)
 
@@ -530,7 +530,7 @@ func TestStaffService_UpdatePassword(t *testing.T) {
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
-			repo := mocks.NewMockStaffUserRepository(t)
+			repo := mocks.NewMockUserRepository(t)
 			roles := mocks.NewMockRoleRepository(t)
 			audit := mocks.NewMockAuditService(t)
 			if tc.role == "SUPER_ADMIN" {
@@ -571,7 +571,7 @@ func TestStaffService_Delete(t *testing.T) {
 		name          string
 		targetID      int64
 		ctx           context.Context
-		mockSetup     func(*mocks.MockStaffUserRepository, *mocks.MockAuditService)
+		mockSetup     func(*mocks.MockUserRepository, *mocks.MockAuditService)
 		expectedError error
 	}
 
@@ -580,7 +580,7 @@ func TestStaffService_Delete(t *testing.T) {
 			name:     "success – actor different from target",
 			targetID: 1,
 			ctx:      ctxWithStaffID(2),
-			mockSetup: func(repo *mocks.MockStaffUserRepository, audit *mocks.MockAuditService) {
+			mockSetup: func(repo *mocks.MockUserRepository, audit *mocks.MockAuditService) {
 				repo.EXPECT().FindByID(mock.Anything, int64(1)).Return(dummyStaffUser(1), nil).Once()
 				repo.EXPECT().Delete(mock.Anything, int64(1)).Return(nil).Once()
 				audit.EXPECT().Log(mock.Anything, mock.Anything).Return(nil).Once()
@@ -591,7 +591,7 @@ func TestStaffService_Delete(t *testing.T) {
 			name:     "staff not found",
 			targetID: 999,
 			ctx:      ctxWithStaffID(2),
-			mockSetup: func(repo *mocks.MockStaffUserRepository, audit *mocks.MockAuditService) {
+			mockSetup: func(repo *mocks.MockUserRepository, audit *mocks.MockAuditService) {
 				repo.EXPECT().FindByID(mock.Anything, int64(999)).Return(sqlc.StaffUser{}, pgx.ErrNoRows).Once()
 			},
 			expectedError: ErrStaffNotFound,
@@ -600,7 +600,7 @@ func TestStaffService_Delete(t *testing.T) {
 			name:     "self deletion – actor equals target",
 			targetID: 1,
 			ctx:      ctxWithStaffID(1),
-			mockSetup: func(repo *mocks.MockStaffUserRepository, audit *mocks.MockAuditService) {
+			mockSetup: func(repo *mocks.MockUserRepository, audit *mocks.MockAuditService) {
 				repo.EXPECT().FindByID(mock.Anything, int64(1)).Return(dummyStaffUser(1), nil).Once()
 			},
 			expectedError: ErrCannotDeleteSelf,
@@ -611,7 +611,7 @@ func TestStaffService_Delete(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
 
-			mockStaffRepo := mocks.NewMockStaffUserRepository(t)
+			mockStaffRepo := mocks.NewMockUserRepository(t)
 			mockRoleRepo := mocks.NewMockRoleRepository(t)
 			mockAudit := mocks.NewMockAuditService(t)
 

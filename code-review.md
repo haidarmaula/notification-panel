@@ -433,7 +433,7 @@ Design inconsistencies, duplication, contract drift, and maintainability hazards
 | M11 | `internal/features/users/service.go` | `readRepo` field stored but never invoked |
 | M12 | `internal/features/segments/members_handler.go` | Duplicate 404 branch for `ErrMemberNotFound`, which the service never returns |
 | M13 | `internal/features/notifications/model.go` | `StatusSending` constant declared but never referenced |
-| M14 | `internal/features/staff/interfaces.go` | `StaffUserRepository.Count` and several others declared but not used by the service |
+| M14 | `internal/features/staff/interfaces.go` | Resolved 2026-11-30: `RoleRepository` trimmed to `FindByID`/`FindByName`, the only methods the service uses; the staff-user interface (renamed `UserRepository`) declares only used methods. `Count` was already absent. |
 
 ### Contract Inconsistencies
 
@@ -467,7 +467,7 @@ Design inconsistencies, duplication, contract drift, and maintainability hazards
 |---|----------|-------|
 | M31 | `internal/features/segments/interfaces.go` | The only feature module that declares repository interfaces |
 | M32 | `internal/features/segments/members_service.go` | `MembersService` uses concrete repositories while `SegmentService` uses interfaces within the same package |
-| M33 | `internal/features/staff/interfaces.go` — `StaffServicer` | The only handler-side interface in the codebase |
+| M33 | `internal/features/staff/handler.go` — `Servicer` (formerly `StaffServicer`) | The only handler-side interface in the codebase; retained as a testability seam and renamed in the chi-style sweep |
 | M34 | `internal/features/users/service.go` | Uses concrete repositories throughout, unlike `segments` |
 
 ### Logging & Observability
@@ -650,7 +650,7 @@ Focus: design consistency and maintainability.
 
 - [ ] M1–M8 — consolidate the duplicated helpers and DTOs
 - [ ] M9–M14 — remove dead code
-- [ ] M15–M27 — reconcile the divergent contracts and naming conventions
+- [ ] M15–M27 — reconcile the divergent contracts and naming conventions. Naming/stutter resolved in the chi-style sweep (auth, profile, shared packages, staff). Remaining items are wire-contract changes (M22, M24, M26) frozen by the sweep's contract guard, or reference feature paths that no longer exist (notifications/segments/users/mobile); re-scope against the current layout before acting.
 - [x] M43 (body cap and mounted JSON media type), M44 — bounded full-body reads for all 17 JSON inputs; media-type behavior is locally tested, not deployed
 - [ ] M43 — remaining request/abuse controls beyond mounted JSON media-type enforcement and body limits
 - [x] H43 — graceful HTTP shutdown, forced cancellation and bounded handler join

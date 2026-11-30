@@ -16,21 +16,9 @@ import (
 	"golang.org/x/crypto/bcrypt"
 )
 
-// Password policy bounds enforced by validatePasswordPolicy.
-//
-// The minimum is eight characters, matching the NIST SP 800-63B
-// recommendation and the shortest length that is not trivially brute
-// forced. The maximum is 72 bytes, the hard limit of the bcrypt input
-// length; a longer password is either rejected by the library or
-// silently truncated, both of which are worse than a clear rejection at
-// the service boundary.
-//
-// The policy deliberately does not mandate character classes
-// (uppercase, digit, symbol). NIST SP 800-63B recommends against
-// composition rules because they encourage predictable substitutions
-// (P@ssw0rd!) without measurably improving resistance to guessing. The
-// policy is enforced at both the admin reset path (this file) and, where
-// applicable, the self-service path in the profile feature.
+// Password policy bounds: 8 characters minimum (NIST SP 800-63B), 72 bytes
+// maximum (bcrypt's hard input limit). Composition rules are deliberately
+// not enforced; NIST recommends against them.
 const (
 	// minPasswordLength is the shortest password the service accepts.
 	minPasswordLength = 8
@@ -41,60 +29,26 @@ const (
 	maxPasswordLength = 72
 )
 
-// Domain errors for staff service.
-//
-// Five sentinels are declared here. Two of them — ErrEmailAlreadyRegistered
-// and ErrEmailAlreadyUsed — represent the same class of conflict (an email
-// already in use) but are returned from different methods and have
-// different behaviours at the handler boundary:
-//
-//   - ErrEmailAlreadyRegistered is returned by Create, and the handler's
-//     Create method maps it to 409 Conflict.
-//   - ErrEmailAlreadyUsed is returned by Update, and the handler's Update
-//     method now maps it to 409 Conflict as well — the two sentinels
-//     remain distinct to preserve the method-level audit trail, but the
-//     handler treats them identically.
-//
-// The two should probably be a single sentinel; they are currently
-// distinct because of the order in which the paths were written. A future
-// consolidation would be safe as long as both handler switches continue
-// to recognise the resulting value.
+// Domain errors for the staff service. ErrEmailAlreadyRegistered (Create)
+// and ErrEmailAlreadyUsed (Update) are the same conflict class kept distinct
+// for method-level clarity; both map to 409.
 var (
-	// ErrEmailAlreadyRegistered is returned by Create when the supplied
-	// email already exists on another staff_users row. The check that
-	// produces it — staffRepo.ExistsByEmail — is advisory, not atomic;
-	// see Create for the concurrency caveat.
-	//
-	// The handler maps this to 409 Conflict.
+	// ErrEmailAlreadyRegistered reports an existing email on Create. The
+	// ExistsByEmail pre-check is advisory; the schema constraint is authoritative.
 	ErrEmailAlreadyRegistered = errors.New("email already registered")
 
-	// ErrInvalidRole is returned by Create and Update when the supplied
-	// role name does not resolve to a roles row. The comparison is
-	// case-sensitive against the stored name.
-	//
-	// The handler maps this to 400 Bad Request.
+	// ErrInvalidRole reports a role name that does not resolve, case-sensitively.
 	ErrInvalidRole = errors.New("invalid role")
 
-	// ErrStaffNotFound is returned when the requested staff ID does not
-	// resolve to a row. It is returned only when the repository reports
-	// pgx.ErrNoRows; any other lookup failure is wrapped and surfaced as a
-	// non-sentinel error so the handler can map it to 500 rather than 404.
-	//
-	// The handler maps this to 404 Not Found.
+	// ErrStaffNotFound reports an absent staff ID; only pgx.ErrNoRows maps here,
+	// other lookup failures stay non-sentinel for the 500 branch.
 	ErrStaffNotFound = errors.New("staff user not found")
 
 	// ErrInvalidPagination indicates that a requested page or limit is invalid,
 	// or that their calculated row offset cannot be represented.
 	ErrInvalidPagination = errors.New("invalid pagination")
 
-	// ErrEmailAlreadyUsed is returned by Update when the proposed new
-	// email collides with another staff user's email. It represents the
-	// same class of conflict as ErrEmailAlreadyRegistered, but it is
-	// emitted from the Update path rather than the Create path.
-	//
-	// The handler's Update method maps it to 409 Conflict. The two
-	// sentinels remain distinct for API-caller clarity even though the
-	// HTTP response is identical to the Create conflict.
+	// ErrEmailAlreadyUsed reports an email collision on Update.
 	ErrEmailAlreadyUsed = errors.New("email already used by another staff")
 
 	// ErrCannotDeleteSelf forbids deleting the authenticated principal.
@@ -103,127 +57,53 @@ var (
 	// ErrForbidden aliases the shared current-authority permission denial.
 	ErrForbidden = authz.ErrForbidden
 
-	// ErrPasswordTooShort is returned by UpdatePassword when the supplied
-	// new password is shorter than minPasswordLength. The length is
-	// measured in bytes, which equals the character count for ASCII
-	// input and overcounts for multi-byte UTF-8; the overcount is
-	// intentional, since bcrypt's own limit is expressed in bytes.
-	//
-	// The handler maps this to 400 Bad Request.
+	// ErrPasswordTooShort reports a new password below minPasswordLength,
+	// measured in bytes to match bcrypt's own limit.
 	ErrPasswordTooShort = errors.New("password must be at least 8 characters")
 
-	// ErrPasswordTooLong is returned by UpdatePassword when the supplied
-	// new password exceeds maxPasswordLength. The bound exists because
-	// bcrypt either rejects or silently truncates inputs beyond 72
-	// bytes; rejecting explicitly avoids a password that appears to be
-	// stored in full but is only validated against its first 72 bytes.
-	//
-	// The handler maps this to 400 Bad Request.
+	// ErrPasswordTooLong reports a new password beyond maxPasswordLength;
+	// explicit rejection avoids bcrypt's silent truncation.
 	ErrPasswordTooLong = errors.New("password must not exceed 72 characters")
 
-	// ErrInvalidCurrentPassword is returned by UpdatePassword when the
-	// caller's CurrentPassword does not match the acting super-admin's
-	// stored bcrypt hash.
-	//
-	// The sentinel implements the re-authentication ("sudo mode") step
-	// described on UpdatePasswordRequest: possession of a valid
-	// super-admin token is not sufficient to reset another account's
-	// password; the caller must also demonstrate knowledge of the
-	// password that would let them authenticate afresh. A stolen token
-	// — for example, one exfiltrated from a browser session — is
-	// therefore not on its own enough to take over an account.
-	//
-	// The sentinel is deliberately not collapsed into ErrForbidden. A
-	// 403 with a distinct message tells the legitimate caller that the
-	// token is valid but the confirmation password is wrong, which is
-	// actionable; collapsing the two would leave the caller unable to
-	// distinguish "your session is no longer authorised" from "you
-	// mistyped your password".
-	//
-	// The handler maps this to 403 Forbidden.
+	// ErrInvalidCurrentPassword reports a wrong actor confirmation password.
+	// Kept distinct from ErrForbidden so the caller can tell "session no
+	// longer authorised" from "mistyped confirmation password".
 	ErrInvalidCurrentPassword = errors.New("current password is incorrect")
 )
 
-// CreateStaffParams holds the input for creating a new staff user.
-//
-// It is the service-layer counterpart of CreateStaffRequest. The handler
-// decodes the wire request and passes the fields through; the service
-// validates email uniqueness, resolves the role name to an ID, hashes the
-// password, and inserts the row.
-//
-// The struct is a plain data value, constructed on the stack by the
-// handler and passed by value.
+// CreateStaffParams is the service-layer input for creating a staff user.
+// Role is a name resolved by the service; Password is plaintext, hashed
+// before storage and never logged.
 type CreateStaffParams struct {
-	// Role is the role name to assign, not the numeric ID. The service
-	// resolves it via RoleRepository.FindByName; a name that does not
-	// match an existing roles row produces ErrInvalidRole.
-	//
-	// A caller that supplies "SUPER_ADMIN" is permitted to do so provided
-	// the actor passes the staff.manage authority check; the service does not
-	// impose any additional restriction on which roles a super admin may
-	// assign.
-	Role string
-
-	// Name is the new staff user's display name.
-	Name string
-
-	// Email is the new staff user's login email. The service checks for
-	// an existing row with the same email and rejects a collision with
-	// ErrEmailAlreadyRegistered; the check is advisory — see Create.
-	Email string
-
-	// Password is the new staff user's plaintext password. The service
-	// hashes it with bcrypt before storing; the plaintext value never
-	// leaves the request scope and must not be logged.
+	Role     string
+	Name     string
+	Email    string
 	Password string
 }
 
-// UpdateStaffParams holds the input for updating a staff user.
-//
-// It is the service-layer counterpart of UpdateStaffRequest. All three
-// mutable fields are plain strings, so the service cannot distinguish
-// "field omitted" from "field set to the empty string". The empty string
-// is used as the sentinel for "leave the existing value unchanged":
-//
-//   - Role == "" means the role is not changed.
-//   - Name == "" means the name is not changed.
-//   - Email == "" means the email is not changed.
-//
-// A caller that genuinely wants to set a field to empty cannot do so
-// through this API. The handler enforces that at least one field is
-// non-empty before invoking the service; the service does not re-check.
+// UpdateStaffParams is the service-layer input for updating a staff user.
+// Empty Role/Name/Email mean "leave unchanged"; a same-value Email skips
+// the existence check. The handler enforces at least one non-empty field.
 type UpdateStaffParams struct {
-	// ID is the internal staff_users.id being updated.
-	ID int64
-
-	// Role is the new role name. An empty string means "leave unchanged".
-	// A non-empty value must resolve to a roles row; otherwise the
-	// service returns ErrInvalidRole.
-	Role string
-
-	// Name is the new display name. An empty string means "leave
-	// unchanged".
-	Name string
-
-	// Email is the new login email. An empty string, or a value equal to
-	// the current email, means "leave unchanged" — the existence check
-	// is skipped for a same-value update, so a client that resends the
-	// current email does not trigger a spurious ErrEmailAlreadyUsed.
+	ID    int64
+	Role  string
+	Name  string
 	Email string
 }
 
-// StaffService manages staff with independent current-DB authority checks on
-// every public operation. Checks are statement snapshots, not transaction locks.
-// Password reset additionally re-authenticates the actor. Audits remain best effort.
+// operations implements the staff business logic with independent current-DB
+// authority checks on every public operation. Checks are statement snapshots,
+// not transaction locks. Password reset additionally re-authenticates the
+// actor. Audit writes are mandatory: a failure aborts the operation.
 type operations struct {
 	permissions  authz.Checker
-	staffRepo    StaffUserRepository
+	staffRepo    UserRepository
 	roleRepo     RoleRepository
 	auditService AuditService
 }
 
 // newOperations requires an explicit current-authority checker; no fallback exists.
-func newOperations(staffRepo StaffUserRepository, roleRepo RoleRepository, auditService AuditService, permissions authz.Checker) *operations {
+func newOperations(staffRepo UserRepository, roleRepo RoleRepository, auditService AuditService, permissions authz.Checker) *operations {
 	if permissions == nil {
 		panic("staff: authorization checker is required")
 	}
@@ -253,30 +133,8 @@ func (s *operations) passwordActor(ctx context.Context) (*sqlc.StaffUser, error)
 	return &actor, nil
 }
 
-// validatePasswordPolicy enforces the service's password-length policy.
-//
-// The function checks two bounds: a minimum of minPasswordLength and a
-// maximum of maxPasswordLength. A password that falls outside either
-// bound returns the corresponding sentinel — ErrPasswordTooShort or
-// ErrPasswordTooLong — which the handler maps to 400 Bad Request.
-//
-// # What the policy does not check
-//
-// The function performs no character-class analysis. Composition rules
-// (uppercase, digit, symbol) are deliberately not enforced; see the
-// documentation on the policy constants for the rationale. Callers that
-// require composition rules must apply them at the handler layer, in
-// addition to this check.
-//
-// The function does not compare the new password to the old one. A
-// caller that requires "must differ from the previous password" must
-// implement that check against the stored hash itself; the current
-// service does not.
-//
-// # Concurrency
-//
-// Safe for concurrent use. The function is pure: it reads only its
-// parameter and returns a sentinel or nil.
+// validatePasswordPolicy enforces the length bounds only; no composition
+// rules and no comparison against the previous password.
 func validatePasswordPolicy(password string) error {
 	if len(password) < minPasswordLength {
 		return ErrPasswordTooShort
@@ -355,32 +213,9 @@ func (s *operations) Create(ctx context.Context, params CreateStaffParams) (*Sta
 	}, nil
 }
 
-// GetByID retrieves a staff user by ID along with their role name.
-// Requires current-DB staff.manage before target reads or other business work.
-// Authentication/permission failures use the shared authz errors.
-// Returns ErrStaffNotFound if the user does not exist.
-//
-// # Flow
-//
-//  1. Load the staff row by ID. A missing row returns ErrStaffNotFound;
-//     any other repository failure is wrapped with "get staff: " and
-//     returned as a non-sentinel error.
-//  2. Load the associated role to obtain the display name. A failure here
-//     is wrapped with the prefix "get role: " and returned as a
-//     non-sentinel error.
-//  3. Return the domain Staff view.
-//
-// # Errors
-//
-// Returns ErrStaffNotFound only when the staff lookup returns
-// pgx.ErrNoRows. Other staff-lookup failures are wrapped with
-// "get staff: " and are not sentinels. A role-lookup failure is wrapped
-// with "get role: " and served through the handler's default 500 branch,
-// with only the generic "internal server error" disclosed to the client.
-//
-// # Concurrency
-//
-// Safe for concurrent use.
+// GetByID retrieves a staff user and role name after a current-DB
+// staff.manage check. Returns ErrStaffNotFound only for pgx.ErrNoRows;
+// other failures are wrapped for the 500 branch.
 func (s *operations) GetByID(ctx context.Context, id int64) (*Staff, error) {
 	if _, err := s.permissions.Require(ctx, authz.StaffManage); err != nil {
 		return nil, err

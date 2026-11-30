@@ -65,12 +65,12 @@ func TestStaffJSONHandlersRequireJSONMediaType(t *testing.T) {
 	for _, endpoint := range []struct {
 		name string
 		path string
-		hit  func(*StaffHandler, http.ResponseWriter, *http.Request)
+		hit  func(*Handler, http.ResponseWriter, *http.Request)
 	}{
-		{name: "create", path: "/api/v1/staff", hit: (*StaffHandler).Create},
-		{name: "update", path: "/api/v1/staff/1", hit: (*StaffHandler).Update},
-		{name: "update status", path: "/api/v1/staff/1/status", hit: (*StaffHandler).UpdateStatus},
-		{name: "update password", path: "/api/v1/staff/1/password", hit: (*StaffHandler).UpdatePassword},
+		{name: "create", path: "/api/v1/staff", hit: (*Handler).Create},
+		{name: "update", path: "/api/v1/staff/1", hit: (*Handler).Update},
+		{name: "update status", path: "/api/v1/staff/1/status", hit: (*Handler).UpdateStatus},
+		{name: "update password", path: "/api/v1/staff/1/password", hit: (*Handler).UpdatePassword},
 	} {
 		for _, mediaType := range []struct {
 			name  string

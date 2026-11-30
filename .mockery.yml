@@ -5,6 +5,6 @@ packages:
       pkgname: mocks
       filename: "mocks.go"
     interfaces:
-      StaffUserRepository: {}
+      UserRepository: {}
       RoleRepository: {}
       AuditService: {}

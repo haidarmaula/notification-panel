@@ -80,7 +80,7 @@ func TestPasswordActorLookupFailsClosed(t *testing.T) {
 		{name: "identity mismatch", row: mismatched},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			repo := mocks.NewMockStaffUserRepository(t)
+			repo := mocks.NewMockUserRepository(t)
 			repo.EXPECT().FindByID(mock.Anything, int64(99)).Return(tc.row, tc.lookup).Once()
 			s := newOperations(repo, nil, nil, testAuthority("SUPER_ADMIN"))
 			err := s.UpdatePassword(ctxWithStaffID(99), 1, "fixture-password", "new-password")

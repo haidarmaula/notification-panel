@@ -123,255 +123,6 @@ func (_m *MockRoleRepository) EXPECT() *MockRoleRepository_Expecter {
 	return &MockRoleRepository_Expecter{mock: &_m.Mock}
 }
 
-// Count provides a mock function for the type MockRoleRepository
-func (_mock *MockRoleRepository) Count(ctx context.Context) (int64, error) {
-	ret := _mock.Called(ctx)
-
-	if len(ret) == 0 {
-		panic("no return value specified for Count")
-	}
-
-	var r0 int64
-	var r1 error
-	if returnFunc, ok := ret.Get(0).(func(context.Context) (int64, error)); ok {
-		return returnFunc(ctx)
-	}
-	if returnFunc, ok := ret.Get(0).(func(context.Context) int64); ok {
-		r0 = returnFunc(ctx)
-	} else {
-		r0 = ret.Get(0).(int64)
-	}
-	if returnFunc, ok := ret.Get(1).(func(context.Context) error); ok {
-		r1 = returnFunc(ctx)
-	} else {
-		r1 = ret.Error(1)
-	}
-	return r0, r1
-}
-
-// MockRoleRepository_Count_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'Count'
-type MockRoleRepository_Count_Call struct {
-	*mock.Call
-}
-
-// Count is a helper method to define mock.On call
-//   - ctx context.Context
-func (_e *MockRoleRepository_Expecter) Count(ctx any) *MockRoleRepository_Count_Call {
-	return &MockRoleRepository_Count_Call{Call: _e.mock.On("Count", ctx)}
-}
-
-func (_c *MockRoleRepository_Count_Call) Run(run func(ctx context.Context)) *MockRoleRepository_Count_Call {
-	_c.Call.Run(func(args mock.Arguments) {
-		var arg0 context.Context
-		if args[0] != nil {
-			arg0 = args[0].(context.Context)
-		}
-		run(
-			arg0,
-		)
-	})
-	return _c
-}
-
-func (_c *MockRoleRepository_Count_Call) Return(n int64, err error) *MockRoleRepository_Count_Call {
-	_c.Call.Return(n, err)
-	return _c
-}
-
-func (_c *MockRoleRepository_Count_Call) RunAndReturn(run func(ctx context.Context) (int64, error)) *MockRoleRepository_Count_Call {
-	_c.Call.Return(run)
-	return _c
-}
-
-// Create provides a mock function for the type MockRoleRepository
-func (_mock *MockRoleRepository) Create(ctx context.Context, params sqlc.CreateRoleParams) (sqlc.Role, error) {
-	ret := _mock.Called(ctx, params)
-
-	if len(ret) == 0 {
-		panic("no return value specified for Create")
-	}
-
-	var r0 sqlc.Role
-	var r1 error
-	if returnFunc, ok := ret.Get(0).(func(context.Context, sqlc.CreateRoleParams) (sqlc.Role, error)); ok {
-		return returnFunc(ctx, params)
-	}
-	if returnFunc, ok := ret.Get(0).(func(context.Context, sqlc.CreateRoleParams) sqlc.Role); ok {
-		r0 = returnFunc(ctx, params)
-	} else {
-		r0 = ret.Get(0).(sqlc.Role)
-	}
-	if returnFunc, ok := ret.Get(1).(func(context.Context, sqlc.CreateRoleParams) error); ok {
-		r1 = returnFunc(ctx, params)
-	} else {
-		r1 = ret.Error(1)
-	}
-	return r0, r1
-}
-
-// MockRoleRepository_Create_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'Create'
-type MockRoleRepository_Create_Call struct {
-	*mock.Call
-}
-
-// Create is a helper method to define mock.On call
-//   - ctx context.Context
-//   - params sqlc.CreateRoleParams
-func (_e *MockRoleRepository_Expecter) Create(ctx any, params any) *MockRoleRepository_Create_Call {
-	return &MockRoleRepository_Create_Call{Call: _e.mock.On("Create", ctx, params)}
-}
-
-func (_c *MockRoleRepository_Create_Call) Run(run func(ctx context.Context, params sqlc.CreateRoleParams)) *MockRoleRepository_Create_Call {
-	_c.Call.Run(func(args mock.Arguments) {
-		var arg0 context.Context
-		if args[0] != nil {
-			arg0 = args[0].(context.Context)
-		}
-		var arg1 sqlc.CreateRoleParams
-		if args[1] != nil {
-			arg1 = args[1].(sqlc.CreateRoleParams)
-		}
-		run(
-			arg0,
-			arg1,
-		)
-	})
-	return _c
-}
-
-func (_c *MockRoleRepository_Create_Call) Return(role sqlc.Role, err error) *MockRoleRepository_Create_Call {
-	_c.Call.Return(role, err)
-	return _c
-}
-
-func (_c *MockRoleRepository_Create_Call) RunAndReturn(run func(ctx context.Context, params sqlc.CreateRoleParams) (sqlc.Role, error)) *MockRoleRepository_Create_Call {
-	_c.Call.Return(run)
-	return _c
-}
-
-// Delete provides a mock function for the type MockRoleRepository
-func (_mock *MockRoleRepository) Delete(ctx context.Context, id int64) error {
-	ret := _mock.Called(ctx, id)
-
-	if len(ret) == 0 {
-		panic("no return value specified for Delete")
-	}
-
-	var r0 error
-	if returnFunc, ok := ret.Get(0).(func(context.Context, int64) error); ok {
-		r0 = returnFunc(ctx, id)
-	} else {
-		r0 = ret.Error(0)
-	}
-	return r0
-}
-
-// MockRoleRepository_Delete_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'Delete'
-type MockRoleRepository_Delete_Call struct {
-	*mock.Call
-}
-
-// Delete is a helper method to define mock.On call
-//   - ctx context.Context
-//   - id int64
-func (_e *MockRoleRepository_Expecter) Delete(ctx any, id any) *MockRoleRepository_Delete_Call {
-	return &MockRoleRepository_Delete_Call{Call: _e.mock.On("Delete", ctx, id)}
-}
-
-func (_c *MockRoleRepository_Delete_Call) Run(run func(ctx context.Context, id int64)) *MockRoleRepository_Delete_Call {
-	_c.Call.Run(func(args mock.Arguments) {
-		var arg0 context.Context
-		if args[0] != nil {
-			arg0 = args[0].(context.Context)
-		}
-		var arg1 int64
-		if args[1] != nil {
-			arg1 = args[1].(int64)
-		}
-		run(
-			arg0,
-			arg1,
-		)
-	})
-	return _c
-}
-
-func (_c *MockRoleRepository_Delete_Call) Return(err error) *MockRoleRepository_Delete_Call {
-	_c.Call.Return(err)
-	return _c
-}
-
-func (_c *MockRoleRepository_Delete_Call) RunAndReturn(run func(ctx context.Context, id int64) error) *MockRoleRepository_Delete_Call {
-	_c.Call.Return(run)
-	return _c
-}
-
-// ExistsByName provides a mock function for the type MockRoleRepository
-func (_mock *MockRoleRepository) ExistsByName(ctx context.Context, name string) (bool, error) {
-	ret := _mock.Called(ctx, name)
-
-	if len(ret) == 0 {
-		panic("no return value specified for ExistsByName")
-	}
-
-	var r0 bool
-	var r1 error
-	if returnFunc, ok := ret.Get(0).(func(context.Context, string) (bool, error)); ok {
-		return returnFunc(ctx, name)
-	}
-	if returnFunc, ok := ret.Get(0).(func(context.Context, string) bool); ok {
-		r0 = returnFunc(ctx, name)
-	} else {
-		r0 = ret.Get(0).(bool)
-	}
-	if returnFunc, ok := ret.Get(1).(func(context.Context, string) error); ok {
-		r1 = returnFunc(ctx, name)
-	} else {
-		r1 = ret.Error(1)
-	}
-	return r0, r1
-}
-
-// MockRoleRepository_ExistsByName_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'ExistsByName'
-type MockRoleRepository_ExistsByName_Call struct {
-	*mock.Call
-}
-
-// ExistsByName is a helper method to define mock.On call
-//   - ctx context.Context
-//   - name string
-func (_e *MockRoleRepository_Expecter) ExistsByName(ctx any, name any) *MockRoleRepository_ExistsByName_Call {
-	return &MockRoleRepository_ExistsByName_Call{Call: _e.mock.On("ExistsByName", ctx, name)}
-}
-
-func (_c *MockRoleRepository_ExistsByName_Call) Run(run func(ctx context.Context, name string)) *MockRoleRepository_ExistsByName_Call {
-	_c.Call.Run(func(args mock.Arguments) {
-		var arg0 context.Context
-		if args[0] != nil {
-			arg0 = args[0].(context.Context)
-		}
-		var arg1 string
-		if args[1] != nil {
-			arg1 = args[1].(string)
-		}
-		run(
-			arg0,
-			arg1,
-		)
-	})
-	return _c
-}
-
-func (_c *MockRoleRepository_ExistsByName_Call) Return(b bool, err error) *MockRoleRepository_ExistsByName_Call {
-	_c.Call.Return(b, err)
-	return _c
-}
-
-func (_c *MockRoleRepository_ExistsByName_Call) RunAndReturn(run func(ctx context.Context, name string) (bool, error)) *MockRoleRepository_ExistsByName_Call {
-	_c.Call.Return(run)
-	return _c
-}
-
 // FindByID provides a mock function for the type MockRoleRepository
 func (_mock *MockRoleRepository) FindByID(ctx context.Context, id int64) (sqlc.Role, error) {
 	ret := _mock.Called(ctx, id)
@@ -504,144 +255,13 @@ func (_c *MockRoleRepository_FindByName_Call) RunAndReturn(run func(ctx context.
 	return _c
 }
 
-// List provides a mock function for the type MockRoleRepository
-func (_mock *MockRoleRepository) List(ctx context.Context, offset int32, limit int32) ([]sqlc.Role, error) {
-	ret := _mock.Called(ctx, offset, limit)
-
-	if len(ret) == 0 {
-		panic("no return value specified for List")
-	}
-
-	var r0 []sqlc.Role
-	var r1 error
-	if returnFunc, ok := ret.Get(0).(func(context.Context, int32, int32) ([]sqlc.Role, error)); ok {
-		return returnFunc(ctx, offset, limit)
-	}
-	if returnFunc, ok := ret.Get(0).(func(context.Context, int32, int32) []sqlc.Role); ok {
-		r0 = returnFunc(ctx, offset, limit)
-	} else {
-		if ret.Get(0) != nil {
-			r0 = ret.Get(0).([]sqlc.Role)
-		}
-	}
-	if returnFunc, ok := ret.Get(1).(func(context.Context, int32, int32) error); ok {
-		r1 = returnFunc(ctx, offset, limit)
-	} else {
-		r1 = ret.Error(1)
-	}
-	return r0, r1
-}
-
-// MockRoleRepository_List_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'List'
-type MockRoleRepository_List_Call struct {
-	*mock.Call
-}
-
-// List is a helper method to define mock.On call
-//   - ctx context.Context
-//   - offset int32
-//   - limit int32
-func (_e *MockRoleRepository_Expecter) List(ctx any, offset any, limit any) *MockRoleRepository_List_Call {
-	return &MockRoleRepository_List_Call{Call: _e.mock.On("List", ctx, offset, limit)}
-}
-
-func (_c *MockRoleRepository_List_Call) Run(run func(ctx context.Context, offset int32, limit int32)) *MockRoleRepository_List_Call {
-	_c.Call.Run(func(args mock.Arguments) {
-		var arg0 context.Context
-		if args[0] != nil {
-			arg0 = args[0].(context.Context)
-		}
-		var arg1 int32
-		if args[1] != nil {
-			arg1 = args[1].(int32)
-		}
-		var arg2 int32
-		if args[2] != nil {
-			arg2 = args[2].(int32)
-		}
-		run(
-			arg0,
-			arg1,
-			arg2,
-		)
-	})
-	return _c
-}
-
-func (_c *MockRoleRepository_List_Call) Return(roles []sqlc.Role, err error) *MockRoleRepository_List_Call {
-	_c.Call.Return(roles, err)
-	return _c
-}
-
-func (_c *MockRoleRepository_List_Call) RunAndReturn(run func(ctx context.Context, offset int32, limit int32) ([]sqlc.Role, error)) *MockRoleRepository_List_Call {
-	_c.Call.Return(run)
-	return _c
-}
-
-// Update provides a mock function for the type MockRoleRepository
-func (_mock *MockRoleRepository) Update(ctx context.Context, params sqlc.UpdateRoleParams) error {
-	ret := _mock.Called(ctx, params)
-
-	if len(ret) == 0 {
-		panic("no return value specified for Update")
-	}
-
-	var r0 error
-	if returnFunc, ok := ret.Get(0).(func(context.Context, sqlc.UpdateRoleParams) error); ok {
-		r0 = returnFunc(ctx, params)
-	} else {
-		r0 = ret.Error(0)
-	}
-	return r0
-}
-
-// MockRoleRepository_Update_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'Update'
-type MockRoleRepository_Update_Call struct {
-	*mock.Call
-}
-
-// Update is a helper method to define mock.On call
-//   - ctx context.Context
-//   - params sqlc.UpdateRoleParams
-func (_e *MockRoleRepository_Expecter) Update(ctx any, params any) *MockRoleRepository_Update_Call {
-	return &MockRoleRepository_Update_Call{Call: _e.mock.On("Update", ctx, params)}
-}
-
-func (_c *MockRoleRepository_Update_Call) Run(run func(ctx context.Context, params sqlc.UpdateRoleParams)) *MockRoleRepository_Update_Call {
-	_c.Call.Run(func(args mock.Arguments) {
-		var arg0 context.Context
-		if args[0] != nil {
-			arg0 = args[0].(context.Context)
-		}
-		var arg1 sqlc.UpdateRoleParams
-		if args[1] != nil {
-			arg1 = args[1].(sqlc.UpdateRoleParams)
-		}
-		run(
-			arg0,
-			arg1,
-		)
-	})
-	return _c
-}
-
-func (_c *MockRoleRepository_Update_Call) Return(err error) *MockRoleRepository_Update_Call {
-	_c.Call.Return(err)
-	return _c
-}
-
-func (_c *MockRoleRepository_Update_Call) RunAndReturn(run func(ctx context.Context, params sqlc.UpdateRoleParams) error) *MockRoleRepository_Update_Call {
-	_c.Call.Return(run)
-	return _c
-}
-
-// NewMockStaffUserRepository creates a new instance of MockStaffUserRepository. It also registers a testing interface on the mock and a cleanup function to assert the mocks expectations.
+// NewMockUserRepository creates a new instance of MockUserRepository. It also registers a testing interface on the mock and a cleanup function to assert the mocks expectations.
 // The first argument is typically a *testing.T value.
-func NewMockStaffUserRepository(t interface {
+func NewMockUserRepository(t interface {
 	mock.TestingT
 	Cleanup(func())
-}) *MockStaffUserRepository {
-	mock := &MockStaffUserRepository{}
+}) *MockUserRepository {
+	mock := &MockUserRepository{}
 	mock.Mock.Test(t)
 
 	t.Cleanup(func() { mock.AssertExpectations(t) })
@@ -649,21 +269,21 @@ func NewMockStaffUserRepository(t interface {
 	return mock
 }
 
-// MockStaffUserRepository is an autogenerated mock type for the StaffUserRepository type
-type MockStaffUserRepository struct {
+// MockUserRepository is an autogenerated mock type for the UserRepository type
+type MockUserRepository struct {
 	mock.Mock
 }
 
-type MockStaffUserRepository_Expecter struct {
+type MockUserRepository_Expecter struct {
 	mock *mock.Mock
 }
 
-func (_m *MockStaffUserRepository) EXPECT() *MockStaffUserRepository_Expecter {
-	return &MockStaffUserRepository_Expecter{mock: &_m.Mock}
+func (_m *MockUserRepository) EXPECT() *MockUserRepository_Expecter {
+	return &MockUserRepository_Expecter{mock: &_m.Mock}
 }
 
-// CountMatching provides a mock function for the type MockStaffUserRepository
-func (_mock *MockStaffUserRepository) CountMatching(ctx context.Context, search string) (int64, error) {
+// CountMatching provides a mock function for the type MockUserRepository
+func (_mock *MockUserRepository) CountMatching(ctx context.Context, search string) (int64, error) {
 	ret := _mock.Called(ctx, search)
 
 	if len(ret) == 0 {
@@ -688,19 +308,19 @@ func (_mock *MockStaffUserRepository) CountMatching(ctx context.Context, search 
 	return r0, r1
 }
 
-// MockStaffUserRepository_CountMatching_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'CountMatching'
-type MockStaffUserRepository_CountMatching_Call struct {
+// MockUserRepository_CountMatching_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'CountMatching'
+type MockUserRepository_CountMatching_Call struct {
 	*mock.Call
 }
 
 // CountMatching is a helper method to define mock.On call
 //   - ctx context.Context
 //   - search string
-func (_e *MockStaffUserRepository_Expecter) CountMatching(ctx any, search any) *MockStaffUserRepository_CountMatching_Call {
-	return &MockStaffUserRepository_CountMatching_Call{Call: _e.mock.On("CountMatching", ctx, search)}
+func (_e *MockUserRepository_Expecter) CountMatching(ctx any, search any) *MockUserRepository_CountMatching_Call {
+	return &MockUserRepository_CountMatching_Call{Call: _e.mock.On("CountMatching", ctx, search)}
 }
 
-func (_c *MockStaffUserRepository_CountMatching_Call) Run(run func(ctx context.Context, search string)) *MockStaffUserRepository_CountMatching_Call {
+func (_c *MockUserRepository_CountMatching_Call) Run(run func(ctx context.Context, search string)) *MockUserRepository_CountMatching_Call {
 	_c.Call.Run(func(args mock.Arguments) {
 		var arg0 context.Context
 		if args[0] != nil {
@@ -718,18 +338,18 @@ func (_c *MockStaffUserRepository_CountMatching_Call) Run(run func(ctx context.C
 	return _c
 }
 
-func (_c *MockStaffUserRepository_CountMatching_Call) Return(n int64, err error) *MockStaffUserRepository_CountMatching_Call {
+func (_c *MockUserRepository_CountMatching_Call) Return(n int64, err error) *MockUserRepository_CountMatching_Call {
 	_c.Call.Return(n, err)
 	return _c
 }
 
-func (_c *MockStaffUserRepository_CountMatching_Call) RunAndReturn(run func(ctx context.Context, search string) (int64, error)) *MockStaffUserRepository_CountMatching_Call {
+func (_c *MockUserRepository_CountMatching_Call) RunAndReturn(run func(ctx context.Context, search string) (int64, error)) *MockUserRepository_CountMatching_Call {
 	_c.Call.Return(run)
 	return _c
 }
 
-// Create provides a mock function for the type MockStaffUserRepository
-func (_mock *MockStaffUserRepository) Create(ctx context.Context, params sqlc.CreateStaffUserParams) (sqlc.StaffUser, error) {
+// Create provides a mock function for the type MockUserRepository
+func (_mock *MockUserRepository) Create(ctx context.Context, params sqlc.CreateStaffUserParams) (sqlc.StaffUser, error) {
 	ret := _mock.Called(ctx, params)
 
 	if len(ret) == 0 {
@@ -754,19 +374,19 @@ func (_mock *MockStaffUserRepository) Create(ctx context.Context, params sqlc.Cr
 	return r0, r1
 }
 
-// MockStaffUserRepository_Create_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'Create'
-type MockStaffUserRepository_Create_Call struct {
+// MockUserRepository_Create_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'Create'
+type MockUserRepository_Create_Call struct {
 	*mock.Call
 }
 
 // Create is a helper method to define mock.On call
 //   - ctx context.Context
 //   - params sqlc.CreateStaffUserParams
-func (_e *MockStaffUserRepository_Expecter) Create(ctx any, params any) *MockStaffUserRepository_Create_Call {
-	return &MockStaffUserRepository_Create_Call{Call: _e.mock.On("Create", ctx, params)}
+func (_e *MockUserRepository_Expecter) Create(ctx any, params any) *MockUserRepository_Create_Call {
+	return &MockUserRepository_Create_Call{Call: _e.mock.On("Create", ctx, params)}
 }
 
-func (_c *MockStaffUserRepository_Create_Call) Run(run func(ctx context.Context, params sqlc.CreateStaffUserParams)) *MockStaffUserRepository_Create_Call {
+func (_c *MockUserRepository_Create_Call) Run(run func(ctx context.Context, params sqlc.CreateStaffUserParams)) *MockUserRepository_Create_Call {
 	_c.Call.Run(func(args mock.Arguments) {
 		var arg0 context.Context
 		if args[0] != nil {
@@ -784,18 +404,18 @@ func (_c *MockStaffUserRepository_Create_Call) Run(run func(ctx context.Context,
 	return _c
 }
 
-func (_c *MockStaffUserRepository_Create_Call) Return(staffUser sqlc.StaffUser, err error) *MockStaffUserRepository_Create_Call {
+func (_c *MockUserRepository_Create_Call) Return(staffUser sqlc.StaffUser, err error) *MockUserRepository_Create_Call {
 	_c.Call.Return(staffUser, err)
 	return _c
 }
 
-func (_c *MockStaffUserRepository_Create_Call) RunAndReturn(run func(ctx context.Context, params sqlc.CreateStaffUserParams) (sqlc.StaffUser, error)) *MockStaffUserRepository_Create_Call {
+func (_c *MockUserRepository_Create_Call) RunAndReturn(run func(ctx context.Context, params sqlc.CreateStaffUserParams) (sqlc.StaffUser, error)) *MockUserRepository_Create_Call {
 	_c.Call.Return(run)
 	return _c
 }
 
-// Delete provides a mock function for the type MockStaffUserRepository
-func (_mock *MockStaffUserRepository) Delete(ctx context.Context, id int64) error {
+// Delete provides a mock function for the type MockUserRepository
+func (_mock *MockUserRepository) Delete(ctx context.Context, id int64) error {
 	ret := _mock.Called(ctx, id)
 
 	if len(ret) == 0 {
@@ -811,19 +431,19 @@ func (_mock *MockStaffUserRepository) Delete(ctx context.Context, id int64) erro
 	return r0
 }
 
-// MockStaffUserRepository_Delete_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'Delete'
-type MockStaffUserRepository_Delete_Call struct {
+// MockUserRepository_Delete_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'Delete'
+type MockUserRepository_Delete_Call struct {
 	*mock.Call
 }
 
 // Delete is a helper method to define mock.On call
 //   - ctx context.Context
 //   - id int64
-func (_e *MockStaffUserRepository_Expecter) Delete(ctx any, id any) *MockStaffUserRepository_Delete_Call {
-	return &MockStaffUserRepository_Delete_Call{Call: _e.mock.On("Delete", ctx, id)}
+func (_e *MockUserRepository_Expecter) Delete(ctx any, id any) *MockUserRepository_Delete_Call {
+	return &MockUserRepository_Delete_Call{Call: _e.mock.On("Delete", ctx, id)}
 }
 
-func (_c *MockStaffUserRepository_Delete_Call) Run(run func(ctx context.Context, id int64)) *MockStaffUserRepository_Delete_Call {
+func (_c *MockUserRepository_Delete_Call) Run(run func(ctx context.Context, id int64)) *MockUserRepository_Delete_Call {
 	_c.Call.Run(func(args mock.Arguments) {
 		var arg0 context.Context
 		if args[0] != nil {
@@ -841,18 +461,18 @@ func (_c *MockStaffUserRepository_Delete_Call) Run(run func(ctx context.Context,
 	return _c
 }
 
-func (_c *MockStaffUserRepository_Delete_Call) Return(err error) *MockStaffUserRepository_Delete_Call {
+func (_c *MockUserRepository_Delete_Call) Return(err error) *MockUserRepository_Delete_Call {
 	_c.Call.Return(err)
 	return _c
 }
 
-func (_c *MockStaffUserRepository_Delete_Call) RunAndReturn(run func(ctx context.Context, id int64) error) *MockStaffUserRepository_Delete_Call {
+func (_c *MockUserRepository_Delete_Call) RunAndReturn(run func(ctx context.Context, id int64) error) *MockUserRepository_Delete_Call {
 	_c.Call.Return(run)
 	return _c
 }
 
-// ExistsByEmail provides a mock function for the type MockStaffUserRepository
-func (_mock *MockStaffUserRepository) ExistsByEmail(ctx context.Context, email string) (bool, error) {
+// ExistsByEmail provides a mock function for the type MockUserRepository
+func (_mock *MockUserRepository) ExistsByEmail(ctx context.Context, email string) (bool, error) {
 	ret := _mock.Called(ctx, email)
 
 	if len(ret) == 0 {
@@ -877,19 +497,19 @@ func (_mock *MockStaffUserRepository) ExistsByEmail(ctx context.Context, email s
 	return r0, r1
 }
 
-// MockStaffUserRepository_ExistsByEmail_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'ExistsByEmail'
-type MockStaffUserRepository_ExistsByEmail_Call struct {
+// MockUserRepository_ExistsByEmail_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'ExistsByEmail'
+type MockUserRepository_ExistsByEmail_Call struct {
 	*mock.Call
 }
 
 // ExistsByEmail is a helper method to define mock.On call
 //   - ctx context.Context
 //   - email string
-func (_e *MockStaffUserRepository_Expecter) ExistsByEmail(ctx any, email any) *MockStaffUserRepository_ExistsByEmail_Call {
-	return &MockStaffUserRepository_ExistsByEmail_Call{Call: _e.mock.On("ExistsByEmail", ctx, email)}
+func (_e *MockUserRepository_Expecter) ExistsByEmail(ctx any, email any) *MockUserRepository_ExistsByEmail_Call {
+	return &MockUserRepository_ExistsByEmail_Call{Call: _e.mock.On("ExistsByEmail", ctx, email)}
 }
 
-func (_c *MockStaffUserRepository_ExistsByEmail_Call) Run(run func(ctx context.Context, email string)) *MockStaffUserRepository_ExistsByEmail_Call {
+func (_c *MockUserRepository_ExistsByEmail_Call) Run(run func(ctx context.Context, email string)) *MockUserRepository_ExistsByEmail_Call {
 	_c.Call.Run(func(args mock.Arguments) {
 		var arg0 context.Context
 		if args[0] != nil {
@@ -907,18 +527,18 @@ func (_c *MockStaffUserRepository_ExistsByEmail_Call) Run(run func(ctx context.C
 	return _c
 }
 
-func (_c *MockStaffUserRepository_ExistsByEmail_Call) Return(b bool, err error) *MockStaffUserRepository_ExistsByEmail_Call {
+func (_c *MockUserRepository_ExistsByEmail_Call) Return(b bool, err error) *MockUserRepository_ExistsByEmail_Call {
 	_c.Call.Return(b, err)
 	return _c
 }
 
-func (_c *MockStaffUserRepository_ExistsByEmail_Call) RunAndReturn(run func(ctx context.Context, email string) (bool, error)) *MockStaffUserRepository_ExistsByEmail_Call {
+func (_c *MockUserRepository_ExistsByEmail_Call) RunAndReturn(run func(ctx context.Context, email string) (bool, error)) *MockUserRepository_ExistsByEmail_Call {
 	_c.Call.Return(run)
 	return _c
 }
 
-// FindByEmail provides a mock function for the type MockStaffUserRepository
-func (_mock *MockStaffUserRepository) FindByEmail(ctx context.Context, email string) (sqlc.StaffUser, error) {
+// FindByEmail provides a mock function for the type MockUserRepository
+func (_mock *MockUserRepository) FindByEmail(ctx context.Context, email string) (sqlc.StaffUser, error) {
 	ret := _mock.Called(ctx, email)
 
 	if len(ret) == 0 {
@@ -943,19 +563,19 @@ func (_mock *MockStaffUserRepository) FindByEmail(ctx context.Context, email str
 	return r0, r1
 }
 
-// MockStaffUserRepository_FindByEmail_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'FindByEmail'
-type MockStaffUserRepository_FindByEmail_Call struct {
+// MockUserRepository_FindByEmail_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'FindByEmail'
+type MockUserRepository_FindByEmail_Call struct {
 	*mock.Call
 }
 
 // FindByEmail is a helper method to define mock.On call
 //   - ctx context.Context
 //   - email string
-func (_e *MockStaffUserRepository_Expecter) FindByEmail(ctx any, email any) *MockStaffUserRepository_FindByEmail_Call {
-	return &MockStaffUserRepository_FindByEmail_Call{Call: _e.mock.On("FindByEmail", ctx, email)}
+func (_e *MockUserRepository_Expecter) FindByEmail(ctx any, email any) *MockUserRepository_FindByEmail_Call {
+	return &MockUserRepository_FindByEmail_Call{Call: _e.mock.On("FindByEmail", ctx, email)}
 }
 
-func (_c *MockStaffUserRepository_FindByEmail_Call) Run(run func(ctx context.Context, email string)) *MockStaffUserRepository_FindByEmail_Call {
+func (_c *MockUserRepository_FindByEmail_Call) Run(run func(ctx context.Context, email string)) *MockUserRepository_FindByEmail_Call {
 	_c.Call.Run(func(args mock.Arguments) {
 		var arg0 context.Context
 		if args[0] != nil {
@@ -973,18 +593,18 @@ func (_c *MockStaffUserRepository_FindByEmail_Call) Run(run func(ctx context.Con
 	return _c
 }
 
-func (_c *MockStaffUserRepository_FindByEmail_Call) Return(staffUser sqlc.StaffUser, err error) *MockStaffUserRepository_FindByEmail_Call {
+func (_c *MockUserRepository_FindByEmail_Call) Return(staffUser sqlc.StaffUser, err error) *MockUserRepository_FindByEmail_Call {
 	_c.Call.Return(staffUser, err)
 	return _c
 }
 
-func (_c *MockStaffUserRepository_FindByEmail_Call) RunAndReturn(run func(ctx context.Context, email string) (sqlc.StaffUser, error)) *MockStaffUserRepository_FindByEmail_Call {
+func (_c *MockUserRepository_FindByEmail_Call) RunAndReturn(run func(ctx context.Context, email string) (sqlc.StaffUser, error)) *MockUserRepository_FindByEmail_Call {
 	_c.Call.Return(run)
 	return _c
 }
 
-// FindByID provides a mock function for the type MockStaffUserRepository
-func (_mock *MockStaffUserRepository) FindByID(ctx context.Context, id int64) (sqlc.StaffUser, error) {
+// FindByID provides a mock function for the type MockUserRepository
+func (_mock *MockUserRepository) FindByID(ctx context.Context, id int64) (sqlc.StaffUser, error) {
 	ret := _mock.Called(ctx, id)
 
 	if len(ret) == 0 {
@@ -1009,19 +629,19 @@ func (_mock *MockStaffUserRepository) FindByID(ctx context.Context, id int64) (s
 	return r0, r1
 }
 
-// MockStaffUserRepository_FindByID_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'FindByID'
-type MockStaffUserRepository_FindByID_Call struct {
+// MockUserRepository_FindByID_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'FindByID'
+type MockUserRepository_FindByID_Call struct {
 	*mock.Call
 }
 
 // FindByID is a helper method to define mock.On call
 //   - ctx context.Context
 //   - id int64
-func (_e *MockStaffUserRepository_Expecter) FindByID(ctx any, id any) *MockStaffUserRepository_FindByID_Call {
-	return &MockStaffUserRepository_FindByID_Call{Call: _e.mock.On("FindByID", ctx, id)}
+func (_e *MockUserRepository_Expecter) FindByID(ctx any, id any) *MockUserRepository_FindByID_Call {
+	return &MockUserRepository_FindByID_Call{Call: _e.mock.On("FindByID", ctx, id)}
 }
 
-func (_c *MockStaffUserRepository_FindByID_Call) Run(run func(ctx context.Context, id int64)) *MockStaffUserRepository_FindByID_Call {
+func (_c *MockUserRepository_FindByID_Call) Run(run func(ctx context.Context, id int64)) *MockUserRepository_FindByID_Call {
 	_c.Call.Run(func(args mock.Arguments) {
 		var arg0 context.Context
 		if args[0] != nil {
@@ -1039,18 +659,18 @@ func (_c *MockStaffUserRepository_FindByID_Call) Run(run func(ctx context.Contex
 	return _c
 }
 
-func (_c *MockStaffUserRepository_FindByID_Call) Return(staffUser sqlc.StaffUser, err error) *MockStaffUserRepository_FindByID_Call {
+func (_c *MockUserRepository_FindByID_Call) Return(staffUser sqlc.StaffUser, err error) *MockUserRepository_FindByID_Call {
 	_c.Call.Return(staffUser, err)
 	return _c
 }
 
-func (_c *MockStaffUserRepository_FindByID_Call) RunAndReturn(run func(ctx context.Context, id int64) (sqlc.StaffUser, error)) *MockStaffUserRepository_FindByID_Call {
+func (_c *MockUserRepository_FindByID_Call) RunAndReturn(run func(ctx context.Context, id int64) (sqlc.StaffUser, error)) *MockUserRepository_FindByID_Call {
 	_c.Call.Return(run)
 	return _c
 }
 
-// List provides a mock function for the type MockStaffUserRepository
-func (_mock *MockStaffUserRepository) List(ctx context.Context, offset int32, limit int32) ([]sqlc.ListStaffUsersRow, error) {
+// List provides a mock function for the type MockUserRepository
+func (_mock *MockUserRepository) List(ctx context.Context, offset int32, limit int32) ([]sqlc.ListStaffUsersRow, error) {
 	ret := _mock.Called(ctx, offset, limit)
 
 	if len(ret) == 0 {
@@ -1077,8 +697,8 @@ func (_mock *MockStaffUserRepository) List(ctx context.Context, offset int32, li
 	return r0, r1
 }
 
-// MockStaffUserRepository_List_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'List'
-type MockStaffUserRepository_List_Call struct {
+// MockUserRepository_List_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'List'
+type MockUserRepository_List_Call struct {
 	*mock.Call
 }
 
@@ -1086,11 +706,11 @@ type MockStaffUserRepository_List_Call struct {
 //   - ctx context.Context
 //   - offset int32
 //   - limit int32
-func (_e *MockStaffUserRepository_Expecter) List(ctx any, offset any, limit any) *MockStaffUserRepository_List_Call {
-	return &MockStaffUserRepository_List_Call{Call: _e.mock.On("List", ctx, offset, limit)}
+func (_e *MockUserRepository_Expecter) List(ctx any, offset any, limit any) *MockUserRepository_List_Call {
+	return &MockUserRepository_List_Call{Call: _e.mock.On("List", ctx, offset, limit)}
 }
 
-func (_c *MockStaffUserRepository_List_Call) Run(run func(ctx context.Context, offset int32, limit int32)) *MockStaffUserRepository_List_Call {
+func (_c *MockUserRepository_List_Call) Run(run func(ctx context.Context, offset int32, limit int32)) *MockUserRepository_List_Call {
 	_c.Call.Run(func(args mock.Arguments) {
 		var arg0 context.Context
 		if args[0] != nil {
@@ -1113,18 +733,18 @@ func (_c *MockStaffUserRepository_List_Call) Run(run func(ctx context.Context, o
 	return _c
 }
 
-func (_c *MockStaffUserRepository_List_Call) Return(listStaffUsersRows []sqlc.ListStaffUsersRow, err error) *MockStaffUserRepository_List_Call {
+func (_c *MockUserRepository_List_Call) Return(listStaffUsersRows []sqlc.ListStaffUsersRow, err error) *MockUserRepository_List_Call {
 	_c.Call.Return(listStaffUsersRows, err)
 	return _c
 }
 
-func (_c *MockStaffUserRepository_List_Call) RunAndReturn(run func(ctx context.Context, offset int32, limit int32) ([]sqlc.ListStaffUsersRow, error)) *MockStaffUserRepository_List_Call {
+func (_c *MockUserRepository_List_Call) RunAndReturn(run func(ctx context.Context, offset int32, limit int32) ([]sqlc.ListStaffUsersRow, error)) *MockUserRepository_List_Call {
 	_c.Call.Return(run)
 	return _c
 }
 
-// Search provides a mock function for the type MockStaffUserRepository
-func (_mock *MockStaffUserRepository) Search(ctx context.Context, keyword string, offset int32, limit int32) ([]sqlc.SearchStaffUsersRow, error) {
+// Search provides a mock function for the type MockUserRepository
+func (_mock *MockUserRepository) Search(ctx context.Context, keyword string, offset int32, limit int32) ([]sqlc.SearchStaffUsersRow, error) {
 	ret := _mock.Called(ctx, keyword, offset, limit)
 
 	if len(ret) == 0 {
@@ -1151,8 +771,8 @@ func (_mock *MockStaffUserRepository) Search(ctx context.Context, keyword string
 	return r0, r1
 }
 
-// MockStaffUserRepository_Search_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'Search'
-type MockStaffUserRepository_Search_Call struct {
+// MockUserRepository_Search_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'Search'
+type MockUserRepository_Search_Call struct {
 	*mock.Call
 }
 
@@ -1161,11 +781,11 @@ type MockStaffUserRepository_Search_Call struct {
 //   - keyword string
 //   - offset int32
 //   - limit int32
-func (_e *MockStaffUserRepository_Expecter) Search(ctx any, keyword any, offset any, limit any) *MockStaffUserRepository_Search_Call {
-	return &MockStaffUserRepository_Search_Call{Call: _e.mock.On("Search", ctx, keyword, offset, limit)}
+func (_e *MockUserRepository_Expecter) Search(ctx any, keyword any, offset any, limit any) *MockUserRepository_Search_Call {
+	return &MockUserRepository_Search_Call{Call: _e.mock.On("Search", ctx, keyword, offset, limit)}
 }
 
-func (_c *MockStaffUserRepository_Search_Call) Run(run func(ctx context.Context, keyword string, offset int32, limit int32)) *MockStaffUserRepository_Search_Call {
+func (_c *MockUserRepository_Search_Call) Run(run func(ctx context.Context, keyword string, offset int32, limit int32)) *MockUserRepository_Search_Call {
 	_c.Call.Run(func(args mock.Arguments) {
 		var arg0 context.Context
 		if args[0] != nil {
@@ -1193,18 +813,18 @@ func (_c *MockStaffUserRepository_Search_Call) Run(run func(ctx context.Context,
 	return _c
 }
 
-func (_c *MockStaffUserRepository_Search_Call) Return(searchStaffUsersRows []sqlc.SearchStaffUsersRow, err error) *MockStaffUserRepository_Search_Call {
+func (_c *MockUserRepository_Search_Call) Return(searchStaffUsersRows []sqlc.SearchStaffUsersRow, err error) *MockUserRepository_Search_Call {
 	_c.Call.Return(searchStaffUsersRows, err)
 	return _c
 }
 
-func (_c *MockStaffUserRepository_Search_Call) RunAndReturn(run func(ctx context.Context, keyword string, offset int32, limit int32) ([]sqlc.SearchStaffUsersRow, error)) *MockStaffUserRepository_Search_Call {
+func (_c *MockUserRepository_Search_Call) RunAndReturn(run func(ctx context.Context, keyword string, offset int32, limit int32) ([]sqlc.SearchStaffUsersRow, error)) *MockUserRepository_Search_Call {
 	_c.Call.Return(run)
 	return _c
 }
 
-// Update provides a mock function for the type MockStaffUserRepository
-func (_mock *MockStaffUserRepository) Update(ctx context.Context, params sqlc.UpdateStaffUserParams) error {
+// Update provides a mock function for the type MockUserRepository
+func (_mock *MockUserRepository) Update(ctx context.Context, params sqlc.UpdateStaffUserParams) error {
 	ret := _mock.Called(ctx, params)
 
 	if len(ret) == 0 {
@@ -1220,19 +840,19 @@ func (_mock *MockStaffUserRepository) Update(ctx context.Context, params sqlc.Up
 	return r0
 }
 
-// MockStaffUserRepository_Update_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'Update'
-type MockStaffUserRepository_Update_Call struct {
+// MockUserRepository_Update_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'Update'
+type MockUserRepository_Update_Call struct {
 	*mock.Call
 }
 
 // Update is a helper method to define mock.On call
 //   - ctx context.Context
 //   - params sqlc.UpdateStaffUserParams
-func (_e *MockStaffUserRepository_Expecter) Update(ctx any, params any) *MockStaffUserRepository_Update_Call {
-	return &MockStaffUserRepository_Update_Call{Call: _e.mock.On("Update", ctx, params)}
+func (_e *MockUserRepository_Expecter) Update(ctx any, params any) *MockUserRepository_Update_Call {
+	return &MockUserRepository_Update_Call{Call: _e.mock.On("Update", ctx, params)}
 }
 
-func (_c *MockStaffUserRepository_Update_Call) Run(run func(ctx context.Context, params sqlc.UpdateStaffUserParams)) *MockStaffUserRepository_Update_Call {
+func (_c *MockUserRepository_Update_Call) Run(run func(ctx context.Context, params sqlc.UpdateStaffUserParams)) *MockUserRepository_Update_Call {
 	_c.Call.Run(func(args mock.Arguments) {
 		var arg0 context.Context
 		if args[0] != nil {
@@ -1250,18 +870,18 @@ func (_c *MockStaffUserRepository_Update_Call) Run(run func(ctx context.Context,
 	return _c
 }
 
-func (_c *MockStaffUserRepository_Update_Call) Return(err error) *MockStaffUserRepository_Update_Call {
+func (_c *MockUserRepository_Update_Call) Return(err error) *MockUserRepository_Update_Call {
 	_c.Call.Return(err)
 	return _c
 }
 
-func (_c *MockStaffUserRepository_Update_Call) RunAndReturn(run func(ctx context.Context, params sqlc.UpdateStaffUserParams) error) *MockStaffUserRepository_Update_Call {
+func (_c *MockUserRepository_Update_Call) RunAndReturn(run func(ctx context.Context, params sqlc.UpdateStaffUserParams) error) *MockUserRepository_Update_Call {
 	_c.Call.Return(run)
 	return _c
 }
 
-// UpdatePassword provides a mock function for the type MockStaffUserRepository
-func (_mock *MockStaffUserRepository) UpdatePassword(ctx context.Context, params sqlc.UpdateStaffPasswordParams) error {
+// UpdatePassword provides a mock function for the type MockUserRepository
+func (_mock *MockUserRepository) UpdatePassword(ctx context.Context, params sqlc.UpdateStaffPasswordParams) error {
 	ret := _mock.Called(ctx, params)
 
 	if len(ret) == 0 {
@@ -1277,19 +897,19 @@ func (_mock *MockStaffUserRepository) UpdatePassword(ctx context.Context, params
 	return r0
 }
 
-// MockStaffUserRepository_UpdatePassword_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'UpdatePassword'
-type MockStaffUserRepository_UpdatePassword_Call struct {
+// MockUserRepository_UpdatePassword_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'UpdatePassword'
+type MockUserRepository_UpdatePassword_Call struct {
 	*mock.Call
 }
 
 // UpdatePassword is a helper method to define mock.On call
 //   - ctx context.Context
 //   - params sqlc.UpdateStaffPasswordParams
-func (_e *MockStaffUserRepository_Expecter) UpdatePassword(ctx any, params any) *MockStaffUserRepository_UpdatePassword_Call {
-	return &MockStaffUserRepository_UpdatePassword_Call{Call: _e.mock.On("UpdatePassword", ctx, params)}
+func (_e *MockUserRepository_Expecter) UpdatePassword(ctx any, params any) *MockUserRepository_UpdatePassword_Call {
+	return &MockUserRepository_UpdatePassword_Call{Call: _e.mock.On("UpdatePassword", ctx, params)}
 }
 
-func (_c *MockStaffUserRepository_UpdatePassword_Call) Run(run func(ctx context.Context, params sqlc.UpdateStaffPasswordParams)) *MockStaffUserRepository_UpdatePassword_Call {
+func (_c *MockUserRepository_UpdatePassword_Call) Run(run func(ctx context.Context, params sqlc.UpdateStaffPasswordParams)) *MockUserRepository_UpdatePassword_Call {
 	_c.Call.Run(func(args mock.Arguments) {
 		var arg0 context.Context
 		if args[0] != nil {
@@ -1307,18 +927,18 @@ func (_c *MockStaffUserRepository_UpdatePassword_Call) Run(run func(ctx context.
 	return _c
 }
 
-func (_c *MockStaffUserRepository_UpdatePassword_Call) Return(err error) *MockStaffUserRepository_UpdatePassword_Call {
+func (_c *MockUserRepository_UpdatePassword_Call) Return(err error) *MockUserRepository_UpdatePassword_Call {
 	_c.Call.Return(err)
 	return _c
 }
 
-func (_c *MockStaffUserRepository_UpdatePassword_Call) RunAndReturn(run func(ctx context.Context, params sqlc.UpdateStaffPasswordParams) error) *MockStaffUserRepository_UpdatePassword_Call {
+func (_c *MockUserRepository_UpdatePassword_Call) RunAndReturn(run func(ctx context.Context, params sqlc.UpdateStaffPasswordParams) error) *MockUserRepository_UpdatePassword_Call {
 	_c.Call.Return(run)
 	return _c
 }
 
-// UpdateStatus provides a mock function for the type MockStaffUserRepository
-func (_mock *MockStaffUserRepository) UpdateStatus(ctx context.Context, params sqlc.UpdateStaffStatusParams) error {
+// UpdateStatus provides a mock function for the type MockUserRepository
+func (_mock *MockUserRepository) UpdateStatus(ctx context.Context, params sqlc.UpdateStaffStatusParams) error {
 	ret := _mock.Called(ctx, params)
 
 	if len(ret) == 0 {
@@ -1334,19 +954,19 @@ func (_mock *MockStaffUserRepository) UpdateStatus(ctx context.Context, params s
 	return r0
 }
 
-// MockStaffUserRepository_UpdateStatus_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'UpdateStatus'
-type MockStaffUserRepository_UpdateStatus_Call struct {
+// MockUserRepository_UpdateStatus_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'UpdateStatus'
+type MockUserRepository_UpdateStatus_Call struct {
 	*mock.Call
 }
 
 // UpdateStatus is a helper method to define mock.On call
 //   - ctx context.Context
 //   - params sqlc.UpdateStaffStatusParams
-func (_e *MockStaffUserRepository_Expecter) UpdateStatus(ctx any, params any) *MockStaffUserRepository_UpdateStatus_Call {
-	return &MockStaffUserRepository_UpdateStatus_Call{Call: _e.mock.On("UpdateStatus", ctx, params)}
+func (_e *MockUserRepository_Expecter) UpdateStatus(ctx any, params any) *MockUserRepository_UpdateStatus_Call {
+	return &MockUserRepository_UpdateStatus_Call{Call: _e.mock.On("UpdateStatus", ctx, params)}
 }
 
-func (_c *MockStaffUserRepository_UpdateStatus_Call) Run(run func(ctx context.Context, params sqlc.UpdateStaffStatusParams)) *MockStaffUserRepository_UpdateStatus_Call {
+func (_c *MockUserRepository_UpdateStatus_Call) Run(run func(ctx context.Context, params sqlc.UpdateStaffStatusParams)) *MockUserRepository_UpdateStatus_Call {
 	_c.Call.Run(func(args mock.Arguments) {
 		var arg0 context.Context
 		if args[0] != nil {
@@ -1364,12 +984,12 @@ func (_c *MockStaffUserRepository_UpdateStatus_Call) Run(run func(ctx context.Co
 	return _c
 }
 
-func (_c *MockStaffUserRepository_UpdateStatus_Call) Return(err error) *MockStaffUserRepository_UpdateStatus_Call {
+func (_c *MockUserRepository_UpdateStatus_Call) Return(err error) *MockUserRepository_UpdateStatus_Call {
 	_c.Call.Return(err)
 	return _c
 }
 
-func (_c *MockStaffUserRepository_UpdateStatus_Call) RunAndReturn(run func(ctx context.Context, params sqlc.UpdateStaffStatusParams) error) *MockStaffUserRepository_UpdateStatus_Call {
+func (_c *MockUserRepository_UpdateStatus_Call) RunAndReturn(run func(ctx context.Context, params sqlc.UpdateStaffStatusParams) error) *MockUserRepository_UpdateStatus_Call {
 	_c.Call.Return(run)
 	return _c
 }

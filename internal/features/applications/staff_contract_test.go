@@ -52,7 +52,7 @@ func TestStaffBusinessWireContracts(t *testing.T) {
 	}
 	types := map[string]any{
 		"Credentials": auth.LoginResponse{}, "Login": auth.LoginRequest{}, "Refresh": auth.RefreshTokenRequest{},
-		"Staff": staff.StaffResponse{}, "StaffPage": staff.ListStaffResponse{}, "CreateStaff": staff.CreateStaffRequest{},
+		"Staff": staff.Response{}, "StaffPage": staff.ListStaffResponse{}, "CreateStaff": staff.CreateStaffRequest{},
 		"UpdateStaff": staff.UpdateStaffRequest{}, "SetStaffStatus": staff.UpdateStatusRequest{}, "ResetStaffPassword": staff.UpdatePasswordRequest{},
 		"UpdateProfile": profile.UpdateProfileRequest{}, "ChangeProfilePassword": profile.UpdatePasswordRequest{},
 		"User": scopedUserDTO{}, "Device": scopedDeviceDTO{}, "Segment": scopedSegmentDTO{}, "Member": scopedMemberDTO{},
