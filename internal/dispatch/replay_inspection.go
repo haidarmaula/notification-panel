@@ -42,7 +42,7 @@ type ReplayAssessment struct {
 // its own locks before claiming or publishing.
 func (s *ReplayRequests) Inspect(ctx context.Context, request ReplayRequest, credential string, position ReplayPosition) (ReplayAssessment, error) {
 	var none ReplayAssessment
-	ctx, cancel := context.WithTimeout(ctx, 5*time.Second)
+	ctx, cancel := context.WithTimeout(ctx, replayTxTimeout)
 	defer cancel()
 	if err := ctx.Err(); err != nil {
 		return none, err
@@ -64,7 +64,7 @@ func (s *ReplayRequests) Inspect(ctx context.Context, request ReplayRequest, cre
 		return none, err
 	}
 	defer func() {
-		cleanup, cancel := context.WithTimeout(context.WithoutCancel(ctx), time.Second)
+		cleanup, cancel := context.WithTimeout(context.WithoutCancel(ctx), replayCleanupWait)
 		defer cancel()
 		_ = tx.Rollback(cleanup)
 	}()
@@ -73,7 +73,10 @@ func (s *ReplayRequests) Inspect(ctx context.Context, request ReplayRequest, cre
 	if err != nil {
 		return none, err
 	}
-	stored, err := q.LockReplayRequest(ctx, sqlc.LockReplayRequestParams{ApplicationID: scope.app.ID, ID: verified.request.ID})
+	stored, err := q.LockReplayRequest(ctx, sqlc.LockReplayRequestParams{
+		ApplicationID: scope.app.ID,
+		ID:            verified.request.ID,
+	})
 	if err != nil && !errors.Is(err, pgx.ErrNoRows) {
 		return none, err
 	}
@@ -99,7 +102,11 @@ type replayAssessmentOptions struct {
 func assessReplayPosition(ctx context.Context, q *sqlc.Queries, scope replayScope, position ReplayPosition, options replayAssessmentOptions) (ReplayAssessment, error) {
 	var none ReplayAssessment
 	rejected := ReplayAssessment{Disposition: ReplayRejected}
-	evidence, err := q.GetSendQuarantine(ctx, sqlc.GetSendQuarantineParams{LogSourceID: position.LogSourceID, OriginalPartition: position.Partition, OriginalOffset: position.Offset})
+	evidence, err := q.GetSendQuarantine(ctx, sqlc.GetSendQuarantineParams{
+		LogSourceID:       position.LogSourceID,
+		OriginalPartition: position.Partition,
+		OriginalOffset:    position.Offset,
+	})
 	if errors.Is(err, pgx.ErrNoRows) {
 		return none, ErrReplayDenied
 	}
@@ -120,7 +127,10 @@ func assessReplayPosition(ctx context.Context, q *sqlc.Queries, scope replayScop
 	if policyErr != nil && !errors.Is(policyErr, pgx.ErrNoRows) {
 		return none, policyErr
 	}
-	campaign, err := q.LockPreparationCampaign(ctx, sqlc.LockPreparationCampaignParams{ApplicationID: scope.app.ID, NotificationID: event.NotificationID})
+	campaign, err := q.LockPreparationCampaign(ctx, sqlc.LockPreparationCampaignParams{
+		ApplicationID:  scope.app.ID,
+		NotificationID: event.NotificationID,
+	})
 	if errors.Is(err, pgx.ErrNoRows) {
 		return rejected, nil
 	}
@@ -131,27 +141,41 @@ func assessReplayPosition(ctx context.Context, q *sqlc.Queries, scope replayScop
 		return rejected, nil
 	}
 	result := ReplayAssessment{NotificationID: campaign.ID}
-	complete, markerErr := q.GetCompletePreparation(ctx, sqlc.GetCompletePreparationParams{ApplicationID: scope.app.ID, NotificationID: campaign.ID})
+	complete, markerErr := q.GetCompletePreparation(ctx, sqlc.GetCompletePreparationParams{
+		ApplicationID:  scope.app.ID,
+		NotificationID: campaign.ID,
+	})
 	if markerErr != nil && !errors.Is(markerErr, pgx.ErrNoRows) {
 		return none, markerErr
 	}
-	if markerErr == nil && (complete.OriginEpoch != campaign.OriginEpoch || complete.SourceEpoch != campaign.SourceEpoch ||
-		(campaign.Status != "PROCESSING" && campaign.Status != "COMPLETED" && campaign.Status != "FAILED")) {
+	markerEpochsMatch := complete.OriginEpoch == campaign.OriginEpoch && complete.SourceEpoch == campaign.SourceEpoch
+	campaignOpen := campaign.Status == "PROCESSING" || campaign.Status == "COMPLETED" || campaign.Status == "FAILED"
+	if markerErr == nil && (!markerEpochsMatch || !campaignOpen) {
 		result.Disposition = ReplayReconciliation
 		return result, nil
 	}
 	if options.reserveControl {
 		if err := q.InsertReplayControl(ctx, sqlc.InsertReplayControlParams{
-			LogSourceID: position.LogSourceID, OriginalPartition: position.Partition, OriginalOffset: position.Offset,
+			LogSourceID:       position.LogSourceID,
+			OriginalPartition: position.Partition,
+			OriginalOffset:    position.Offset,
 		}); err != nil {
 			return none, err
 		}
 	}
-	control, controlErr := q.LockReplayControl(ctx, sqlc.LockReplayControlParams{LogSourceID: position.LogSourceID, OriginalPartition: position.Partition, OriginalOffset: position.Offset})
+	control, controlErr := q.LockReplayControl(ctx, sqlc.LockReplayControlParams{
+		LogSourceID:       position.LogSourceID,
+		OriginalPartition: position.Partition,
+		OriginalOffset:    position.Offset,
+	})
 	if controlErr != nil && !errors.Is(controlErr, pgx.ErrNoRows) {
 		return none, controlErr
 	}
-	locked, err := q.LockReplayEvidence(ctx, sqlc.LockReplayEvidenceParams{LogSourceID: position.LogSourceID, OriginalPartition: position.Partition, OriginalOffset: position.Offset})
+	locked, err := q.LockReplayEvidence(ctx, sqlc.LockReplayEvidenceParams{
+		LogSourceID:       position.LogSourceID,
+		OriginalPartition: position.Partition,
+		OriginalOffset:    position.Offset,
+	})
 	if err != nil {
 		return none, err
 	}
@@ -182,7 +206,10 @@ func assessReplayPosition(ctx context.Context, q *sqlc.Queries, scope replayScop
 	case scope.app.Status != "ACTIVE" || scope.runtime.MigrationHold || policyErr != nil || policy.HoldNew || !policy.CoverageApproved:
 		result.Disposition = ReplayOnHold
 	default:
-		due, err := q.ReplayPreparationRetryDue(ctx, sqlc.ReplayPreparationRetryDueParams{ApplicationID: scope.app.ID, NotificationID: campaign.ID})
+		due, err := q.ReplayPreparationRetryDue(ctx, sqlc.ReplayPreparationRetryDueParams{
+			ApplicationID:  scope.app.ID,
+			NotificationID: campaign.ID,
+		})
 		if err != nil {
 			return none, err
 		}
@@ -190,7 +217,10 @@ func assessReplayPosition(ctx context.Context, q *sqlc.Queries, scope replayScop
 			result.Disposition = ReplayOnHold
 			return result, nil
 		}
-		supported, err := q.ReplayTargetsSupported(ctx, sqlc.ReplayTargetsSupportedParams{ApplicationID: scope.app.ID, NotificationID: campaign.ID})
+		supported, err := q.ReplayTargetsSupported(ctx, sqlc.ReplayTargetsSupportedParams{
+			ApplicationID:  scope.app.ID,
+			NotificationID: campaign.ID,
+		})
 		if err != nil {
 			return none, err
 		}
