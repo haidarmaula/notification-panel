@@ -14,6 +14,7 @@ var ErrConfiguration = errors.New("invalid deployment configuration")
 // Component identifies one compiled executable's protected policy file.
 type Component string
 
+// Protected policy components; each value names one compiled executable.
 const (
 	Server    Component = "server"
 	Dashboard Component = "dashboard"

@@ -24,7 +24,7 @@ func ParsePrivateListener(data json.RawMessage) (*PrivateListener, error) {
 		return nil, ErrConfiguration
 	}
 	ip, err := netip.ParseAddrPort(addr)
-	if err != nil || ip.Port() == 0 || ip.Addr().Zone() != "" || !(ip.Addr().IsLoopback() || ip.Addr().IsPrivate()) {
+	if err != nil || ip.Port() == 0 || ip.Addr().Zone() != "" || (!ip.Addr().IsLoopback() && !ip.Addr().IsPrivate()) {
 		return nil, ErrConfiguration
 	}
 	pair, err := tls.X509KeyPair([]byte(cert), []byte(key))

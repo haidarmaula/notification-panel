@@ -7,9 +7,10 @@ import (
 	"encoding/pem"
 	"strings"
 
-	"github.com/segmentio/kafka-go/sasl/plain"
 	"hello/internal/jsonobject"
 	"hello/internal/kafka"
+
+	"github.com/segmentio/kafka-go/sasl/plain"
 )
 
 // Broker accepts only explicit authenticated TLS profiles. PLAIN is
@@ -77,6 +78,7 @@ func CertificatePool(data string) (*x509.CertPool, error) {
 		pool.AddCert(cert)
 		rest = next
 	}
+	//nolint:staticcheck // SA1019: this pool is built from parsed PEM certs, not SystemCertPool, so Subjects reflects the added certs.
 	if len(pool.Subjects()) == 0 {
 		return nil, ErrConfiguration
 	}

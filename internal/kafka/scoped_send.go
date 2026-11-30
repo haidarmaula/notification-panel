@@ -13,6 +13,7 @@ import (
 	broker "github.com/segmentio/kafka-go"
 )
 
+// ErrScopedSendEnvelope reports a malformed modern acceptance envelope.
 var ErrScopedSendEnvelope = errors.New("invalid scoped send envelope")
 
 // ScopedSendRequested is the modern acceptance envelope. Legacy envelopes do
@@ -29,6 +30,7 @@ type ScopedSendRequested struct {
 	DeadlineAt     time.Time  `json:"deadline_at"`
 }
 
+// Validate checks the envelope contract without I/O; epochs must come from acceptance.
 func (e ScopedSendRequested) Validate() error {
 	if e.SchemaVersion != 1 || e.NotificationID <= 0 || e.RequestedAt.IsZero() || e.DeadlineAt.IsZero() ||
 		(e.ScheduledFor != nil && e.ScheduledFor.IsZero()) {

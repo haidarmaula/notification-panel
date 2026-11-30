@@ -15,8 +15,10 @@ import (
 )
 
 var (
+	// ErrScopedTransport reports an invalid authenticated Kafka transport profile.
 	ErrScopedTransport = errors.New("invalid authenticated Kafka transport")
-	ErrScopedSource    = errors.New("Kafka source verification failed")
+	// ErrScopedSource reports a failed Kafka source verification.
+	ErrScopedSource = errors.New("kafka source verification failed")
 )
 
 // ScopedProducerConfig supplies immutable routing and authenticated TLS policy.
@@ -37,7 +39,7 @@ func (c ScopedProducerConfig) Validate() error {
 		return ErrScopedTransport
 	}
 	if len(c.Topic) < 1 || len(c.Topic) > 249 || c.Topic == "." || c.Topic == ".." || strings.ContainsFunc(c.Topic, func(r rune) bool {
-		return !(r >= 'a' && r <= 'z' || r >= 'A' && r <= 'Z' || r >= '0' && r <= '9' || r == '.' || r == '_' || r == '-')
+		return (r < 'a' || r > 'z') && (r < 'A' || r > 'Z') && (r < '0' || r > '9') && r != '.' && r != '_' && r != '-'
 	}) {
 		return ErrScopedTransport
 	}

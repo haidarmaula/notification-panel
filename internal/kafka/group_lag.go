@@ -12,7 +12,7 @@ import (
 	"github.com/segmentio/kafka-go/protocol/listoffsets"
 )
 
-var errGroupLagUnavailable = errors.New("Kafka group checkpoint sample unavailable")
+var errGroupLagUnavailable = errors.New("kafka group checkpoint sample unavailable")
 
 // Bound both scrape cardinality and the ListOffsets requests per poll.
 const maxGroupLagPartitions = 64

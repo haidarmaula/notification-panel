@@ -5,13 +5,14 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
-	broker "github.com/segmentio/kafka-go"
 	"io"
 	"strconv"
 	"strings"
 	"time"
 	"unicode"
 	"unicode/utf8"
+
+	broker "github.com/segmentio/kafka-go"
 
 	"github.com/jackc/pgx/v5/pgtype"
 )
@@ -81,7 +82,7 @@ func (e ScopedDeliveryUpdated) Validate() error {
 			return ErrScopedDeliveryEnvelope
 		}
 		for _, b := range []byte(*e.Reason) {
-			if !(b >= 'a' && b <= 'z' || b >= '0' && b <= '9' || b == '_') {
+			if (b < 'a' || b > 'z') && (b < '0' || b > '9') && b != '_' {
 				return ErrScopedDeliveryEnvelope
 			}
 		}

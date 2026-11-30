@@ -44,7 +44,7 @@ func TestAuthenticatedScopedProducerCopiesRoutingAndTLS(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer producer.Close()
+	defer func() { _ = producer.Close() }()
 	addresses[0] = "changed:1"
 	tlsConfig.InsecureSkipVerify = true
 	if producer.transport.TLS.InsecureSkipVerify || producer.writer.Addr.String() != "localhost:9093" || producer.writer.MaxAttempts != 1 || producer.writer.RequiredAcks != broker.RequireAll || producer.writer.AllowAutoTopicCreation {
@@ -89,7 +89,7 @@ func TestVerifyClusterTopicHonorsCanceledContext(t *testing.T) {
 	ctx, cancel := context.WithCancel(context.Background())
 	cancel()
 	p := NewScopedProducer("localhost:1", "send")
-	defer p.Close()
+	defer func() { _ = p.Close() }()
 	if !errors.Is(p.VerifyClusterTopic(ctx, "cluster", 1), context.Canceled) {
 		t.Fatal("ignored cancellation")
 	}
