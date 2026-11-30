@@ -59,13 +59,24 @@ func (s *Submitter) Send(ctx context.Context, lease *ExecutionLease, delivery pg
 	var route sqlc.GetExecutionProviderRouteRow
 	err := s.execution.transaction(ctx, func(ctx context.Context, q *sqlc.Queries) error {
 		var err error
-		route, err = q.GetExecutionProviderRoute(ctx, sqlc.GetExecutionProviderRouteParams{ApplicationID: lease.applicationID, NotificationID: lease.notificationID, DeliveryID: delivery})
+		route, err = q.GetExecutionProviderRoute(ctx, sqlc.GetExecutionProviderRouteParams{
+			ApplicationID:  lease.applicationID,
+			NotificationID: lease.notificationID,
+			DeliveryID:     delivery,
+		})
 		return executionMissing(err)
 	})
 	if err != nil {
 		return nil, err
 	}
-	allowed := pushpayload.Route{ApplicationID: lease.application, Environment: s.execution.policy.Receipt.Environment, Namespace: route.ProviderNamespace, Key: route.ProviderRouteKey, Platform: route.Platform, AddressType: route.AddressType}
+	allowed := pushpayload.Route{
+		ApplicationID: lease.application,
+		Environment:   s.execution.policy.Receipt.Environment,
+		Namespace:     route.ProviderNamespace,
+		Key:           route.ProviderRouteKey,
+		Platform:      route.Platform,
+		AddressType:   route.AddressType,
+	}
 	if !s.client.Allows(allowed) {
 		return nil, ErrExecutionHeld
 	}
@@ -88,7 +99,8 @@ func (s *Submitter) SubmitReserved(ctx context.Context, reservation *AttemptRese
 	if permit != nil {
 		defer permit.Release()
 	}
-	if s == nil || reservation == nil || !s.execution.owns(reservation.lease) || reservation.use == nil || permit == nil {
+	validInput := s != nil && reservation != nil && s.execution.owns(reservation.lease) && reservation.use != nil && permit != nil
+	if !validInput {
 		return nil, ErrExecutionInput
 	}
 	if !reservation.use.CompareAndSwap(false, true) {
@@ -98,7 +110,12 @@ func (s *Submitter) SubmitReserved(ctx context.Context, reservation *AttemptRese
 	if err != nil {
 		return nil, err
 	}
-	plain, err := s.protector.Open(installation.BindingIdentity{ApplicationID: reservation.lease.applicationID, InstallationID: reservation.installationID, BindingID: reservation.bindingID}, prepared.binding.EncryptionKeyVersion, prepared.binding.AddressCiphertext)
+	bindingIdentity := installation.BindingIdentity{
+		ApplicationID:  reservation.lease.applicationID,
+		InstallationID: reservation.installationID,
+		BindingID:      reservation.bindingID,
+	}
+	plain, err := s.protector.Open(bindingIdentity, prepared.binding.EncryptionKeyVersion, prepared.binding.AddressCiphertext)
 	if err != nil {
 		return nil, ErrExecutionHeld
 	}
@@ -112,12 +129,27 @@ func (s *Submitter) SubmitReserved(ctx context.Context, reservation *AttemptRese
 		return nil, err
 	}
 	request := pushpayload.Request{
-		Scope: reservation.material.Scope, Capability: capability, Deadline: prepared.campaign.DeadlineAt.Time,
-		Title: prepared.campaign.Title, Body: prepared.campaign.Body, Data: data,
-		Destination: pushpayload.Destination{ApplicationID: reservation.lease.application, BindingID: reservation.bindingID, InstallationID: prepared.installation.PublicID, OwnerEpoch: reservation.ownerEpoch,
-			Namespace: prepared.binding.ProviderNamespace, RouteKey: prepared.binding.ProviderRouteKey, Platform: prepared.binding.Platform, AddressType: prepared.binding.AddressType, Address: string(plain)},
+		Scope:      reservation.material.Scope,
+		Capability: capability,
+		Deadline:   prepared.campaign.DeadlineAt.Time,
+		Title:      prepared.campaign.Title,
+		Body:       prepared.campaign.Body,
+		Data:       data,
+		Destination: pushpayload.Destination{
+			ApplicationID:  reservation.lease.application,
+			BindingID:      reservation.bindingID,
+			InstallationID: prepared.installation.PublicID,
+			OwnerEpoch:     reservation.ownerEpoch,
+			Namespace:      prepared.binding.ProviderNamespace,
+			RouteKey:       prepared.binding.ProviderRouteKey,
+			Platform:       prepared.binding.Platform,
+			AddressType:    prepared.binding.AddressType,
+			Address:        string(plain),
+		},
 	}
 	var authorizationErr error
+	// Re-check authority immediately before provider I/O: the snapshot must
+	// still match, and the lease window is re-read at the last moment.
 	outcome := s.client.SendAuthorized(ctx, permit, request, func(ctx context.Context) (time.Time, error) {
 		current, err := s.execution.loadSubmission(ctx, reservation)
 		if err == nil && !prepared.same(current) {
@@ -148,42 +180,76 @@ func (s *Execution) loadSubmission(parent context.Context, r *AttemptReservation
 		if err := s.lockLeaseBase(ctx, q, lease); err != nil {
 			return err
 		}
-		identity, err := q.GetExecutionIntentIdentity(ctx, sqlc.GetExecutionIntentIdentityParams{ApplicationID: lease.applicationID, NotificationID: lease.notificationID, DeliveryID: r.deliveryID})
+		identity, err := q.GetExecutionIntentIdentity(ctx, sqlc.GetExecutionIntentIdentityParams{
+			ApplicationID:  lease.applicationID,
+			NotificationID: lease.notificationID,
+			DeliveryID:     r.deliveryID,
+		})
 		if err != nil {
 			return executionMissing(err)
 		}
-		if identity.AuthorizationRevision == 0 || identity.AuthorizationRevision != r.routeRevision || identity.DispatchRevision != r.dispatchRevision || identity.BindingID != r.bindingID || identity.InstallationID != r.installationID || identity.OwnerUserID != r.ownerUserID || identity.OwnerEpoch != r.ownerEpoch {
+		identityMatches := identity.AuthorizationRevision != 0 && identity.AuthorizationRevision == r.routeRevision &&
+			identity.DispatchRevision == r.dispatchRevision && identity.BindingID == r.bindingID &&
+			identity.InstallationID == r.installationID && identity.OwnerUserID == r.ownerUserID && identity.OwnerEpoch == r.ownerEpoch
+		if !identityMatches {
 			return ErrExecutionHeld
 		}
-		if _, err = q.LockInstallationUser(ctx, sqlc.LockInstallationUserParams{ApplicationID: lease.applicationID, UserID: r.ownerUserID}); err != nil {
+		if _, err = q.LockInstallationUser(ctx, sqlc.LockInstallationUserParams{
+			ApplicationID: lease.applicationID,
+			UserID:        r.ownerUserID,
+		}); err != nil {
 			return executionMissing(err)
 		}
 		if err = lockDeviceExecutionCampaign(ctx, q, lease); err != nil {
 			return err
 		}
-		snapshot.installation, err = q.LockExecutionInstallation(ctx, sqlc.LockExecutionInstallationParams{ApplicationID: lease.applicationID, InstallationID: r.installationID})
+		snapshot.installation, err = q.LockExecutionInstallation(ctx, sqlc.LockExecutionInstallationParams{
+			ApplicationID:  lease.applicationID,
+			InstallationID: r.installationID,
+		})
 		if err != nil {
 			return executionMissing(err)
 		}
-		snapshot.binding, err = q.LockExecutionBinding(ctx, sqlc.LockExecutionBindingParams{ApplicationID: lease.applicationID, BindingID: r.bindingID})
+		snapshot.binding, err = q.LockExecutionBinding(ctx, sqlc.LockExecutionBindingParams{
+			ApplicationID: lease.applicationID,
+			BindingID:     r.bindingID,
+		})
 		if err != nil {
 			return executionMissing(err)
 		}
 		i, b := snapshot.installation, snapshot.binding
-		if !i.OwnerUserID.Valid || i.OwnerUserID.Int64 != r.ownerUserID || i.OwnerEpoch != r.ownerEpoch || i.PublicID != r.material.Scope.InstallationID ||
-			b.RetiredAt.Valid || b.InstallationID != r.installationID || b.OwnerUserID != r.ownerUserID || b.OwnerEpoch != r.ownerEpoch {
+		installationOwned := i.OwnerUserID.Valid && i.OwnerUserID.Int64 == r.ownerUserID &&
+			i.OwnerEpoch == r.ownerEpoch && i.PublicID == r.material.Scope.InstallationID
+		bindingLive := !b.RetiredAt.Valid && b.InstallationID == r.installationID &&
+			b.OwnerUserID == r.ownerUserID && b.OwnerEpoch == r.ownerEpoch
+		if !installationOwned || !bindingLive {
 			return ErrExecutionUnavailable
 		}
-		snapshot.campaign, err = q.LockExecutionSubmission(ctx, sqlc.LockExecutionSubmissionParams{ApplicationID: lease.applicationID, NotificationID: lease.notificationID, DeliveryID: r.deliveryID, AttemptID: r.attemptID,
-			Owner: s.owner, Generation: lease.generation, OriginEpoch: lease.origin, SourceEpoch: lease.source, MaxAttempts: s.policy.MaxAttempts})
+		snapshot.campaign, err = q.LockExecutionSubmission(ctx, sqlc.LockExecutionSubmissionParams{
+			ApplicationID:  lease.applicationID,
+			NotificationID: lease.notificationID,
+			DeliveryID:     r.deliveryID,
+			AttemptID:      r.attemptID,
+			Owner:          s.owner,
+			Generation:     lease.generation,
+			OriginEpoch:    lease.origin,
+			SourceEpoch:    lease.source,
+			MaxAttempts:    s.policy.MaxAttempts,
+		})
 		if err != nil {
 			return executionMissing(err)
 		}
-		frozen, err := q.GetFrozenReceiptMetadata(ctx, sqlc.GetFrozenReceiptMetadataParams{ApplicationID: lease.applicationID, DeliveryID: r.deliveryID})
+		frozen, err := q.GetFrozenReceiptMetadata(ctx, sqlc.GetFrozenReceiptMetadataParams{
+			ApplicationID: lease.applicationID,
+			DeliveryID:    r.deliveryID,
+		})
 		if err != nil {
 			return executionMissing(err)
 		}
-		if !frozen.CoversDeadline || frozen.Version != r.material.Version || frozen.KeyID != r.material.KeyID || frozen.Environment != r.material.Environment || frozen.ExpiresUnix != r.material.Scope.ExpiresUnix {
+		receiptMatches := frozen.CoversDeadline && frozen.Version == r.material.Version &&
+			frozen.KeyID == r.material.KeyID && frozen.Environment == r.material.Environment &&
+			frozen.ExpiresUnix == r.material.Scope.ExpiresUnix
+		if !receiptMatches {
 			return ErrExecutionHeld
 		}
 		// Start before the transaction: DB/commit latency reduces this local window.
@@ -208,8 +274,13 @@ func (s *Execution) loadSubmission(parent context.Context, r *AttemptReservation
 
 func (s submissionSnapshot) same(other submissionSnapshot) bool {
 	a, b := s.binding, other.binding
-	return s.campaign.Title == other.campaign.Title && s.campaign.Body == other.campaign.Body && bytes.Equal(s.campaign.Payload, other.campaign.Payload) && s.campaign.DeadlineAt.Valid == other.campaign.DeadlineAt.Valid && s.campaign.DeadlineAt.Time.Equal(other.campaign.DeadlineAt.Time) &&
-		a.ProviderNamespace == b.ProviderNamespace && a.ProviderRouteKey == b.ProviderRouteKey && a.Platform == b.Platform && a.AddressType == b.AddressType && a.EncryptionKeyVersion == b.EncryptionKeyVersion && bytes.Equal(a.AddressCiphertext, b.AddressCiphertext) && s.installation.PublicID == other.installation.PublicID
+	campaignSame := s.campaign.Title == other.campaign.Title && s.campaign.Body == other.campaign.Body &&
+		bytes.Equal(s.campaign.Payload, other.campaign.Payload) &&
+		s.campaign.DeadlineAt.Valid == other.campaign.DeadlineAt.Valid && s.campaign.DeadlineAt.Time.Equal(other.campaign.DeadlineAt.Time)
+	bindingSame := a.ProviderNamespace == b.ProviderNamespace && a.ProviderRouteKey == b.ProviderRouteKey &&
+		a.Platform == b.Platform && a.AddressType == b.AddressType &&
+		a.EncryptionKeyVersion == b.EncryptionKeyVersion && bytes.Equal(a.AddressCiphertext, b.AddressCiphertext)
+	return campaignSame && bindingSame && s.installation.PublicID == other.installation.PublicID
 }
 
 // String redacts the reservation so provider address material never reaches logs.
@@ -236,9 +307,14 @@ func (r ExecutionLease) LogValue() slog.Value { return slog.StringValue(r.String
 // MarshalJSON redacts the lease in JSON output.
 func (r ExecutionLease) MarshalJSON() ([]byte, error) { return []byte(`"[REDACTED]"`), nil }
 
+const (
+	maxSubmissionPayloadBytes = 65536
+	maxSubmissionFields       = 100
+)
+
 func submissionData(raw []byte) (map[string]string, error) {
 	var fields map[string]json.RawMessage
-	if len(raw) > 65536 || json.Unmarshal(raw, &fields) != nil || fields == nil || len(fields) > 100 {
+	if len(raw) > maxSubmissionPayloadBytes || json.Unmarshal(raw, &fields) != nil || fields == nil || len(fields) > maxSubmissionFields {
 		return nil, ErrExecutionHeld
 	}
 	data := make(map[string]string, len(fields))

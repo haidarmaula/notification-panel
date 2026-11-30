@@ -226,7 +226,11 @@ func (s *Execution) Reserve(ctx context.Context, lease *ExecutionLease, delivery
 		if err := s.lockLeaseBase(ctx, q, lease); err != nil {
 			return err
 		}
-		identity, err := q.GetExecutionIntentIdentity(ctx, sqlc.GetExecutionIntentIdentityParams{ApplicationID: lease.applicationID, NotificationID: lease.notificationID, DeliveryID: deliveryID})
+		identity, err := q.GetExecutionIntentIdentity(ctx, sqlc.GetExecutionIntentIdentityParams{
+			ApplicationID:  lease.applicationID,
+			NotificationID: lease.notificationID,
+			DeliveryID:     deliveryID,
+		})
 		if err != nil {
 			return executionMissing(err)
 		}
@@ -235,17 +239,26 @@ func (s *Execution) Reserve(ctx context.Context, lease *ExecutionLease, delivery
 		}
 		// Identity discovery takes no child lock. The immutable user is locked before
 		// the campaign; installation/binding locks follow it in the shared protocol.
-		if _, err = q.LockInstallationUser(ctx, sqlc.LockInstallationUserParams{ApplicationID: lease.applicationID, UserID: identity.OwnerUserID}); err != nil {
+		if _, err = q.LockInstallationUser(ctx, sqlc.LockInstallationUserParams{
+			ApplicationID: lease.applicationID,
+			UserID:        identity.OwnerUserID,
+		}); err != nil {
 			return executionMissing(err)
 		}
 		if err := lockDeviceExecutionCampaign(ctx, q, lease); err != nil {
 			return err
 		}
-		installation, err := q.LockExecutionInstallation(ctx, sqlc.LockExecutionInstallationParams{ApplicationID: lease.applicationID, InstallationID: identity.InstallationID})
+		installation, err := q.LockExecutionInstallation(ctx, sqlc.LockExecutionInstallationParams{
+			ApplicationID:  lease.applicationID,
+			InstallationID: identity.InstallationID,
+		})
 		if err != nil {
 			return executionMissing(err)
 		}
-		binding, err := q.LockExecutionBinding(ctx, sqlc.LockExecutionBindingParams{ApplicationID: lease.applicationID, BindingID: identity.BindingID})
+		binding, err := q.LockExecutionBinding(ctx, sqlc.LockExecutionBindingParams{
+			ApplicationID: lease.applicationID,
+			BindingID:     identity.BindingID,
+		})
 		if err != nil {
 			return executionMissing(err)
 		}
@@ -256,7 +269,11 @@ func (s *Execution) Reserve(ctx context.Context, lease *ExecutionLease, delivery
 		if !installationMatches || !bindingLive {
 			return ErrExecutionUnavailable
 		}
-		delivery, err := q.LockReceiptDelivery(ctx, sqlc.LockReceiptDeliveryParams{ApplicationID: lease.applicationID, NotificationID: lease.notificationID, DeliveryID: deliveryID})
+		delivery, err := q.LockReceiptDelivery(ctx, sqlc.LockReceiptDeliveryParams{
+			ApplicationID:  lease.applicationID,
+			NotificationID: lease.notificationID,
+			DeliveryID:     deliveryID,
+		})
 		if err != nil {
 			return executionMissing(err)
 		}
@@ -357,7 +374,10 @@ func (s *Execution) lockLeaseBase(ctx context.Context, q *sqlc.Queries, lease *E
 	return nil
 }
 func lockExecutionCampaign(ctx context.Context, q *sqlc.Queries, appID, notificationID int64, runtime sqlc.LockNotificationRuntimeRow) error {
-	campaign, err := q.LockPreparationCampaign(ctx, sqlc.LockPreparationCampaignParams{ApplicationID: appID, NotificationID: notificationID})
+	campaign, err := q.LockPreparationCampaign(ctx, sqlc.LockPreparationCampaignParams{
+		ApplicationID:  appID,
+		NotificationID: notificationID,
+	})
 	if err != nil {
 		return executionMissing(err)
 	}
@@ -371,7 +391,10 @@ func lockExecutionCampaign(ctx context.Context, q *sqlc.Queries, appID, notifica
 // Reservation, submission validation and result writes read the campaign.
 // They retain their own intent locks and exact lease/time checks.
 func lockDeviceExecutionCampaign(ctx context.Context, q *sqlc.Queries, lease *ExecutionLease) error {
-	row, err := q.LockDeviceExecutionCampaign(ctx, sqlc.LockDeviceExecutionCampaignParams{ApplicationID: lease.applicationID, NotificationID: lease.notificationID})
+	row, err := q.LockDeviceExecutionCampaign(ctx, sqlc.LockDeviceExecutionCampaignParams{
+		ApplicationID:  lease.applicationID,
+		NotificationID: lease.notificationID,
+	})
 	if err != nil {
 		return executionMissing(err)
 	}
@@ -391,7 +414,10 @@ func validateLockedExecutionCampaign(ctx context.Context, q *sqlc.Queries, appID
 	if campaign.Status != "PROCESSING" || !campaign.DeadlineAt.Valid {
 		return ErrExecutionHeld
 	}
-	complete, err := q.GetCompletePreparation(ctx, sqlc.GetCompletePreparationParams{ApplicationID: appID, NotificationID: notificationID})
+	complete, err := q.GetCompletePreparation(ctx, sqlc.GetCompletePreparationParams{
+		ApplicationID:  appID,
+		NotificationID: notificationID,
+	})
 	if err != nil {
 		return executionMissing(err)
 	}
@@ -445,7 +471,10 @@ func (s *Execution) freezeReceipt(ctx context.Context, q *sqlc.Queries, lease *E
 	}); err != nil {
 		return none, err
 	}
-	frozen, err := q.GetFrozenReceiptMetadata(ctx, sqlc.GetFrozenReceiptMetadataParams{ApplicationID: lease.applicationID, DeliveryID: deliveryID})
+	frozen, err := q.GetFrozenReceiptMetadata(ctx, sqlc.GetFrozenReceiptMetadataParams{
+		ApplicationID: lease.applicationID,
+		DeliveryID:    deliveryID,
+	})
 	if errors.Is(err, pgx.ErrNoRows) {
 		return none, ErrExecutionHeld
 	}
