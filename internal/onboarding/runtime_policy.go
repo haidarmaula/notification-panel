@@ -15,10 +15,14 @@ import (
 const runtimePolicyLimit = 64 * 1024
 
 var (
-	ErrInvalidRuntimePolicy        = errors.New("invalid onboarding runtime policy")
+	// ErrInvalidRuntimePolicy reports a malformed onboarding runtime policy.
+	ErrInvalidRuntimePolicy = errors.New("invalid onboarding runtime policy")
+	// ErrRuntimeCapacityUnconfigured reports missing runtime capacity configuration.
 	ErrRuntimeCapacityUnconfigured = errors.New("onboarding runtime capacity is not configured")
-	ErrRuntimeCapacityExceeded     = errors.New("onboarding runtime capacity exceeded")
-	ErrInvalidRuntimePlan          = errors.New("invalid onboarding runtime plan")
+	// ErrRuntimeCapacityExceeded reports a runtime plan beyond configured capacity.
+	ErrRuntimeCapacityExceeded = errors.New("onboarding runtime capacity exceeded")
+	// ErrInvalidRuntimePlan reports a malformed onboarding runtime plan.
+	ErrInvalidRuntimePlan = errors.New("invalid onboarding runtime plan")
 )
 
 var (
@@ -244,7 +248,7 @@ func validRuntimeRegistryHost(host string) bool {
 			return false
 		}
 		for _, char := range label {
-			if !(char >= 'a' && char <= 'z' || char >= '0' && char <= '9' || char == '-') {
+			if (char < 'a' || char > 'z') && (char < '0' || char > '9') && char != '-' {
 				return false
 			}
 		}

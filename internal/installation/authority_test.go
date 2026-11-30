@@ -11,11 +11,12 @@ import (
 	"testing"
 	"time"
 
+	"hello/internal/database/sqlc"
+
 	"github.com/golang-jwt/jwt/v5"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgtype"
 	"github.com/stretchr/testify/require"
-	"hello/internal/database/sqlc"
 )
 
 type identityFixture struct {

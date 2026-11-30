@@ -7,8 +7,9 @@ import (
 	"time"
 	"unicode/utf8"
 
-	"github.com/jackc/pgx/v5/pgtype"
 	"hello/internal/jsonobject"
+
+	"github.com/jackc/pgx/v5/pgtype"
 )
 
 const verifierPolicyLimit = 64 * 1024

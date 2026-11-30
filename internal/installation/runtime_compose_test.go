@@ -9,8 +9,9 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/stretchr/testify/require"
 	"hello/internal/database/sqlc"
+
+	"github.com/stretchr/testify/require"
 )
 
 func runtimeProjectFixture(t *testing.T, id, name string) map[string]any {

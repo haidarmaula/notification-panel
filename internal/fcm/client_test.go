@@ -14,11 +14,12 @@ import (
 	"testing"
 	"time"
 
-	"cloud.google.com/go/auth"
-	"github.com/jackc/pgx/v5/pgtype"
 	"hello/internal/installation"
 	"hello/internal/pushpayload"
 	"hello/internal/receipt"
+
+	"cloud.google.com/go/auth"
+	"github.com/jackc/pgx/v5/pgtype"
 )
 
 type tokenFunc func(context.Context) (*auth.Token, error)

@@ -87,7 +87,7 @@ func (s *FileStore) Stage(ctx context.Context, appID, environment, configID, tar
 		return StageResult{}, errFileStore
 	}
 	tmpPath := tmp.Name()
-	defer os.Remove(tmpPath)
+	defer func() { _ = os.Remove(tmpPath) }()
 	if err = tmp.Chmod(0640); err == nil {
 		err = setCredentialOwner(tmp)
 	}
@@ -134,7 +134,7 @@ func canonicalUUID(value string) bool {
 			}
 			continue
 		}
-		if !(b >= '0' && b <= '9' || b >= 'a' && b <= 'f') {
+		if (b < '0' || b > '9') && (b < 'a' || b > 'f') {
 			return false
 		}
 		if b != '0' && b != '-' {
@@ -176,7 +176,7 @@ func readExisting(path string) ([]byte, error) {
 	if err != nil {
 		return nil, err
 	}
-	defer file.Close()
+	defer func() { _ = file.Close() }()
 	before, err := os.Lstat(path)
 	if err != nil || before.Mode()&os.ModeSymlink != 0 {
 		return nil, errFileStore
@@ -197,6 +197,6 @@ func syncDirectory(path string) error {
 	if err != nil {
 		return err
 	}
-	defer dir.Close()
+	defer func() { _ = dir.Close() }()
 	return dir.Sync()
 }

@@ -5,9 +5,10 @@ import (
 	"errors"
 	"time"
 
+	"hello/internal/database/sqlc"
+
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgtype"
-	"hello/internal/database/sqlc"
 )
 
 // MobileSession binds an authenticated bearer to its verified project, subject

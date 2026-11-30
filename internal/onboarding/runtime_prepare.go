@@ -15,8 +15,10 @@ import (
 )
 
 var (
+	// ErrRuntimePreparationUnavailable reports missing preparation dependencies.
 	ErrRuntimePreparationUnavailable = errors.New("runtime preparation unavailable")
-	ErrRuntimePreparationDrift       = errors.New("runtime preparation differs from approved plan")
+	// ErrRuntimePreparationDrift reports preparation differing from the approved plan.
+	ErrRuntimePreparationDrift = errors.New("runtime preparation differs from approved plan")
 )
 
 const runtimeEnginePrefix = "http://docker/v1.45/containers/"
@@ -127,7 +129,7 @@ func (p *RuntimePreparer) Prepare(ctx context.Context, plan RuntimePlan) (string
 		return name, err
 	}
 	status := response.StatusCode
-	response.Body.Close()
+	_ = response.Body.Close()
 	if status != http.StatusCreated && status != http.StatusConflict {
 		return name, ErrRuntimePreparationUnavailable
 	}

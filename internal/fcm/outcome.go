@@ -13,6 +13,7 @@ import (
 // Disposition distinguishes provider acceptance, rejection and uncertainty.
 type Disposition string
 
+// Provider dispositions; values are bounded operational evidence.
 const (
 	Accepted     Disposition = "accepted"
 	Rejected     Disposition = "rejected"
@@ -23,6 +24,7 @@ const (
 // Reason is a bounded allowlisted operational code, never raw provider text.
 type Reason string
 
+// Allowlisted operational reason codes; never raw provider text.
 const (
 	AuthorizationFailure Reason = "execution_authorization"
 	Success              Reason = "accepted"

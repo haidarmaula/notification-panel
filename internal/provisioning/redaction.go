@@ -7,8 +7,13 @@ import (
 
 const redactedValue = "[REDACTED]"
 
-func (StageRequest) String() string   { return redactedValue }
+// String redacts the stage request so credentials never reach logs or dumps.
+func (StageRequest) String() string { return redactedValue }
+
+// GoString redacts the stage request in %#v formatting.
 func (StageRequest) GoString() string { return redactedValue }
+
+// LogValue redacts the stage request in slog output.
 func (StageRequest) LogValue() slog.Value {
 	return slog.StringValue(redactedValue)
 }
@@ -20,12 +25,18 @@ func (request StageRequest) MarshalJSON() ([]byte, error) {
 	return json.Marshal(stageRequestWire(request))
 }
 
-func (Policy) String() string   { return redactedValue }
+// String redacts the policy so credential material never reaches logs.
+func (Policy) String() string { return redactedValue }
+
+// GoString redacts the policy in %#v formatting.
 func (Policy) GoString() string { return redactedValue }
+
+// LogValue redacts the policy in slog output.
 func (Policy) LogValue() slog.Value {
 	return slog.StringValue(redactedValue)
 }
 
+// MarshalJSON redacts the policy in JSON output.
 func (Policy) MarshalJSON() ([]byte, error) {
 	return json.Marshal(redactedValue)
 }

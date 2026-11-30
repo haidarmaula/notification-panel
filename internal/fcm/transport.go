@@ -161,7 +161,7 @@ func retime(body io.ReadCloser, deadline time.Time) ([]byte, error) {
 		if json.Unmarshal(raw, &android) != nil || android == nil {
 			return nil, errTransport
 		}
-		remaining := deadline.Sub(time.Now())
+		remaining := time.Until(deadline)
 		if remaining <= 0 {
 			return nil, errTransport
 		}

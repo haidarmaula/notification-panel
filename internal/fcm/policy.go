@@ -12,9 +12,12 @@ import (
 )
 
 var (
+	// ErrConfiguration reports an invalid FCM transport configuration.
 	ErrConfiguration = errors.New("invalid FCM transport configuration")
-	ErrClosed        = errors.New("FCM transport is closed")
-	ErrDeferred      = errors.New("FCM submission deferred")
+	// ErrClosed reports a submission on a closed transport.
+	ErrClosed = errors.New("FCM transport is closed")
+	// ErrDeferred reports a submission held by a local gate.
+	ErrDeferred = errors.New("FCM submission deferred")
 )
 
 // Observer receives bounded local transport evidence. Implementations must return
@@ -29,6 +32,7 @@ type Observer interface {
 // DeferralReason identifies the local gate that deferred a provider permit.
 type DeferralReason string
 
+// Local gates that can defer a provider permit.
 const (
 	DeferralQuota       DeferralReason = "quota"
 	DeferralBreaker     DeferralReason = "breaker"
@@ -71,7 +75,7 @@ func projectLabel(value string) bool {
 		return false
 	}
 	for _, b := range []byte(value) {
-		if !(b >= 'a' && b <= 'z' || b >= '0' && b <= '9' || b == '-') {
+		if (b < 'a' || b > 'z') && (b < '0' || b > '9') && b != '-' {
 			return false
 		}
 	}

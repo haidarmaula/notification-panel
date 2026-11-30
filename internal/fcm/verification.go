@@ -9,9 +9,10 @@ import (
 	"net/http"
 	"time"
 
-	"firebase.google.com/go/v4/messaging"
 	"hello/internal/deployment"
 	"hello/internal/installation"
+
+	"firebase.google.com/go/v4/messaging"
 )
 
 // ErrVerificationTemporary reports a timeout or temporary OAuth transport
@@ -49,6 +50,7 @@ func validateFileTarget(ctx context.Context, policy FileCredentialPolicy, projec
 	case installation.FCMFID:
 		message.Fid = address
 	case installation.FCMRegistrationToken:
+		//nolint:staticcheck // SA1019: registration-token verification requires the legacy token wire field; fid is a different FCM target.
 		message.Token = address
 	default:
 		return ErrConfiguration
@@ -86,7 +88,7 @@ func validateFileTarget(ctx context.Context, policy FileCredentialPolicy, projec
 		request.GetBody = nil
 		resp, err := base.RoundTrip(request)
 		if resp != nil && resp.Body != nil {
-			defer resp.Body.Close()
+			defer func() { _ = resp.Body.Close() }()
 		}
 		if err != nil || resp == nil || ctx.Err() != nil {
 			return ErrVerificationTemporary

@@ -13,6 +13,7 @@ import (
 	"errors"
 )
 
+// Protection bounds and provider address types; address-type values are wire contracts.
 const (
 	secretSize           = 32
 	maxAddressBytes      = 4096
@@ -21,9 +22,12 @@ const (
 )
 
 var (
+	// ErrConfiguration reports invalid installation protection configuration.
 	ErrConfiguration = errors.New("invalid installation protection configuration")
-	ErrAddress       = errors.New("invalid provider address")
-	ErrCiphertext    = errors.New("invalid protected provider address")
+	// ErrAddress reports an invalid provider address.
+	ErrAddress = errors.New("invalid provider address")
+	// ErrCiphertext reports an invalid protected provider address.
+	ErrCiphertext = errors.New("invalid protected provider address")
 )
 
 // NewProof returns a new installation credential and the verifier to persist.

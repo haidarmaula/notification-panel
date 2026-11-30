@@ -8,8 +8,9 @@ import (
 	"strings"
 	"unicode/utf8"
 
-	"github.com/jackc/pgx/v5/pgtype"
 	"hello/internal/jsonobject"
+
+	"github.com/jackc/pgx/v5/pgtype"
 )
 
 const (

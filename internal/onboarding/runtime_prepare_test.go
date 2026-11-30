@@ -87,7 +87,7 @@ func (e *preparationEngine) serve(w http.ResponseWriter, r *http.Request) {
 		if e.running {
 			state = map[string]any{"Status": "running", "Running": true}
 		}
-		json.NewEncoder(w).Encode(map[string]any{"Name": "/" + e.name, "Config": e.config, "HostConfig": host, "State": state, "Mounts": []any{}})
+		_ = json.NewEncoder(w).Encode(map[string]any{"Name": "/" + e.name, "Config": e.config, "HostConfig": host, "State": state, "Mounts": []any{}})
 	default:
 		w.WriteHeader(405)
 	}

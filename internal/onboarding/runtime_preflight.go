@@ -61,7 +61,7 @@ func (p *RuntimePreparer) inspectRuntime(ctx context.Context, id string) (*runti
 	if err != nil {
 		return nil, err
 	}
-	defer response.Body.Close()
+	defer func() { _ = response.Body.Close() }()
 	if response.StatusCode == http.StatusNotFound {
 		return nil, nil
 	}
@@ -144,7 +144,7 @@ func (p *RuntimePreparer) runApprovedDelivery(ctx context.Context, plan RuntimeP
 	if err != nil {
 		return name, ErrRuntimePreparationUnavailable
 	}
-	defer dir.Close()
+	defer func() { _ = dir.Close() }()
 	if syscall.Flock(int(dir.Fd()), syscall.LOCK_EX|syscall.LOCK_NB) != nil {
 		return name, ErrRuntimePreparationUnavailable
 	}
@@ -186,7 +186,7 @@ func (p *RuntimePreparer) startApprovedDelivery(ctx context.Context, check func(
 		if err != nil {
 			return name, err
 		}
-		response.Body.Close()
+		_ = response.Body.Close()
 		if response.StatusCode != http.StatusNoContent {
 			return name, ErrRuntimePreparationUnavailable
 		}
@@ -241,7 +241,7 @@ func (p *RuntimePreparer) replaceStoppedAllocation(ctx context.Context, check fu
 	if err != nil {
 		return err
 	}
-	defer response.Body.Close()
+	defer func() { _ = response.Body.Close() }()
 	if response.StatusCode != http.StatusNoContent && response.StatusCode != http.StatusNotFound {
 		return ErrRuntimePreparationUnavailable
 	}
@@ -375,7 +375,7 @@ func (p *RuntimePreparer) preflightEffect(ctx context.Context, path string, body
 	if err != nil {
 		return 0, err
 	}
-	defer response.Body.Close()
+	defer func() { _ = response.Body.Close() }()
 	return response.StatusCode, nil
 }
 
@@ -386,7 +386,7 @@ func (p *RuntimePreparer) verifyDeliveryPreflightOutput(ctx context.Context, id,
 	if err != nil {
 		return false
 	}
-	defer response.Body.Close()
+	defer func() { _ = response.Body.Close() }()
 	const maxOutput = 1024
 	frames, err := io.ReadAll(io.LimitReader(response.Body, maxOutput+1))
 	if response.StatusCode != http.StatusOK || err != nil || len(frames) > maxOutput {

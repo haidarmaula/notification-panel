@@ -5,9 +5,10 @@ import (
 	"errors"
 	"testing"
 
-	"github.com/jackc/pgx/v5/pgtype"
 	"hello/internal/fcm"
 	"hello/internal/installation"
+
+	"github.com/jackc/pgx/v5/pgtype"
 )
 
 type cohortStoreStub struct {

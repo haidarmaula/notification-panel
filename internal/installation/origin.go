@@ -8,11 +8,12 @@ import (
 	"encoding/base64"
 	"time"
 
-	"github.com/golang-jwt/jwt/v5"
-	"github.com/jackc/pgx/v5/pgtype"
 	"hello/internal/cryptokey"
 	"hello/internal/database/sqlc"
 	"hello/internal/token"
+
+	"github.com/golang-jwt/jwt/v5"
+	"github.com/jackc/pgx/v5/pgtype"
 )
 
 const originPurpose = "mobile_installation_enrollment"
@@ -67,7 +68,7 @@ func (v *SignedOrigin) VerifyOrigin(ctx context.Context, binding OriginContext, 
 		claims.Namespace != binding.Namespace || claims.Subject != binding.Subject || !validIdentityText(claims.ID) {
 		return ErrMobileOrigin
 	}
-	lifetime := claims.ExpiresAt.Time.Sub(claims.IssuedAt.Time)
+	lifetime := claims.ExpiresAt.Sub(claims.IssuedAt.Time)
 	if lifetime <= 0 || lifetime > maxOriginLifetime {
 		return ErrMobileOrigin
 	}

@@ -6,8 +6,9 @@ import (
 	"maps"
 	"net/netip"
 
-	"github.com/jackc/pgx/v5/pgtype"
 	"hello/internal/receipt"
+
+	"github.com/jackc/pgx/v5/pgtype"
 )
 
 type receiptConfig struct {

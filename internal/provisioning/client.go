@@ -80,7 +80,7 @@ func (c *Client) Stage(ctx context.Context, input StageRequest) (StageResult, er
 	if err != nil {
 		return StageResult{}, errProvisioningUnavailable
 	}
-	defer resp.Body.Close()
+	defer func() { _ = resp.Body.Close() }()
 	if resp.StatusCode != http.StatusCreated {
 		return StageResult{}, errProvisioningUnavailable
 	}

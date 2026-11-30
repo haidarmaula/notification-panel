@@ -1,7 +1,6 @@
 package fcm
 
 import (
-	"cloud.google.com/go/auth"
 	"context"
 	"encoding/json"
 	"errors"
@@ -12,6 +11,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"cloud.google.com/go/auth"
 )
 
 func TestRetimeBoundsAndPreservesPayload(t *testing.T) {

@@ -8,17 +8,20 @@ import (
 	"strings"
 	"unicode/utf8"
 
-	"github.com/golang-jwt/jwt/v5"
-	"github.com/jackc/pgx/v5"
-	"github.com/jackc/pgx/v5/pgtype"
 	"hello/internal/cryptokey"
 	"hello/internal/database/sqlc"
 	"hello/internal/token"
+
+	"github.com/golang-jwt/jwt/v5"
+	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgtype"
 )
 
 var (
+	// ErrMobileCredential reports an invalid mobile credential.
 	ErrMobileCredential = errors.New("invalid mobile credential")
-	ErrMobileOrigin     = errors.New("mobile origin verification required")
+	// ErrMobileOrigin reports a missing mobile origin verification.
+	ErrMobileOrigin = errors.New("mobile origin verification required")
 )
 
 // MobileIdentityStore resolves projects and trusted subject mappings to active users.

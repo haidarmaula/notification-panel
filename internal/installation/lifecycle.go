@@ -5,18 +5,24 @@ import (
 	"context"
 	"errors"
 
+	"hello/internal/database/sqlc"
+
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgtype"
-	"hello/internal/database/sqlc"
 )
 
 var (
-	ErrNotFound        = errors.New("installation not found")
+	// ErrNotFound reports an absent installation.
+	ErrNotFound = errors.New("installation not found")
+	// ErrProjectInactive reports an installation whose project is not active.
 	ErrProjectInactive = errors.New("installation project is not active")
-	ErrVersion         = errors.New("installation version conflict")
-	ErrAddressClaimed  = errors.New("provider address already claimed")
-	ErrTransition      = errors.New("invalid installation transition")
+	// ErrVersion reports an installation version conflict.
+	ErrVersion = errors.New("installation version conflict")
+	// ErrAddressClaimed reports a provider address already bound elsewhere.
+	ErrAddressClaimed = errors.New("provider address already claimed")
+	// ErrTransition reports an invalid installation lifecycle transition.
+	ErrTransition = errors.New("invalid installation transition")
 )
 
 // Transactor begins database transactions owned and closed by the lifecycle service.
@@ -70,6 +76,7 @@ type Enrollment struct {
 // Transition names a refresh, logout or account switch guarded by proof and version.
 type Transition string
 
+// Installation lifecycle transitions; values are wire contracts.
 const (
 	Refresh     Transition = "refresh"
 	Logout      Transition = "logout"

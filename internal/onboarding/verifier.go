@@ -6,16 +6,19 @@ import (
 	"path/filepath"
 	"time"
 
-	"github.com/google/uuid"
-	"github.com/jackc/pgx/v5/pgtype"
 	"hello/internal/database/sqlc"
 	"hello/internal/fcm"
+
+	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5/pgtype"
 )
 
 const verificationTimeout = 50 * time.Second
 
 var (
-	ErrInvalidVerifier     = errors.New("invalid onboarding verifier configuration")
+	// ErrInvalidVerifier reports invalid onboarding verifier configuration.
+	ErrInvalidVerifier = errors.New("invalid onboarding verifier configuration")
+	// ErrVerifierUnavailable reports missing verification dependencies.
 	ErrVerifierUnavailable = errors.New("onboarding verification unavailable")
 )
 

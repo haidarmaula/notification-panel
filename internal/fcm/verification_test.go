@@ -43,7 +43,7 @@ func TestValidateFileTarget(t *testing.T) {
 				if calls != 2 || r.Method != http.MethodPost || r.URL.String() != "https://fcm.googleapis.com/v1/projects/fixture-project/messages:send" || r.GetBody != nil || r.Header.Get("Authorization") != "Bearer synthetic_access_token" {
 					t.Fatal("unexpected dry-run transport request")
 				}
-				defer r.Body.Close()
+				defer func() { _ = r.Body.Close() }()
 				var payload struct {
 					ValidateOnly bool              `json:"validate_only"`
 					Message      map[string]string `json:"message"`

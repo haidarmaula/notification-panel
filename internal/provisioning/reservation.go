@@ -6,8 +6,9 @@ import (
 	"strings"
 	"time"
 
-	"github.com/jackc/pgx/v5/pgtype"
 	"hello/internal/database/sqlc"
+
+	"github.com/jackc/pgx/v5/pgtype"
 )
 
 // ErrReservationDenied is returned for invalid, expired, mismatched and

@@ -56,7 +56,7 @@ func TestRuntimePrepareDocker(t *testing.T) {
 				t.Errorf("remove cleanup %s: %v", name, removeErr)
 				return
 			}
-			defer removed.Body.Close()
+			defer func() { _ = removed.Body.Close() }()
 			if removed.StatusCode != 204 {
 				t.Errorf("remove cleanup %s: status %d", name, removed.StatusCode)
 			}

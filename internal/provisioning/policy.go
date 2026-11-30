@@ -16,10 +16,11 @@ import (
 	"strings"
 	"time"
 
-	"github.com/jackc/pgx/v5/pgxpool"
 	"hello/internal/database/sqlc"
 	"hello/internal/deployment"
 	"hello/internal/jsonobject"
+
+	"github.com/jackc/pgx/v5/pgxpool"
 )
 
 var errProvisionerPolicy = errors.New("invalid provisioner policy")
@@ -180,7 +181,7 @@ func privateListenAddress(value string) (string, error) {
 	address, err := netip.ParseAddrPort(value)
 	if err != nil || address.Port() == 0 || address.String() != value || address.Addr().Zone() != "" ||
 		address.Addr().IsUnspecified() || address.Addr().IsMulticast() ||
-		!(address.Addr().IsLoopback() || address.Addr().IsPrivate()) {
+		(!address.Addr().IsLoopback() && !address.Addr().IsPrivate()) {
 		return "", errProvisionerPolicy
 	}
 	return address.String(), nil

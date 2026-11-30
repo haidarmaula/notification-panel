@@ -15,9 +15,10 @@ import (
 	"time"
 	"unicode/utf8"
 
-	"cloud.google.com/go/auth"
 	"hello/internal/deployment"
 	"hello/internal/jsonobject"
+
+	"cloud.google.com/go/auth"
 )
 
 const oauthEndpoint = "https://oauth2.googleapis.com/token"
@@ -133,7 +134,7 @@ func serviceEmail(email, project string) bool {
 		return false
 	}
 	for _, b := range []byte(local) {
-		if !(b >= 'a' && b <= 'z' || b >= '0' && b <= '9' || b == '-') {
+		if (b < 'a' || b > 'z') && (b < '0' || b > '9') && b != '-' {
 			return false
 		}
 	}

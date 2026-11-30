@@ -73,7 +73,7 @@ func publishDeliveryPolicy(ctx context.Context, root, appID, environment, config
 		return "", errDeliveryPolicy
 	}
 	tmpPath := tmp.Name()
-	defer os.Remove(tmpPath)
+	defer func() { _ = os.Remove(tmpPath) }()
 	// Write while the temporary inode still has its private creation mode.
 	if _, err = tmp.Write(data); err == nil {
 		err = setCredentialOwner(tmp)

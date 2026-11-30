@@ -15,12 +15,13 @@ import (
 	"time"
 	"unicode"
 
+	"hello/internal/pushpayload"
+
 	"cloud.google.com/go/auth"
 	firebase "firebase.google.com/go/v4"
 	"firebase.google.com/go/v4/messaging"
 	"github.com/jackc/pgx/v5/pgtype"
 	"google.golang.org/api/option"
-	"hello/internal/pushpayload"
 )
 
 type routeKey struct {
@@ -56,9 +57,16 @@ type clientState struct {
 // Close joins active client work. Do not log the client or provider configuration.
 type Client struct{ s *clientState }
 
-func (c Client) String() string               { return "[REDACTED]" }
-func (c Client) GoString() string             { return c.String() }
-func (c Client) LogValue() slog.Value         { return slog.StringValue(c.String()) }
+// String redacts the client so credential configuration never reaches logs.
+func (c Client) String() string { return "[REDACTED]" }
+
+// GoString redacts the client in %#v formatting.
+func (c Client) GoString() string { return c.String() }
+
+// LogValue redacts the client in slog output.
+func (c Client) LogValue() slog.Value { return slog.StringValue(c.String()) }
+
+// MarshalJSON redacts the client in JSON output.
 func (c Client) MarshalJSON() ([]byte, error) { return []byte(`"[REDACTED]"`), nil }
 
 // New uses only the exact HTTPS project send endpoint, verified frozen roots,
