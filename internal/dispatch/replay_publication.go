@@ -16,6 +16,11 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 )
 
+const (
+	replayOneTimeout   = 15 * time.Second
+	replayBrokerBudget = 2 * time.Second
+)
+
 // ErrReplayPublicationUnconfirmed reports a replay publication needing reconciliation.
 var ErrReplayPublicationUnconfirmed = errors.New("replay publication requires reconciliation")
 
@@ -47,7 +52,7 @@ func NewReplayExecutor(requests *ReplayRequests, publisher Publisher) (*ReplayEx
 // ReplayOne claims and publishes one position. It stops on uncertain prior work
 // instead of recreating a lost execution proof or retrying external I/O.
 func (e *ReplayExecutor) ReplayOne(ctx context.Context, request ReplayRequest, credential string, position ReplayPosition) (ReplayAttemptResult, error) {
-	ctx, cancel := context.WithTimeout(ctx, 15*time.Second)
+	ctx, cancel := context.WithTimeout(ctx, replayOneTimeout)
 	defer cancel()
 	result, err := e.requests.Claim(ctx, request, credential, position)
 	if err != nil {
@@ -78,7 +83,7 @@ func (e *ReplayExecutor) Publish(ctx context.Context, request ReplayRequest, cre
 	if proof == nil || !result.Claimed || !validReplayUUID(proof.token) {
 		return none, ErrReplayInput
 	}
-	ctx, cancel := context.WithTimeout(ctx, 5*time.Second)
+	ctx, cancel := context.WithTimeout(ctx, replayTxTimeout)
 	defer cancel()
 	if err := ctx.Err(); err != nil {
 		return none, err
@@ -87,9 +92,10 @@ func (e *ReplayExecutor) Publish(ctx context.Context, request ReplayRequest, cre
 	if err != nil {
 		return none, err
 	}
-	if verified.fingerprint != proof.provenance.fingerprint || verified.issuer != proof.provenance.issuer ||
-		verified.deployment != proof.provenance.deployment || proof.position.LogSourceID != e.requests.sourceID ||
-		!slices.Contains(verified.request.Positions, proof.position) {
+	provenanceMatches := verified.fingerprint == proof.provenance.fingerprint &&
+		verified.issuer == proof.provenance.issuer && verified.deployment == proof.provenance.deployment &&
+		proof.position.LogSourceID == e.requests.sourceID && slices.Contains(verified.request.Positions, proof.position)
+	if !provenanceMatches {
 		return none, ErrReplayDenied
 	}
 	tx, err := e.requests.db.BeginTx(ctx, pgx.TxOptions{IsoLevel: pgx.ReadCommitted})
@@ -97,7 +103,7 @@ func (e *ReplayExecutor) Publish(ctx context.Context, request ReplayRequest, cre
 		return none, err
 	}
 	defer func() {
-		cleanup, cancel := context.WithTimeout(context.WithoutCancel(ctx), time.Second)
+		cleanup, cancel := context.WithTimeout(context.WithoutCancel(ctx), replayCleanupWait)
 		defer cancel()
 		_ = tx.Rollback(cleanup)
 	}()
@@ -106,7 +112,10 @@ func (e *ReplayExecutor) Publish(ctx context.Context, request ReplayRequest, cre
 	if err != nil {
 		return none, err
 	}
-	header, err := q.LockReplayRequest(ctx, sqlc.LockReplayRequestParams{ApplicationID: scope.app.ID, ID: verified.request.ID})
+	header, err := q.LockReplayRequest(ctx, sqlc.LockReplayRequestParams{
+		ApplicationID: scope.app.ID,
+		ID:            verified.request.ID,
+	})
 	if err != nil {
 		return none, err
 	}
@@ -117,8 +126,11 @@ func (e *ReplayExecutor) Publish(ctx context.Context, request ReplayRequest, cre
 		return none, err
 	}
 	attempt, err := q.GetReplayAttempt(ctx, sqlc.GetReplayAttemptParams{
-		ApplicationID: scope.app.ID, RequestID: verified.request.ID, LogSourceID: proof.position.LogSourceID,
-		OriginalPartition: proof.position.Partition, OriginalOffset: proof.position.Offset,
+		ApplicationID:     scope.app.ID,
+		RequestID:         verified.request.ID,
+		LogSourceID:       proof.position.LogSourceID,
+		OriginalPartition: proof.position.Partition,
+		OriginalOffset:    proof.position.Offset,
 	})
 	if errors.Is(err, pgx.ErrNoRows) {
 		return none, ErrReplayDenied
@@ -133,11 +145,15 @@ func (e *ReplayExecutor) Publish(ctx context.Context, request ReplayRequest, cre
 		if err := tx.Commit(ctx); err != nil {
 			return none, err
 		}
-		prior := ReplayAttemptResult{Disposition: ReplayDisposition(attempt.Outcome), NotificationID: attempt.NotificationID.Int64}
+		prior := ReplayAttemptResult{
+			Disposition:    ReplayDisposition(attempt.Outcome),
+			NotificationID: attempt.NotificationID.Int64,
+		}
 		return prior, replayOutcomeError(prior.Disposition)
 	}
 	assessment, err := assessReplayPosition(ctx, q, scope, proof.position, replayAssessmentOptions{
-		ownerRequestID: verified.request.ID, ownerToken: proof.token,
+		ownerRequestID: verified.request.ID,
+		ownerToken:     proof.token,
 	})
 	if err != nil {
 		return none, err
@@ -145,12 +161,16 @@ func (e *ReplayExecutor) Publish(ctx context.Context, request ReplayRequest, cre
 	// Rejected/reconciliation assessments can return before the normal control
 	// locks. Finalizing an existing claim still requires those locks in order.
 	if _, err := q.LockReplayControl(ctx, sqlc.LockReplayControlParams{
-		LogSourceID: proof.position.LogSourceID, OriginalPartition: proof.position.Partition, OriginalOffset: proof.position.Offset,
+		LogSourceID:       proof.position.LogSourceID,
+		OriginalPartition: proof.position.Partition,
+		OriginalOffset:    proof.position.Offset,
 	}); err != nil {
 		return none, err
 	}
 	if _, err := q.LockReplayEvidence(ctx, sqlc.LockReplayEvidenceParams{
-		LogSourceID: proof.position.LogSourceID, OriginalPartition: proof.position.Partition, OriginalOffset: proof.position.Offset,
+		LogSourceID:       proof.position.LogSourceID,
+		OriginalPartition: proof.position.Partition,
+		OriginalOffset:    proof.position.Offset,
 	}); err != nil {
 		return none, err
 	}
@@ -158,7 +178,9 @@ func (e *ReplayExecutor) Publish(ctx context.Context, request ReplayRequest, cre
 	var event kafka.ScopedSendRequested
 	if outcome == ReplayEligible {
 		evidence, err := q.GetSendQuarantine(ctx, sqlc.GetSendQuarantineParams{
-			LogSourceID: proof.position.LogSourceID, OriginalPartition: proof.position.Partition, OriginalOffset: proof.position.Offset,
+			LogSourceID:       proof.position.LogSourceID,
+			OriginalPartition: proof.position.Partition,
+			OriginalOffset:    proof.position.Offset,
 		})
 		if err != nil {
 			return none, err
@@ -169,8 +191,12 @@ func (e *ReplayExecutor) Publish(ctx context.Context, request ReplayRequest, cre
 		}
 	}
 	live, err := q.ReplayClaimPublishable(ctx, sqlc.ReplayClaimPublishableParams{
-		ApplicationID: scope.app.ID, RequestID: verified.request.ID, LogSourceID: proof.position.LogSourceID,
-		OriginalPartition: proof.position.Partition, OriginalOffset: proof.position.Offset, ClaimToken: proof.token,
+		ApplicationID:       scope.app.ID,
+		RequestID:           verified.request.ID,
+		LogSourceID:         proof.position.LogSourceID,
+		OriginalPartition:   proof.position.Partition,
+		OriginalOffset:      proof.position.Offset,
+		ClaimToken:          proof.token,
 		CredentialExpiresAt: pgtype.Timestamptz{Time: verified.expiresAt, Valid: true},
 	})
 	if err != nil {
@@ -185,7 +211,7 @@ func (e *ReplayExecutor) Publish(ctx context.Context, request ReplayRequest, cre
 		if !proof.publicationStarted.CompareAndSwap(false, true) {
 			return none, ErrReplayPublicationUnconfirmed
 		}
-		brokerCtx, stop := context.WithTimeout(ctx, 2*time.Second)
+		brokerCtx, stop := context.WithTimeout(ctx, replayBrokerBudget)
 		publishErr := safeReplayPublish(brokerCtx, e.publisher, event)
 		if publishErr == nil {
 			publishErr = brokerCtx.Err()
@@ -202,10 +228,15 @@ func (e *ReplayExecutor) Publish(ctx context.Context, request ReplayRequest, cre
 	if err := tx.Commit(ctx); err != nil {
 		return none, err
 	}
-	final := ReplayAttemptResult{Disposition: outcome, NotificationID: attempt.NotificationID.Int64}
+	final := ReplayAttemptResult{
+		Disposition:    outcome,
+		NotificationID: attempt.NotificationID.Int64,
+	}
 	return final, replayOutcomeError(outcome)
 }
 
+// safeReplayPublish contains a publisher panic: broker state is unknown, so
+// the outcome must stay unconfirmed rather than crash or retry.
 func safeReplayPublish(ctx context.Context, publisher Publisher, event kafka.ScopedSendRequested) (err error) {
 	defer func() {
 		if recover() != nil {
@@ -217,9 +248,13 @@ func safeReplayPublish(ctx context.Context, publisher Publisher, event kafka.Sco
 
 func finishReplayResult(ctx context.Context, q *sqlc.Queries, app sqlc.Application, verified VerifiedReplay, attempt sqlc.NotificationReplayAttempt, outcome ReplayDisposition) error {
 	n, err := q.FinishReplayAttempt(ctx, sqlc.FinishReplayAttemptParams{
-		ApplicationID: app.ID, RequestID: attempt.RequestID, LogSourceID: attempt.LogSourceID,
-		OriginalPartition: attempt.OriginalPartition, OriginalOffset: attempt.OriginalOffset,
-		ClaimToken: attempt.ClaimToken, Outcome: string(outcome),
+		ApplicationID:     app.ID,
+		RequestID:         attempt.RequestID,
+		LogSourceID:       attempt.LogSourceID,
+		OriginalPartition: attempt.OriginalPartition,
+		OriginalOffset:    attempt.OriginalOffset,
+		ClaimToken:        attempt.ClaimToken,
+		Outcome:           string(outcome),
 	})
 	if err != nil {
 		return err
@@ -230,14 +265,22 @@ func finishReplayResult(ctx context.Context, q *sqlc.Queries, app sqlc.Applicati
 	switch outcome {
 	case ReplayPublished, ReplayPrepared, ReplayTerminal:
 		n, err = q.ResolveReplayControl(ctx, sqlc.ResolveReplayControlParams{
-			ApplicationID: pgtype.Int8{Int64: app.ID, Valid: true}, RequestID: attempt.RequestID, LogSourceID: attempt.LogSourceID,
-			OriginalPartition: attempt.OriginalPartition, OriginalOffset: attempt.OriginalOffset,
-			ExpectedToken: attempt.ClaimToken, Outcome: pgtype.Text{String: string(outcome), Valid: true},
+			ApplicationID:     pgtype.Int8{Int64: app.ID, Valid: true},
+			RequestID:         attempt.RequestID,
+			LogSourceID:       attempt.LogSourceID,
+			OriginalPartition: attempt.OriginalPartition,
+			OriginalOffset:    attempt.OriginalOffset,
+			ExpectedToken:     attempt.ClaimToken,
+			Outcome:           pgtype.Text{String: string(outcome), Valid: true},
 		})
 	default:
 		n, err = q.ClearFinishedReplayClaim(ctx, sqlc.ClearFinishedReplayClaimParams{
-			ApplicationID: app.ID, RequestID: attempt.RequestID, LogSourceID: attempt.LogSourceID,
-			OriginalPartition: attempt.OriginalPartition, OriginalOffset: attempt.OriginalOffset, ClaimToken: attempt.ClaimToken,
+			ApplicationID:     app.ID,
+			RequestID:         attempt.RequestID,
+			LogSourceID:       attempt.LogSourceID,
+			OriginalPartition: attempt.OriginalPartition,
+			OriginalOffset:    attempt.OriginalOffset,
+			ClaimToken:        attempt.ClaimToken,
 		})
 	}
 	if err != nil {
