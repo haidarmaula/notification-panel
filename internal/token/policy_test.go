@@ -1,10 +1,11 @@
 package token
 
 import (
-	jwt "github.com/golang-jwt/jwt/v5"
-	"github.com/stretchr/testify/require"
 	"testing"
 	"time"
+
+	jwt "github.com/golang-jwt/jwt/v5"
+	"github.com/stretchr/testify/require"
 )
 
 func TestStaffParserPolicy(t *testing.T) {

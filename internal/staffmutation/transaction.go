@@ -7,13 +7,14 @@ import (
 	"errors"
 	"time"
 
-	"github.com/jackc/pgx/v5"
-	"github.com/jackc/pgx/v5/pgconn"
-	"github.com/jackc/pgx/v5/pgtype"
 	"hello/internal/authz"
 	"hello/internal/database/sqlc"
 	"hello/internal/middleware"
 	"hello/internal/token"
+
+	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgconn"
+	"github.com/jackc/pgx/v5/pgtype"
 )
 
 // Transactor starts one independent transaction per mutation.

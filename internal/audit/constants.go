@@ -100,18 +100,21 @@ const (
 	ENTITY_TYPE_APPLICATION_GRANT   = "application_grant"
 )
 
+// Segment member audit actions and entity type; values are persisted contracts.
 const (
 	ACTION_SEGMENT_MEMBER_ADD    = "SEGMENT_MEMBER_ADD"
 	ACTION_SEGMENT_MEMBER_REMOVE = "SEGMENT_MEMBER_REMOVE"
 	ENTITY_TYPE_SEGMENT_MEMBER   = "segment_member"
 )
 
+// Template audit actions and entity type; values are persisted contracts.
 const (
 	ACTION_TEMPLATE_CREATE = "TEMPLATE_CREATE"
 	ACTION_TEMPLATE_UPDATE = "TEMPLATE_UPDATE"
 	ENTITY_TYPE_TEMPLATE   = "template"
 )
 
+// ACTION_NOTIFICATION_SCHEDULE records a scheduled campaign acceptance.
 const ACTION_NOTIFICATION_SCHEDULE = "NOTIFICATION_SCHEDULE"
 
 // ACTION_NOTIFICATION_REPLAY_REQUEST records a scoped operational request header.

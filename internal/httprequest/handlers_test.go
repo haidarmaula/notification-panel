@@ -7,7 +7,6 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/stretchr/testify/require"
 	"hello/internal/features/applications"
 	"hello/internal/features/auth"
 	"hello/internal/features/profile"
@@ -15,6 +14,8 @@ import (
 	"hello/internal/httprequest"
 	"hello/internal/middleware"
 	"hello/internal/token"
+
+	"github.com/stretchr/testify/require"
 )
 
 func TestAllJSONHandlersRejectBeforeService(t *testing.T) {

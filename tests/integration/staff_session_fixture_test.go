@@ -19,7 +19,7 @@ import (
 // authz fixtures can vary the JWT's descriptive role independently of the DB.
 // A missing or inactive actor deliberately gets an unregistered family so that
 // endpoint tests exercise the real middleware rejection.
-func fixtureStaffPair(ctx context.Context, q *sqlc.Queries, m *token.TokenManager, staffID int64, role, email string) (token.Pair, error) {
+func fixtureStaffPair(ctx context.Context, q *sqlc.Queries, m *token.Manager, staffID int64, role, email string) (token.Pair, error) {
 	f := token.NewFamily()
 	p, err := m.Issue(staffID, role, email, f)
 	if err != nil {
@@ -44,7 +44,7 @@ func fixtureStaffPair(ctx context.Context, q *sqlc.Queries, m *token.TokenManage
 	}
 	return p, nil
 }
-func fixtureAccess(ctx context.Context, q *sqlc.Queries, m *token.TokenManager, staffID int64, role, email string) (string, error) {
+func fixtureAccess(ctx context.Context, q *sqlc.Queries, m *token.Manager, staffID int64, role, email string) (string, error) {
 	p, err := fixtureStaffPair(ctx, q, m, staffID, role, email)
 	return p.AccessToken, err
 }

@@ -1,30 +1,12 @@
-// Package audit provides an application-level audit trail for administrative
-// actions performed through the Notification Panel.
+// Package audit provides the application-level audit trail for administrative
+// actions. It owns the action vocabulary (constants.go), the entry shape
+// (model.go) and actor extraction from the request context (context.go).
 //
-// Every staff-initiated mutation of a staff user, notification campaign, or
-// segment is expected to be recorded via AuditService.Log so that the system
-// maintains a durable, queryable history of who did what, when, and from
-// where. The package is intentionally small: it owns the vocabulary of
-// auditable actions (see constants.go), the shape of an audit entry (see
-// model.go), and the extraction of actor metadata from the request context
-// (see context.go).
-//
-// # Layering
-//
-// AuditService sits between the feature services (staff, notifications,
-// segments) and the persistence layer. Feature services construct a
-// LogParams describing the domain event and call Log; the service is
-// responsible for JSON-encoding the before/after snapshots, merging in the
-// actor ID, IP, and User-Agent from the context, and writing the row via
-// repository.AuditLogRepository.
-//
-// # Failure semantics
-//
-// AuditService.Log returns an error on JSON-encoding failure or on a
-// repository write failure. Callers decide whether a failed audit entry is
-// fatal to the surrounding business operation; the current convention
-// elsewhere in the codebase is to treat audit failures as non-fatal and
-// continue, but this policy is not enforced here.
+// Service sits between feature services and persistence: callers build
+// LogParams, and Log encodes snapshots, merges actor ID/IP/User-Agent from
+// the context and writes via repository.AuditLogRepository. Log returns an
+// error on encoding or write failure; mounted staff and application
+// operations treat that failure as fatal and roll back.
 package audit
 
 import (
@@ -36,25 +18,18 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 )
 
-// AuditService records administrative actions to the audit_logs table.
-//
-// A single AuditService is safe for concurrent use: it holds only a pointer
-// to a repository, and the underlying pgx connection pool handles
-// concurrency. Handlers may call Log from multiple goroutines without
-// additional synchronisation.
-type AuditService struct {
+// Service records administrative actions to the audit_logs table. It holds
+// only a repository pointer and is safe for concurrent use.
+type Service struct {
 	repo *repository.AuditLogRepository
 }
 
-// NewAuditService constructs an AuditService backed by the supplied
+// NewAuditService constructs a Service backed by the supplied
 // repository.
 //
-// repo must be non-nil; passing nil is not checked and will cause a panic on
-// the first call to Log. The returned service holds only the repository
-// pointer and is therefore cheap to construct — callers may build one per
-// request or share a single instance for the lifetime of the process.
-func NewAuditService(repo *repository.AuditLogRepository) *AuditService {
-	return &AuditService{
+// repo must be non-nil; a nil repo panics on the first Log call.
+func NewAuditService(repo *repository.AuditLogRepository) *Service {
+	return &Service{
 		repo: repo,
 	}
 }
@@ -98,7 +73,7 @@ func NewAuditService(repo *repository.AuditLogRepository) *AuditService {
 // Log is safe for concurrent invocation. Each call operates on its own
 // LogParams and its own marshalled buffers; no shared mutable state exists
 // on the receiver.
-func (s *AuditService) Log(ctx context.Context, params LogParams) error {
+func (s *Service) Log(ctx context.Context, params LogParams) error {
 	if params.ApplicationID < 0 {
 		return errors.New("invalid audit application scope")
 	}

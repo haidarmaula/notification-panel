@@ -6,20 +6,11 @@ import (
 	"hello/internal/token"
 )
 
-// GetStaffID extracts the authenticated staff user's ID from ctx.
-//
-// The ID is placed into the context by the JWT authentication middleware as
-// part of *token.AccessClaims under middleware.UserContextKey. This helper is
-// the supported way for downstream code (such as AuditService.Log) to recover
-// the actor identity without importing the token package directly.
-//
-// The second return value reports whether a valid, non-nil claims value was
-// present. Callers that require a well-formed actor must check it; callers
-// that treat auditing as best-effort (as AuditService.Log currently does) may
-// ignore it and accept the zero ID.
-//
-// The returned ID is the internal numeric staff_users.id, not any external
-// identifier.
+// GetStaffID extracts the authenticated staff ID from ctx, placed there by
+// the JWT middleware as *token.AccessClaims under middleware.UserContextKey.
+// The boolean reports whether valid non-nil claims were present. Service.Log
+// deliberately accepts a zero ID when absent so system/worker events are
+// still recorded; callers requiring a well-formed actor must check it.
 func GetStaffID(ctx context.Context) (int64, bool) {
 	claims, ok := ctx.Value(middleware.UserContextKey).(*token.AccessClaims)
 	if !ok || claims == nil {

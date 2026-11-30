@@ -42,7 +42,7 @@ func fixturePolicy() policyFixture {
 	}
 }
 
-func (p policyFixture) manager(t *testing.T) *TokenManager {
+func (p policyFixture) manager(t *testing.T) *Manager {
 	t.Helper()
 	raw, err := json.Marshal(p)
 	require.NoError(t, err)
@@ -72,7 +72,7 @@ func TestStaffKeyRollover(t *testing.T) {
 	current := p.manager(t)
 	newPair, err := current.Issue(7, "ADMIN", "", family)
 	require.NoError(t, err)
-	for _, m := range []*TokenManager{prepared, current} {
+	for _, m := range []*Manager{prepared, current} {
 		for _, pair := range []Pair{oldPair, newPair} {
 			a, err := m.ParseAccessToken(pair.AccessToken)
 			require.NoError(t, err)
@@ -80,7 +80,7 @@ func TestStaffKeyRollover(t *testing.T) {
 			require.NoError(t, err)
 			require.Equal(t, family.ID.String(), a.SessionID)
 			require.Equal(t, family.ID.String(), r.SessionID)
-			require.Equal(t, family.ExpiresAt, r.ExpiresAt.Time.UTC())
+			require.Equal(t, family.ExpiresAt, r.ExpiresAt.UTC())
 			require.Equal(t, p.Issuer, a.Issuer)
 			require.Equal(t, p.Issuer, r.Issuer)
 		}
@@ -93,7 +93,7 @@ func TestStaffKeyRollover(t *testing.T) {
 		r.Keys = r.Keys[1:]
 	}
 	removed := p.manager(t)
-	for _, m := range []*TokenManager{removed, cutoff} {
+	for _, m := range []*Manager{removed, cutoff} {
 		_, err = m.ParseAccessToken(oldPair.AccessToken)
 		require.ErrorIs(t, err, ErrInvalidToken)
 		_, err = m.ParseRefreshToken(oldPair.RefreshToken)

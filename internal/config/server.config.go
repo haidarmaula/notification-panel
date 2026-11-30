@@ -23,7 +23,7 @@ type ServerConfig struct {
 	CORSAllowedOrigins []string
 	mobilePolicyFile   string
 	deploymentHash     [32]byte
-	staffTokens        *token.TokenManager
+	staffTokens        *token.Manager
 
 	BaseConfig
 
@@ -45,7 +45,7 @@ type ServerConfig struct {
 }
 
 // StaffTokens returns the immutable protected issuer or the local environment issuer.
-func (c *ServerConfig) StaffTokens() *token.TokenManager {
+func (c *ServerConfig) StaffTokens() *token.Manager {
 	if c.protectedDatabase != nil {
 		return c.staffTokens
 	}

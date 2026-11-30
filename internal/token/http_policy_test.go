@@ -9,11 +9,12 @@ import (
 	"testing"
 	"time"
 
-	jwt "github.com/golang-jwt/jwt/v5"
-	"github.com/stretchr/testify/require"
 	"hello/internal/features/auth"
 	"hello/internal/middleware"
 	"hello/internal/token"
+
+	jwt "github.com/golang-jwt/jwt/v5"
+	"github.com/stretchr/testify/require"
 )
 
 type statusProbe struct{ calls int }

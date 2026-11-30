@@ -36,7 +36,7 @@ func TestStaffSessionFamilies(t *testing.T) {
 	q := sqlc.New(pool)
 	tokens := protectedSessionTokens(t, 1, true)
 	api := middleware.NewAPIKeyMiddleware("fixture-api-key")
-	routes := func(tokens *token.TokenManager) *http.ServeMux {
+	routes := func(tokens *token.Manager) *http.ServeMux {
 		mux := http.NewServeMux()
 		auth.NewAuthModule(q, tokens, api.Use).RegisterRoutes(mux)
 		guard := middleware.NewJWTMiddleware(tokens, repository.NewStaffUserRepository(q))
@@ -215,7 +215,7 @@ func TestStaffSessionFamilies(t *testing.T) {
 
 // protectedSessionTokens constructs an independent replica using synthetic,
 // disjoint keys for both token purposes and the requested rollout generation.
-func protectedSessionTokens(t *testing.T, active int, keepOld bool) *token.TokenManager {
+func protectedSessionTokens(t *testing.T, active int, keepOld bool) *token.Manager {
 	t.Helper()
 	ring := func(prefix string, first byte) map[string]any {
 		var keys []map[string]string

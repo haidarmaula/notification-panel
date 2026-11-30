@@ -1,7 +1,7 @@
 package audit
 
 // LogParams describes a single audit-log entry to be persisted by
-// AuditService.Log.
+// Service.Log.
 //
 // The struct is intentionally transport-agnostic: callers populate it from
 // whichever domain context they are in (staff creation, notification send,
@@ -51,7 +51,7 @@ type LogParams struct {
 	EntityID int64
 
 	// Before is the entity state before the action, serialised to JSON by
-	// AuditService.Log. Nil indicates "no prior state" (typically a create
+	// Service.Log. Nil indicates "no prior state" (typically a create
 	// event) and causes the column to be written as NULL. Staff entities
 	// require StaffSnapshot (or a pointer); password resets forbid snapshots.
 	// Other entities accept JSON-marshalable values. Unsafe/invalid payloads
@@ -59,7 +59,7 @@ type LogParams struct {
 	Before any
 
 	// After is the entity state after the action, serialised to JSON by
-	// AuditService.Log. Nil indicates "no subsequent state" (typically a
+	// Service.Log. Nil indicates "no subsequent state" (typically a
 	// delete event). See Before for encoding semantics.
 	After any
 }

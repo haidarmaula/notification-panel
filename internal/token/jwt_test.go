@@ -12,7 +12,7 @@ const (
 	testRefreshSecret = "test-refresh-secret-32-bytes-minimum-x"
 )
 
-func newTestManager() *TokenManager {
+func newTestManager() *Manager {
 	return NewTokenManager(testAccessSecret, testRefreshSecret)
 }
 
@@ -161,11 +161,11 @@ func TestParseRefreshToken_ValidToken(t *testing.T) {
 	assert.Equal(t, "refresh", claims.Type)
 }
 
-func accessForTest(m *TokenManager, staff int64, role, email string) (string, error) {
+func accessForTest(m *Manager, staff int64, role, email string) (string, error) {
 	p, err := m.Issue(staff, role, email, NewFamily())
 	return p.AccessToken, err
 }
-func refreshForTest(m *TokenManager, staff int64, role string) (string, error) {
+func refreshForTest(m *Manager, staff int64, role string) (string, error) {
 	p, err := m.Issue(staff, role, "", NewFamily())
 	return p.RefreshToken, err
 }

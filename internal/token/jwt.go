@@ -69,15 +69,15 @@ type Pair struct {
 	RefreshDigest [32]byte
 }
 
-// TokenManager uses separate immutable keys for staff access and rotation.
-type TokenManager struct {
+// Manager uses separate immutable keys for staff access and rotation.
+type Manager struct {
 	issuer          string
 	access, refresh purposeKeys
 }
 
 // NewTokenManager retains the local development constructor. Deployments use ParsePolicy.
-func NewTokenManager(accessSecret, refreshSecret string) *TokenManager {
-	return &TokenManager{
+func NewTokenManager(accessSecret, refreshSecret string) *Manager {
+	return &Manager{
 		issuer:  "hello-local-staff",
 		access:  localPurpose("hello-local-api", "dev-access", accessSecret),
 		refresh: localPurpose("hello-local-refresh", "dev-refresh", refreshSecret),
@@ -96,7 +96,7 @@ func registered(staffID int64, issuer, audience string, now, expiry time.Time) j
 
 // Issue signs a candidate pair. Callers release it only after the corresponding
 // family insertion or compare-and-rotate operation commits.
-func (t *TokenManager) Issue(staffID int64, role, email string, f Family) (Pair, error) {
+func (t *Manager) Issue(staffID int64, role, email string, f Family) (Pair, error) {
 	now := time.Now().UTC().Truncate(time.Second)
 	if staffID < 1 || !f.ID.Valid || f.ID.Bytes == [16]byte{} ||
 		!f.ExpiresAt.After(now) || f.ExpiresAt.After(now.Add(refreshTTL)) {
@@ -134,7 +134,7 @@ func validSession(staffID int64, sid string, claims jwt.RegisteredClaims, maxTTL
 	return err == nil && len(raw) == 32
 }
 
-func (t *TokenManager) parse(raw string, claims jwt.Claims, keys purposeKeys) error {
+func (t *Manager) parse(raw string, claims jwt.Claims, keys purposeKeys) error {
 	if len(raw) == 0 || len(raw) > 8192 {
 		return ErrInvalidToken
 	}
@@ -175,7 +175,7 @@ func HasUniqueJWTFields(raw string) bool {
 
 // ParseAccessToken enforces a signed staff identity, an expiry and family and
 // token identifiers before the caller touches the database.
-func (t *TokenManager) ParseAccessToken(raw string) (*AccessClaims, error) {
+func (t *Manager) ParseAccessToken(raw string) (*AccessClaims, error) {
 	var c AccessClaims
 	if t.parse(raw, &c, t.access) != nil || c.Type != "access" || !validSession(c.StaffID, c.SessionID, c.RegisteredClaims, accessTTL) {
 		return nil, ErrInvalidToken
@@ -184,7 +184,7 @@ func (t *TokenManager) ParseAccessToken(raw string) (*AccessClaims, error) {
 }
 
 // ParseRefreshToken validates a single-use credential under the refresh key.
-func (t *TokenManager) ParseRefreshToken(raw string) (*RefreshClaims, error) {
+func (t *Manager) ParseRefreshToken(raw string) (*RefreshClaims, error) {
 	var c RefreshClaims
 	if t.parse(raw, &c, t.refresh) != nil || c.Type != "refresh" || !validSession(c.StaffID, c.SessionID, c.RegisteredClaims, refreshTTL) {
 		return nil, ErrInvalidToken

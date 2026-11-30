@@ -58,7 +58,7 @@ func readBody(w http.ResponseWriter, r *http.Request, limit int64) ([]byte, bool
 		return nil, false
 	}
 	body := http.MaxBytesReader(w, r.Body, limit)
-	defer body.Close()
+	defer func() { _ = body.Close() }()
 	if r.ContentLength > limit {
 		response.JSON(w, http.StatusRequestEntityTooLarge, nil, "request body too large")
 		return nil, false

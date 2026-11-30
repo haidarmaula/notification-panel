@@ -28,12 +28,12 @@ type StaffSessionChecker interface {
 // JWTMiddleware verifies the access credential and the current database
 // session before passing claims downstream.
 type JWTMiddleware struct {
-	tokenManager *token.TokenManager
+	tokenManager *token.Manager
 	staffChecker StaffSessionChecker
 }
 
 // NewJWTMiddleware returns a JWTMiddleware bound to manager and checker.
-func NewJWTMiddleware(manager *token.TokenManager, checker StaffSessionChecker) *JWTMiddleware {
+func NewJWTMiddleware(manager *token.Manager, checker StaffSessionChecker) *JWTMiddleware {
 	return &JWTMiddleware{tokenManager: manager, staffChecker: checker}
 }
 

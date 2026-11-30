@@ -31,7 +31,7 @@ type purposeKeys struct {
 
 // ParsePolicy builds an immutable, purpose-specific HS256 issuer/verifier.
 // Only the protected server loader supplies the policy and its API secret.
-func ParsePolicy(data []byte, apiSecret string) (*TokenManager, error) {
+func ParsePolicy(data []byte, apiSecret string) (*Manager, error) {
 	var issuer string
 	var access, refresh json.RawMessage
 	if jsonobject.Decode(data, map[string]any{"issuer": &issuer, "access": &access, "refresh": &refresh}) != nil || !identityLabel(issuer) {
@@ -55,7 +55,7 @@ func ParsePolicy(data []byte, apiSecret string) (*TokenManager, error) {
 	if err != nil || accessKeys.audience == refreshKeys.audience {
 		return nil, ErrPolicy
 	}
-	return &TokenManager{issuer: issuer, access: accessKeys, refresh: refreshKeys}, nil
+	return &Manager{issuer: issuer, access: accessKeys, refresh: refreshKeys}, nil
 }
 
 func identityLabel(value string) bool {

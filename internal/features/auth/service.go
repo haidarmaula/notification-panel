@@ -24,7 +24,7 @@ const rejectedLoginHash = "$2a$10$7khxPcFmRStPXr0xYDPcpuC3uHkLwTfBH4Wnlq4PWmE6JF
 // AuthService binds signed staff tokens to a current database session.
 type AuthService struct {
 	q      *sqlc.Queries
-	tokens *token.TokenManager
+	tokens *token.Manager
 }
 
 // Login verifies the credential pair and opens a new staff session family.
