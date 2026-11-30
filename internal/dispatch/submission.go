@@ -7,12 +7,13 @@ import (
 	"log/slog"
 	"time"
 
-	"github.com/jackc/pgx/v5/pgtype"
 	"hello/internal/database/sqlc"
 	"hello/internal/fcm"
 	"hello/internal/installation"
 	"hello/internal/pushpayload"
 	"hello/internal/receipt"
+
+	"github.com/jackc/pgx/v5/pgtype"
 )
 
 // Submitter binds acknowledged DB authority to one trusted transport, signer and
@@ -211,14 +212,29 @@ func (s submissionSnapshot) same(other submissionSnapshot) bool {
 		a.ProviderNamespace == b.ProviderNamespace && a.ProviderRouteKey == b.ProviderRouteKey && a.Platform == b.Platform && a.AddressType == b.AddressType && a.EncryptionKeyVersion == b.EncryptionKeyVersion && bytes.Equal(a.AddressCiphertext, b.AddressCiphertext) && s.installation.PublicID == other.installation.PublicID
 }
 
-func (r AttemptReservation) String() string               { return "[REDACTED]" }
-func (r AttemptReservation) GoString() string             { return r.String() }
-func (r AttemptReservation) LogValue() slog.Value         { return slog.StringValue(r.String()) }
+// String redacts the reservation so provider address material never reaches logs.
+func (r AttemptReservation) String() string { return "[REDACTED]" }
+
+// GoString redacts the reservation in %#v formatting.
+func (r AttemptReservation) GoString() string { return r.String() }
+
+// LogValue redacts the reservation in slog output.
+func (r AttemptReservation) LogValue() slog.Value { return slog.StringValue(r.String()) }
+
+// MarshalJSON redacts the reservation in JSON output.
 func (r AttemptReservation) MarshalJSON() ([]byte, error) { return []byte(`"[REDACTED]"`), nil }
-func (r ExecutionLease) String() string                   { return "[REDACTED]" }
-func (r ExecutionLease) GoString() string                 { return r.String() }
-func (r ExecutionLease) LogValue() slog.Value             { return slog.StringValue(r.String()) }
-func (r ExecutionLease) MarshalJSON() ([]byte, error)     { return []byte(`"[REDACTED]"`), nil }
+
+// String redacts the lease so provider address material never reaches logs.
+func (r ExecutionLease) String() string { return "[REDACTED]" }
+
+// GoString redacts the lease in %#v formatting.
+func (r ExecutionLease) GoString() string { return r.String() }
+
+// LogValue redacts the lease in slog output.
+func (r ExecutionLease) LogValue() slog.Value { return slog.StringValue(r.String()) }
+
+// MarshalJSON redacts the lease in JSON output.
+func (r ExecutionLease) MarshalJSON() ([]byte, error) { return []byte(`"[REDACTED]"`), nil }
 
 func submissionData(raw []byte) (map[string]string, error) {
 	var fields map[string]json.RawMessage

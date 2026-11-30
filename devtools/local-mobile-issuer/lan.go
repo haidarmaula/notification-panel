@@ -50,7 +50,7 @@ func publicPairingOrigin(value string) bool {
 			return false
 		}
 		for _, character := range label {
-			if !(character >= 'a' && character <= 'z' || character >= 'A' && character <= 'Z' || character >= '0' && character <= '9' || character == '-') {
+			if (character < 'a' || character > 'z') && (character < 'A' || character > 'Z') && (character < '0' || character > '9') && character != '-' {
 				return false
 			}
 		}
@@ -86,7 +86,7 @@ func runLANServer(cfg issuerConfig, address, directory, backend, control, public
 	if err != nil {
 		return fmt.Errorf("prepare LAN pairing certificate: %w", err)
 	}
-	fmt.Fprintln(os.Stdout, "Android CA certificate:", filepath.Join(directory, lanCAName))
+	_, _ = fmt.Fprintln(os.Stdout, "Android CA certificate:", filepath.Join(directory, lanCAName))
 	lan := &lanPairing{tls: &tls.Config{MinVersion: tls.VersionTLS12, Certificates: []tls.Certificate{certificate}}, backend: upstream}
 	if err := runPairingServer(cfg, endpoint.String(), "", lan, control, publicOrigin); err != nil {
 		return fmt.Errorf("serve LAN pairing on %s: %w", endpoint, err)
@@ -206,7 +206,7 @@ func createLANCA(directory string) (*x509.Certificate, *ecdsa.PrivateKey, error)
 	if err != nil {
 		return nil, nil, err
 	}
-	defer os.RemoveAll(staging)
+	defer func() { _ = os.RemoveAll(staging) }()
 	if err := os.WriteFile(filepath.Join(staging, lanCAName), der, 0o644); err != nil {
 		return nil, nil, err
 	}

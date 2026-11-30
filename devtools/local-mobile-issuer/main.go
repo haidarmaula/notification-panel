@@ -28,7 +28,7 @@ func run(args []string) error {
 	case "serve":
 		return serve(args[1:])
 	case "-h", "--help", "help":
-		fmt.Fprintln(os.Stdout, "Usage: local-mobile-issuer <init|serve> [options]")
+		_, _ = fmt.Fprintln(os.Stdout, "Usage: local-mobile-issuer <init|serve> [options]")
 		return nil
 	default:
 		return errors.New("unknown command")
@@ -54,9 +54,9 @@ func initialize(args []string) error {
 	if err := createFiles(*directory, *appID, *namespace, *subject, *providerNamespace, *providerRouteKey); err != nil {
 		return errors.New("local issuer files could not be created")
 	}
-	fmt.Fprintln(os.Stdout, "Created private issuer and mobile-policy files.")
-	fmt.Fprintln(os.Stdout, "The application must already be ACTIVE and the subject must already be mapped.")
-	fmt.Fprintln(os.Stdout, "Keep both files outside the repository. Match the worker route and address-protection keys to mobile-policy.json.")
+	_, _ = fmt.Fprintln(os.Stdout, "Created private issuer and mobile-policy files.")
+	_, _ = fmt.Fprintln(os.Stdout, "The application must already be ACTIVE and the subject must already be mapped.")
+	_, _ = fmt.Fprintln(os.Stdout, "Keep both files outside the repository. Match the worker route and address-protection keys to mobile-policy.json.")
 	return nil
 }
 

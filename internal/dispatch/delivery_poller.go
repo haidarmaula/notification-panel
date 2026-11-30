@@ -8,9 +8,10 @@ import (
 	"sync/atomic"
 	"time"
 
-	"github.com/jackc/pgx/v5/pgtype"
 	"hello/internal/database/sqlc"
 	"hello/internal/fcm"
+
+	"github.com/jackc/pgx/v5/pgtype"
 )
 
 // DeliveryPollPolicy bounds the campaigns and devices visited by each Tick.

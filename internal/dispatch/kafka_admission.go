@@ -12,18 +12,19 @@ import (
 	"unicode"
 	"unicode/utf8"
 
+	"hello/internal/database/sqlc"
+	"hello/internal/kafka"
+	"hello/internal/runloop"
+
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgtype"
 	broker "github.com/segmentio/kafka-go"
 	"github.com/segmentio/kafka-go/sasl"
-	"hello/internal/database/sqlc"
-	"hello/internal/kafka"
-	"hello/internal/runloop"
 )
 
 // ErrAdmissionCheckpoint holds admission until an operator reconciles the
 // broker checkpoint against the reviewed source and retained partition range.
-var ErrAdmissionCheckpoint = errors.New("Kafka admission checkpoint requires reconciliation")
+var ErrAdmissionCheckpoint = errors.New("kafka admission checkpoint requires reconciliation")
 
 // KafkaAdmissionConfig pins source identity, topology and transport policy.
 // TLS material and SASL implementations must remain immutable; do not log this
@@ -55,11 +56,11 @@ type KafkaAdmission struct {
 func NewKafkaAdmission(q *sqlc.Queries, cfg KafkaAdmissionConfig, preparer AdmissionPreparer, quarantine AdmissionQuarantine) (*KafkaAdmission, error) {
 	if q == nil || preparer == nil || quarantine == nil || len(cfg.Brokers) == 0 || cfg.GroupID == "" ||
 		!cfg.SourceID.Valid || cfg.SourceID.Bytes == [16]byte{} || cfg.ClusterID == "" || cfg.Topic == "" || cfg.Incarnation == "" {
-		return nil, errors.New("Kafka admission requires approved source, group and dependencies")
+		return nil, errors.New("kafka admission requires approved source, group and dependencies")
 	}
 	for _, address := range cfg.Brokers {
 		if address == "" {
-			return nil, errors.New("Kafka admission requires broker addresses")
+			return nil, errors.New("kafka admission requires broker addresses")
 		}
 	}
 	if cfg.PartitionCount < 0 {
@@ -125,7 +126,7 @@ func (r *KafkaAdmission) RunWithHeartbeat(ctx context.Context, heartbeat func(co
 	if err != nil {
 		return err
 	}
-	defer group.Close()
+	defer func() { _ = group.Close() }()
 	for {
 		generation, err := group.Next(ctx)
 		if err != nil {
@@ -339,10 +340,10 @@ func (r *generationAdmissionReader) streamPartition(ctx context.Context, client 
 // contiguous. A retention jump or unexpected hole must never advance the group.
 func admissionRecord(record *broker.Record, topic string, position broker.PartitionAssignment, batchStart int64) (*broker.Message, error) {
 	if record.Key != nil {
-		defer record.Key.Close()
+		defer func() { _ = record.Key.Close() }()
 	}
 	if record.Value != nil {
-		defer record.Value.Close()
+		defer func() { _ = record.Value.Close() }()
 	}
 	if record.Offset < batchStart {
 		return nil, nil

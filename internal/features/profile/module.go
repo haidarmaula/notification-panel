@@ -6,16 +6,16 @@ import (
 	"hello/internal/staffmutation"
 )
 
-// ProfileModule is the composition root of the profile feature: it owns the
+// Module is the composition root of the profile feature: it owns the
 // handler and the middleware chain gating its endpoints. Profile operations
 // are not audited; adding an audit trail would require threading an audit
 // dependency through the constructor and service.
-type ProfileModule struct {
+type Module struct {
 	middlewares []middleware.Middleware
-	handler     *ProfileHandler
+	handler     *Handler
 }
 
 // NewProfileModule binds profile reads and transactional, session-checked writes.
-func NewProfileModule(q *sqlc.Queries, db staffmutation.Transactor, middlewares ...middleware.Middleware) *ProfileModule {
-	return &ProfileModule{middlewares: middlewares, handler: NewProfileHandler(NewProfileService(q, db))}
+func NewProfileModule(q *sqlc.Queries, db staffmutation.Transactor, middlewares ...middleware.Middleware) *Module {
+	return &Module{middlewares: middlewares, handler: NewProfileHandler(NewProfileService(q, db))}
 }

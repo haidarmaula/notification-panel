@@ -9,6 +9,7 @@ import (
 	"hello/internal/kafka"
 )
 
+// ErrAssignmentLost reports a send reader whose assignment was revoked.
 var ErrAssignmentLost = errors.New("send reader assignment lost")
 
 // AdmissionMessage is supplied by a verified reader. Acknowledge MUST be bound

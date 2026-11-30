@@ -30,16 +30,16 @@ type UpdateProfileParams struct {
 	Name, Email string
 }
 
-// ProfileService reads profiles and locks the authenticated session for writes.
-type ProfileService struct {
+// Service reads profiles and locks the authenticated session for writes.
+type Service struct {
 	queries *sqlc.Queries
 	db      staffmutation.Transactor
 }
 
-// NewProfileService returns a ProfileService reading through q and writing
+// NewProfileService returns a Service reading through q and writing
 // through db's session-checked transactions.
-func NewProfileService(q *sqlc.Queries, db staffmutation.Transactor) *ProfileService {
-	return &ProfileService{queries: q, db: db}
+func NewProfileService(q *sqlc.Queries, db staffmutation.Transactor) *Service {
+	return &Service{queries: q, db: db}
 }
 
 func profileForStaff(ctx context.Context, q *sqlc.Queries, staff sqlc.StaffUser) (*Profile, error) {
@@ -51,7 +51,7 @@ func profileForStaff(ctx context.Context, q *sqlc.Queries, staff sqlc.StaffUser)
 }
 
 // GetProfile resolves the account and its current role.
-func (s *ProfileService) GetProfile(ctx context.Context, staffID int64) (*Profile, error) {
+func (s *Service) GetProfile(ctx context.Context, staffID int64) (*Profile, error) {
 	staff, err := s.queries.GetStaffUserByID(ctx, staffID)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return nil, ErrProfileNotFound
@@ -63,7 +63,7 @@ func (s *ProfileService) GetProfile(ctx context.Context, staffID int64) (*Profil
 }
 
 // UpdateProfile writes only supplied profile fields. The statement cannot change account authority.
-func (s *ProfileService) UpdateProfile(ctx context.Context, p UpdateProfileParams) (*Profile, error) {
+func (s *Service) UpdateProfile(ctx context.Context, p UpdateProfileParams) (*Profile, error) {
 	return staffmutation.Run(ctx, s.db, p.ID, false, func(q *sqlc.Queries) (*Profile, error) {
 		if err := stafffields.ValidateText(p.Name, p.Email); err != nil {
 			return nil, err
@@ -91,7 +91,7 @@ func (s *ProfileService) UpdateProfile(ctx context.Context, p UpdateProfileParam
 
 // UpdatePassword verifies and replaces the password while holding the account lock.
 // The session generation advances in the same transaction as the new hash.
-func (s *ProfileService) UpdatePassword(ctx context.Context, staffID int64, currentPassword, newPassword string) error {
+func (s *Service) UpdatePassword(ctx context.Context, staffID int64, currentPassword, newPassword string) error {
 	_, err := staffmutation.Run(ctx, s.db, staffID, false, func(q *sqlc.Queries) (struct{}, error) {
 		row, err := q.GetStaffUserByID(ctx, staffID)
 		if err != nil {

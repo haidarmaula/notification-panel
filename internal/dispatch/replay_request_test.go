@@ -2,9 +2,10 @@ package dispatch
 
 import (
 	"encoding/hex"
+	"testing"
+
 	"github.com/jackc/pgx/v5/pgtype"
 	"github.com/stretchr/testify/require"
-	"testing"
 )
 
 func replayTestUUID(t *testing.T, value string) pgtype.UUID {

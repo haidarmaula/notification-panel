@@ -8,16 +8,20 @@ import (
 	"log/slog"
 	"time"
 
-	"github.com/jackc/pgx/v5"
-	"github.com/jackc/pgx/v5/pgtype"
 	"hello/internal/database/sqlc"
 	"hello/internal/installation"
 	"hello/internal/receipt"
+
+	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgtype"
 )
 
 var (
-	ErrObservationInput    = errors.New("invalid device receipt")
+	// ErrObservationInput reports an invalid device receipt.
+	ErrObservationInput = errors.New("invalid device receipt")
+	// ErrObservationNotFound reports an absent delivery.
 	ErrObservationNotFound = errors.New("delivery not found")
+	// ErrObservationConflict reports a reused client event ID.
 	ErrObservationConflict = errors.New("client event ID reused")
 )
 
@@ -29,10 +33,17 @@ type Observation struct {
 	ObservedAt                *time.Time
 }
 
+// MarshalJSON redacts the observation; receipt tokens never reach JSON output.
 func (Observation) MarshalJSON() ([]byte, error) { return []byte(`"[REDACTED]"`), nil }
-func (Observation) LogValue() slog.Value         { return slog.StringValue("[REDACTED]") }
-func (Observation) String() string               { return "[REDACTED]" }
-func (Observation) GoString() string             { return "[REDACTED]" }
+
+// LogValue redacts the observation in slog output.
+func (Observation) LogValue() slog.Value { return slog.StringValue("[REDACTED]") }
+
+// String redacts the observation so receipt tokens never reach logs or dumps.
+func (Observation) String() string { return "[REDACTED]" }
+
+// GoString redacts the observation in %#v formatting.
+func (Observation) GoString() string { return "[REDACTED]" }
 
 // Observations records authorized facts and commits their public projection atomically.
 type Observations struct {

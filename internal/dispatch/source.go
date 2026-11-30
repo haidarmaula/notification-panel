@@ -8,9 +8,10 @@ import (
 	"unicode"
 	"unicode/utf8"
 
+	"hello/internal/database/sqlc"
+
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgtype"
-	"hello/internal/database/sqlc"
 )
 
 // SourceManifest describes an operator-reviewed physical log source. Validation
@@ -35,7 +36,7 @@ func (s SourceManifest) Validate() error {
 		}
 	}
 	for _, r := range s.Topic {
-		if !(r >= 'a' && r <= 'z' || r >= 'A' && r <= 'Z' || r >= '0' && r <= '9' || r == '.' || r == '_' || r == '-') {
+		if (r < 'a' || r > 'z') && (r < 'A' || r > 'Z') && (r < '0' || r > '9') && r != '.' && r != '_' && r != '-' {
 			return ErrQuarantineSource
 		}
 	}

@@ -6,15 +6,19 @@ import (
 	"sync/atomic"
 	"time"
 
-	"github.com/jackc/pgx/v5"
-	"github.com/jackc/pgx/v5/pgtype"
 	"hello/internal/database/sqlc"
 	"hello/internal/receipt"
+
+	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgtype"
 )
 
 var (
-	ErrExecutionInput       = errors.New("invalid execution input or policy")
-	ErrExecutionHeld        = errors.New("campaign execution is held")
+	// ErrExecutionInput reports invalid execution input or policy.
+	ErrExecutionInput = errors.New("invalid execution input or policy")
+	// ErrExecutionHeld reports a held campaign execution.
+	ErrExecutionHeld = errors.New("campaign execution is held")
+	// ErrExecutionUnavailable reports a missing execution lease or delivery.
 	ErrExecutionUnavailable = errors.New("execution lease or delivery is unavailable")
 )
 

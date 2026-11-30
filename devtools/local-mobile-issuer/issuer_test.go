@@ -16,11 +16,12 @@ import (
 	"testing"
 	"time"
 
+	"hello/internal/database/sqlc"
+	"hello/internal/installation"
+
 	"github.com/golang-jwt/jwt/v5"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgtype"
-	"hello/internal/database/sqlc"
-	"hello/internal/installation"
 )
 
 func testConfig(t *testing.T) issuerConfig {
@@ -158,7 +159,7 @@ func TestSessionIssuesBoundCredentialAndFreshOneUseOriginAssertions(t *testing.T
 	if originToken.CredentialDigest != base64.RawURLEncoding.EncodeToString(digest[:]) {
 		t.Fatal("origin assertion is not bound to the exact mobile credential")
 	}
-	if originToken.ExpiresAt.Time.Sub(originToken.IssuedAt.Time) != originTokenLifetime {
+	if originToken.ExpiresAt.Sub(originToken.IssuedAt.Time) != originTokenLifetime {
 		t.Fatal("origin assertion lifetime does not match the bounded contract")
 	}
 	firstID := originToken.ID

@@ -21,14 +21,14 @@ var ErrInvalidCredentials = errors.New("invalid email or password")
 // Its comparison result is always discarded.
 const rejectedLoginHash = "$2a$10$7khxPcFmRStPXr0xYDPcpuC3uHkLwTfBH4Wnlq4PWmE6JFDRIT3OW"
 
-// AuthService binds signed staff tokens to a current database session.
-type AuthService struct {
+// Service binds signed staff tokens to a current database session.
+type Service struct {
 	q      *sqlc.Queries
 	tokens *token.Manager
 }
 
 // Login verifies the credential pair and opens a new staff session family.
-func (s *AuthService) Login(ctx context.Context, email, password string) (*LoginResponse, error) {
+func (s *Service) Login(ctx context.Context, email, password string) (*LoginResponse, error) {
 	// bcrypt silently truncates beyond 72 bytes; reject overlong proofs instead.
 	if len(password) > 72 {
 		return nil, ErrInvalidCredentials
@@ -71,7 +71,7 @@ func validLoginPassword(staff sqlc.StaffUser, password string) bool {
 	return false
 }
 
-func (s *AuthService) issue(ctx context.Context, staff sqlc.StaffUser, family token.Family) (token.Pair, error) {
+func (s *Service) issue(ctx context.Context, staff sqlc.StaffUser, family token.Family) (token.Pair, error) {
 	role, err := s.q.GetRoleByID(ctx, staff.RoleID)
 	if err != nil {
 		return token.Pair{}, fmt.Errorf("issue: lookup role: %w", err)
@@ -81,7 +81,7 @@ func (s *AuthService) issue(ctx context.Context, staff sqlc.StaffUser, family to
 
 // RefreshToken rotates the stored refresh digest atomically. A reused token
 // commits revocation before this method returns an authentication failure.
-func (s *AuthService) RefreshToken(ctx context.Context, raw string) (*RefreshTokenResponse, error) {
+func (s *Service) RefreshToken(ctx context.Context, raw string) (*RefreshTokenResponse, error) {
 	c, err := s.tokens.ParseRefreshToken(raw)
 	if err != nil {
 		return nil, token.ErrInvalidToken
@@ -121,7 +121,7 @@ func (s *AuthService) RefreshToken(ctx context.Context, raw string) (*RefreshTok
 
 // Logout accepts a refresh credential and invalidates only the represented
 // family. Repeating logout with an unexpired signed credential is idempotent.
-func (s *AuthService) Logout(ctx context.Context, raw string) error {
+func (s *Service) Logout(ctx context.Context, raw string) error {
 	c, err := s.tokens.ParseRefreshToken(raw)
 	if err != nil {
 		return token.ErrInvalidToken

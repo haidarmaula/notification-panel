@@ -11,22 +11,22 @@ import (
 	"hello/pkg/response"
 )
 
-// ProfileHandler adapts HTTP to ProfileService for the self-service endpoints.
+// Handler adapts HTTP to Service for the self-service endpoints.
 // The acting staff ID always comes from the request context, never the URL.
 // Unrecognised errors map to a literal "internal server error" 500.
-type ProfileHandler struct {
-	service *ProfileService
+type Handler struct {
+	service *Service
 }
 
-// NewProfileHandler returns a ProfileHandler backed by service, which must be
+// NewProfileHandler returns a Handler backed by service, which must be
 // non-nil.
-func NewProfileHandler(service *ProfileService) *ProfileHandler {
-	return &ProfileHandler{service: service}
+func NewProfileHandler(service *Service) *Handler {
+	return &Handler{service: service}
 }
 
 // GetProfile serves GET /api/v1/profile: 401 without a staff identity, 404
 // when the account no longer exists, 200 with the profile otherwise.
-func (h *ProfileHandler) GetProfile(w http.ResponseWriter, r *http.Request) {
+func (h *Handler) GetProfile(w http.ResponseWriter, r *http.Request) {
 	staffID, ok := GetStaffIDFromContext(r.Context())
 	if !ok || staffID == 0 {
 		response.JSON(w, http.StatusUnauthorized, nil, "unauthorized")
@@ -47,7 +47,7 @@ func (h *ProfileHandler) GetProfile(w http.ResponseWriter, r *http.Request) {
 }
 
 // UpdateProfile edits the authenticated account’s name or email.
-func (h *ProfileHandler) UpdateProfile(w http.ResponseWriter, r *http.Request) {
+func (h *Handler) UpdateProfile(w http.ResponseWriter, r *http.Request) {
 	staffID, ok := GetStaffIDFromContext(r.Context())
 	if !ok || staffID == 0 {
 		response.JSON(w, http.StatusUnauthorized, nil, "unauthorized")
@@ -90,7 +90,7 @@ func (h *ProfileHandler) UpdateProfile(w http.ResponseWriter, r *http.Request) {
 }
 
 // UpdatePassword verifies the current password and invalidates the account’s sessions after a successful change.
-func (h *ProfileHandler) UpdatePassword(w http.ResponseWriter, r *http.Request) {
+func (h *Handler) UpdatePassword(w http.ResponseWriter, r *http.Request) {
 	staffID, ok := GetStaffIDFromContext(r.Context())
 	if !ok || staffID == 0 {
 		response.JSON(w, http.StatusUnauthorized, nil, "unauthorized")
@@ -129,8 +129,8 @@ func (h *ProfileHandler) UpdatePassword(w http.ResponseWriter, r *http.Request) 
 
 // toProfileResponse maps the domain Profile to its wire shape, formatting
 // timestamps as RFC3339 strings. p must be non-nil.
-func toProfileResponse(p *Profile) ProfileResponse {
-	return ProfileResponse{
+func toProfileResponse(p *Profile) Response {
+	return Response{
 		ID:        p.ID,
 		RoleID:    p.RoleID,
 		RoleName:  p.RoleName,

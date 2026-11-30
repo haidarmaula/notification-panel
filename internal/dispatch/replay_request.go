@@ -13,6 +13,7 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 )
 
+// ErrReplayInput reports an invalid replay request.
 var ErrReplayInput = errors.New("invalid replay request")
 
 // ReplayPosition selects immutable quarantine evidence, not a campaign ID.

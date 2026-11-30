@@ -4,9 +4,10 @@ import (
 	"testing"
 	"time"
 
-	"github.com/jackc/pgx/v5/pgtype"
 	"hello/internal/database/sqlc"
 	"hello/internal/fcm"
+
+	"github.com/jackc/pgx/v5/pgtype"
 )
 
 func TestResultStateAndRetryPolicy(t *testing.T) {

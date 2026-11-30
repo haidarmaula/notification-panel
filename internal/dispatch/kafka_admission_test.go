@@ -7,12 +7,13 @@ import (
 	"testing"
 	"time"
 
+	"hello/internal/database/sqlc"
+	"hello/internal/kafka"
+
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgtype"
 	"github.com/segmentio/kafka-go/sasl/plain"
 	"github.com/stretchr/testify/require"
-	"hello/internal/database/sqlc"
-	"hello/internal/kafka"
 )
 
 type approvalQueryFixture struct {

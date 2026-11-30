@@ -9,12 +9,14 @@ import (
 	"strconv"
 	"time"
 
-	"github.com/golang-jwt/jwt/v5"
-	"github.com/jackc/pgx/v5/pgtype"
 	"hello/internal/cryptokey"
 	"hello/internal/token"
+
+	"github.com/golang-jwt/jwt/v5"
+	"github.com/jackc/pgx/v5/pgtype"
 )
 
+// ErrReplayCredential reports an invalid operational replay credential.
 var ErrReplayCredential = errors.New("invalid operational replay credential")
 
 const replayCredentialLifetime = 5 * time.Minute

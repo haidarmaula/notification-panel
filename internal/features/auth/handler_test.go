@@ -15,11 +15,11 @@ func TestAuthHandlersRequireJSONMediaType(t *testing.T) {
 	for _, endpoint := range []struct {
 		name string
 		body string
-		hit  func(*AuthHandler, http.ResponseWriter, *http.Request)
+		hit  func(*Handler, http.ResponseWriter, *http.Request)
 	}{
-		{name: "login", body: `{"email":"staff@example.invalid","password":"secret"}`, hit: (*AuthHandler).Login},
-		{name: "refresh", body: `{"refresh_token":"secret"}`, hit: (*AuthHandler).RefreshToken},
-		{name: "logout", body: `{"refresh_token":"secret"}`, hit: (*AuthHandler).Logout},
+		{name: "login", body: `{"email":"staff@example.invalid","password":"secret"}`, hit: (*Handler).Login},
+		{name: "refresh", body: `{"refresh_token":"secret"}`, hit: (*Handler).RefreshToken},
+		{name: "logout", body: `{"refresh_token":"secret"}`, hit: (*Handler).Logout},
 	} {
 		for _, header := range []struct {
 			name  string

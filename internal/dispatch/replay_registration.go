@@ -7,19 +7,23 @@ import (
 	"errors"
 	"time"
 
-	"github.com/jackc/pgx/v5"
-	"github.com/jackc/pgx/v5/pgtype"
 	"hello/internal/audit"
 	"hello/internal/database/repository"
 	"hello/internal/database/sqlc"
 	"hello/internal/kafka"
 	"hello/internal/middleware"
 	"hello/internal/token"
+
+	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgtype"
 )
 
 var (
-	ErrReplayDenied   = errors.New("operational replay authority required")
-	ErrReplayHeld     = errors.New("operational replay is held")
+	// ErrReplayDenied reports missing operational replay authority.
+	ErrReplayDenied = errors.New("operational replay authority required")
+	// ErrReplayHeld reports a held operational replay.
+	ErrReplayHeld = errors.New("operational replay is held")
+	// ErrReplayConflict reports a conflicting replay request identity.
 	ErrReplayConflict = errors.New("replay request identity conflicts")
 )
 

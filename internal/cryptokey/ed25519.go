@@ -25,9 +25,10 @@ func StrongEd25519PublicKey(key ed25519.PublicKey) bool {
 	canonical := false
 	for i := 31; i >= 0; i-- {
 		primeByte := byte(0xff)
-		if i == 31 {
+		switch i {
+		case 31:
 			primeByte = 0x7f
-		} else if i == 0 {
+		case 0:
 			primeByte = 0xed
 		}
 		if y[i] < primeByte {

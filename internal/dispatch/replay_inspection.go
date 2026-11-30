@@ -7,15 +7,17 @@ import (
 	"slices"
 	"time"
 
-	"github.com/jackc/pgx/v5"
-	"github.com/jackc/pgx/v5/pgtype"
 	"hello/internal/database/sqlc"
 	"hello/internal/kafka"
+
+	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgtype"
 )
 
 // ReplayDisposition is an advisory admission classification, not delivery status.
 type ReplayDisposition string
 
+// Replay inspection dispositions; values are operational evidence.
 const (
 	ReplayEligible       ReplayDisposition = "eligible"
 	ReplayRejected       ReplayDisposition = "rejected"
@@ -163,8 +165,8 @@ func assessReplayPosition(ctx context.Context, q *sqlc.Queries, scope replayScop
 		}
 		result.Disposition = ReplayResolved
 	case controlErr == nil && control.ActiveClaimToken.Valid &&
-		!(control.ActiveApplicationID.Int64 == scope.app.ID && control.ActiveRequestID == options.ownerRequestID &&
-			control.ActiveClaimToken == options.ownerToken):
+		(control.ActiveApplicationID.Int64 != scope.app.ID || control.ActiveRequestID != options.ownerRequestID ||
+			control.ActiveClaimToken != options.ownerToken):
 		if control.ActiveApplicationID.Int64 != scope.app.ID {
 			return none, ErrReplayDenied
 		}

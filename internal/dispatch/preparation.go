@@ -5,19 +5,24 @@ import (
 	"errors"
 	"time"
 
-	"github.com/jackc/pgx/v5"
-	"github.com/jackc/pgx/v5/pgconn"
-	"github.com/jackc/pgx/v5/pgtype"
 	"hello/internal/database/repository"
 	"hello/internal/database/sqlc"
 	"hello/internal/kafka"
+
+	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgconn"
+	"github.com/jackc/pgx/v5/pgtype"
 )
 
 var (
+	// ErrAdmissionEnvelope reports a send envelope mismatching the accepted campaign.
 	ErrAdmissionEnvelope = errors.New("send envelope does not match accepted campaign")
-	ErrAdmissionHeld     = errors.New("campaign preparation is held")
-	ErrAdmissionState    = errors.New("campaign preparation requires reconciliation")
-	ErrAdmissionTarget   = errors.New("unsupported campaign targets")
+	// ErrAdmissionHeld reports held campaign preparation.
+	ErrAdmissionHeld = errors.New("campaign preparation is held")
+	// ErrAdmissionState reports preparation requiring reconciliation.
+	ErrAdmissionState = errors.New("campaign preparation requires reconciliation")
+	// ErrAdmissionTarget reports unsupported campaign targets.
+	ErrAdmissionTarget = errors.New("unsupported campaign targets")
 )
 
 // PreparationResult distinguishes unknown terminal audience from a known empty

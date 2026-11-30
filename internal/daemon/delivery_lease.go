@@ -6,9 +6,10 @@ import (
 	"errors"
 	"time"
 
+	"hello/internal/runloop"
+
 	"github.com/jackc/pgx/v5/pgtype"
 	"github.com/jackc/pgx/v5/pgxpool"
-	"hello/internal/runloop"
 )
 
 var errDeliveryLease = errors.New("delivery runtime lease unavailable")

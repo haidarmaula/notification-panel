@@ -10,7 +10,7 @@ import (
 // /api/v1/profile and PATCH /api/v1/profile/password. The caller's middleware
 // chain must include the JWT middleware that sets the staff identity, or
 // every handler answers 401.
-func (m *ProfileModule) RegisterRoutes(mux *http.ServeMux) {
+func (m *Module) RegisterRoutes(mux *http.ServeMux) {
 	const prefix = "/api/v1/profile"
 
 	use := middleware.Chain(m.middlewares...)

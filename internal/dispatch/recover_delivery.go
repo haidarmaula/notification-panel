@@ -4,8 +4,9 @@ import (
 	"context"
 	"math"
 
-	"github.com/jackc/pgx/v5/pgtype"
 	"hello/internal/database/sqlc"
+
+	"github.com/jackc/pgx/v5/pgtype"
 )
 
 // RecoverDelivery fails a pending delivery that can no longer be submitted.

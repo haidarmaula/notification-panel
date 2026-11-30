@@ -20,8 +20,8 @@ func TestProcessCancellationInterruptsFullOutputPipes(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			defer reader.Close()
-			defer writer.Close()
+			defer func() { _ = reader.Close() }()
+			defer func() { _ = writer.Close() }()
 			fd := int(writer.Fd())
 			if err := syscall.SetNonblock(fd, true); err != nil {
 				t.Fatal(err)
@@ -40,7 +40,7 @@ func TestProcessCancellationInterruptsFullOutputPipes(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			defer other.Close()
+			defer func() { _ = other.Close() }()
 			out, diag := other, writer
 			args := []string{"invalid"}
 			if help {

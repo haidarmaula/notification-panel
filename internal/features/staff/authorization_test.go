@@ -5,13 +5,14 @@ import (
 	"errors"
 	"testing"
 
+	"hello/internal/authz"
+	"hello/internal/database/sqlc"
+	"hello/internal/features/staff/mocks"
+
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgtype"
 	"github.com/stretchr/testify/mock"
 	"github.com/stretchr/testify/require"
-	"hello/internal/authz"
-	"hello/internal/database/sqlc"
-	"hello/internal/features/staff/mocks"
 )
 
 type authorityFunc func(context.Context, int64) (sqlc.GetStaffAuthorityRow, error)

@@ -8,9 +8,10 @@ import (
 	"math/rand/v2"
 	"time"
 
-	"github.com/jackc/pgx/v5"
 	"hello/internal/database/sqlc"
 	"hello/internal/kafka"
+
+	"github.com/jackc/pgx/v5"
 )
 
 // Transactor supplies transactions owned and completed by dispatch operations.
@@ -28,6 +29,7 @@ type Publisher interface {
 // Outcome distinguishes idle or held polls from published or deferred outbox work.
 type Outcome string
 
+// Outbox drain outcomes; values are operational evidence.
 const (
 	Idle      Outcome = "idle"
 	Held      Outcome = "held"

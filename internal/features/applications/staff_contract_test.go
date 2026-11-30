@@ -127,7 +127,7 @@ func TestStaffBusinessWireContracts(t *testing.T) {
 	for name, typ := range types {
 		t.Run(name, func(t *testing.T) { check(t, name, typ) })
 	}
-	t.Run("profile matches staff projection", func(t *testing.T) { check(t, "Staff", profile.ProfileResponse{}) })
+	t.Run("profile matches staff projection", func(t *testing.T) { check(t, "Staff", profile.Response{}) })
 	var checked int
 	for _, operations := range spec.Paths {
 		for _, operation := range operations {

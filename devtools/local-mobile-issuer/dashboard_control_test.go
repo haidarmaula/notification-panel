@@ -40,7 +40,7 @@ func TestDashboardNewQRDoesNotRevokePairedDeviceSession(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		defer response.Body.Close()
+		defer func() { _ = response.Body.Close() }()
 		var envelope struct{ Data map[string]string }
 		if err := json.NewDecoder(response.Body).Decode(&envelope); err != nil || response.StatusCode != 200 || !strings.HasPrefix(envelope.Data["qr_svg"], "<svg") {
 			t.Fatal("expected a dashboard pairing QR")
@@ -111,7 +111,7 @@ func TestDashboardPublicQRUsesConfiguredPublicOrigin(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		defer response.Body.Close()
+		defer func() { _ = response.Body.Close() }()
 		if response.StatusCode != want {
 			t.Fatalf("pair status %d, want %d", response.StatusCode, want)
 		}
@@ -150,7 +150,7 @@ func TestDashboardPublicQRUsesConfiguredPublicOrigin(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer response.Body.Close()
+	defer func() { _ = response.Body.Close() }()
 	if response.StatusCode != http.StatusBadRequest {
 		t.Fatal("public QR must be refused when no public origin is configured")
 	}
@@ -186,7 +186,7 @@ func TestLoopbackIssuerWithControlSocketServesPublicEnrollment(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer response.Body.Close()
+	defer func() { _ = response.Body.Close() }()
 	var envelope struct {
 		Data struct {
 			Link   string `json:"link"`
@@ -215,7 +215,7 @@ func TestLoopbackIssuerWithControlSocketServesPublicEnrollment(t *testing.T) {
 	if err := json.NewDecoder(session.Body).Decode(&issued); err != nil {
 		t.Fatal(err)
 	}
-	session.Body.Close()
+	_ = session.Body.Close()
 	request, _ := http.NewRequest("POST", "http://127.0.0.1:18191/v1/origin", strings.NewReader(`{"app_id":"`+cfg.AppID+`"}`))
 	request.Header.Set("Authorization", "Bearer "+issued.Data.Credential)
 	request.Header.Set("Content-Type", "application/json")
@@ -223,7 +223,7 @@ func TestLoopbackIssuerWithControlSocketServesPublicEnrollment(t *testing.T) {
 	if err != nil || origin.StatusCode != 200 {
 		t.Fatal("loopback issuer must assert an enrollment origin for the paired credential")
 	}
-	origin.Body.Close()
+	_ = origin.Body.Close()
 }
 
 func TestServeLoopbackControlFlagWiring(t *testing.T) {
@@ -265,7 +265,7 @@ func TestServeLoopbackControlFlagWiring(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer response.Body.Close()
+	defer func() { _ = response.Body.Close() }()
 	var envelope struct {
 		Data struct {
 			Origin string `json:"origin"`

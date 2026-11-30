@@ -1,11 +1,11 @@
 package profile
 
-// ProfileResponse is the wire shape of GET/PATCH /api/v1/profile.
+// Response is the wire shape of GET/PATCH /api/v1/profile.
 //
 // CreatedAt and UpdatedAt are RFC3339 strings formatted by the handler, not
 // time.Time; the wire format matches encoding/json's time.Time output. Both
 // are always populated.
-type ProfileResponse struct {
+type Response struct {
 	ID       int64  `json:"id"`
 	RoleID   int64  `json:"role_id"`
 	RoleName string `json:"role_name"`

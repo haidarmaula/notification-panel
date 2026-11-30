@@ -16,10 +16,10 @@ func TestProfileJSONHandlersRequireJSONMediaType(t *testing.T) {
 	for _, endpoint := range []struct {
 		name string
 		path string
-		hit  func(*ProfileHandler, http.ResponseWriter, *http.Request)
+		hit  func(*Handler, http.ResponseWriter, *http.Request)
 	}{
-		{name: "update profile", path: "/api/v1/profile", hit: (*ProfileHandler).UpdateProfile},
-		{name: "update password", path: "/api/v1/profile/password", hit: (*ProfileHandler).UpdatePassword},
+		{name: "update profile", path: "/api/v1/profile", hit: (*Handler).UpdateProfile},
+		{name: "update password", path: "/api/v1/profile/password", hit: (*Handler).UpdatePassword},
 	} {
 		for _, mediaType := range []struct {
 			name  string
@@ -84,7 +84,7 @@ func TestToProfileResponseFormatsTimestamps(t *testing.T) {
 }
 
 func TestRegisterRoutesPaths(t *testing.T) {
-	m := &ProfileModule{handler: NewProfileHandler(nil)}
+	m := &Module{handler: NewProfileHandler(nil)}
 	mux := http.NewServeMux()
 	m.RegisterRoutes(mux)
 	for _, tc := range []struct {

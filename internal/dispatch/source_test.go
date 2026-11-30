@@ -1,9 +1,10 @@
 package dispatch
 
 import (
+	"testing"
+
 	"github.com/jackc/pgx/v5/pgtype"
 	"github.com/stretchr/testify/require"
-	"testing"
 )
 
 func TestSourceManifestRejectsIncompleteOrAmbiguousIdentity(t *testing.T) {

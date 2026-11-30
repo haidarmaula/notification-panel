@@ -11,7 +11,7 @@ package staff
 
 // Response is the wire shape of every staff read endpoint. CreatedAt and
 // UpdatedAt are RFC3339 strings formatted by the handler. The field set
-// matches profile.ProfileResponse today; the two are declared separately so
+// matches profile.Response today; the two are declared separately so
 // they can diverge deliberately.
 type Response struct {
 	ID       int64  `json:"id"`

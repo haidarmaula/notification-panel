@@ -6,19 +6,23 @@ import (
 	"errors"
 	"time"
 
+	"hello/internal/database/sqlc"
+
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgtype"
-	"hello/internal/database/sqlc"
 )
 
 var (
+	// ErrQuarantineSource reports an unapproved send log source or conflicting evidence.
 	ErrQuarantineSource = errors.New("send log source is not approved or evidence conflicts")
-	ErrQuarantineInput  = errors.New("invalid send quarantine evidence")
+	// ErrQuarantineInput reports invalid send quarantine evidence.
+	ErrQuarantineInput = errors.New("invalid send quarantine evidence")
 )
 
 // QuarantineReason is an allowlisted admission failure class, never raw error text.
 type QuarantineReason string
 
+// Allowlisted admission failure classes; values are persisted evidence.
 const (
 	InvalidEnvelope    QuarantineReason = "invalid_envelope"
 	AcceptanceMismatch QuarantineReason = "acceptance_mismatch"

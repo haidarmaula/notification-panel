@@ -7,10 +7,11 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/jackc/pgx/v5"
-	"github.com/stretchr/testify/require"
 	"hello/internal/authz"
 	"hello/internal/features/staff"
+
+	"github.com/jackc/pgx/v5"
+	"github.com/stretchr/testify/require"
 )
 
 func TestEveryHandlerMapsAuthorizationErrors(t *testing.T) {

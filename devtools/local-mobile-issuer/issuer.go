@@ -26,8 +26,9 @@ import (
 	"time"
 	"unicode/utf8"
 
-	"github.com/golang-jwt/jwt/v5"
 	"hello/internal/jsonobject"
+
+	"github.com/golang-jwt/jwt/v5"
 )
 
 const (
@@ -281,7 +282,7 @@ func validUUID(value string) bool {
 			}
 			continue
 		}
-		if !((char >= '0' && char <= '9') || (char >= 'a' && char <= 'f')) {
+		if (char < '0' || char > '9') && (char < 'a' || char > 'f') {
 			return false
 		}
 	}
@@ -325,7 +326,7 @@ func runPairingServer(cfg issuerConfig, address, qrAPI string, lan *lanPairing, 
 	if err != nil {
 		return err
 	}
-	defer listener.Close()
+	defer func() { _ = listener.Close() }()
 	issuer := "http://" + listener.Addr().String()
 	if lan != nil {
 		server.TLSConfig = lan.tls

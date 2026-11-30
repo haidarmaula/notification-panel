@@ -5,10 +5,11 @@ import (
 	"errors"
 	"testing"
 
+	"hello/internal/database/sqlc"
+
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgtype"
 	"github.com/stretchr/testify/require"
-	"hello/internal/database/sqlc"
 )
 
 type appAuthorityFunc func(context.Context, sqlc.GetApplicationAuthorityParams) (sqlc.GetApplicationAuthorityRow, error)

@@ -6,7 +6,6 @@ import (
 	"log/slog"
 	"time"
 
-	"github.com/jackc/pgx/v5/pgxpool"
 	"hello/internal/database/sqlc"
 	"hello/internal/deployment"
 	"hello/internal/dispatch"
@@ -15,6 +14,8 @@ import (
 	"hello/internal/onboarding"
 	"hello/internal/runloop"
 	"hello/internal/scheduler"
+
+	"github.com/jackc/pgx/v5/pgxpool"
 )
 
 var (

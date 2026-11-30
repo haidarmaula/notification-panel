@@ -9,7 +9,6 @@ import (
 	"io"
 	"time"
 
-	"github.com/jackc/pgx/v5/pgxpool"
 	"hello/internal/deployment"
 	"hello/internal/dispatch"
 	"hello/internal/jsonobject"
@@ -17,6 +16,8 @@ import (
 	"hello/internal/observability"
 	"hello/internal/runloop"
 	"hello/internal/scheduler"
+
+	"github.com/jackc/pgx/v5/pgxpool"
 )
 
 // ErrConfiguration contains no credential, path or decoder details.
@@ -100,13 +101,13 @@ func loadPolicy(role deployment.Component, reader io.Reader,
 	if err != nil {
 		return nil, ErrConfiguration
 	}
-	switch {
-	case mode == "admission_only":
+	switch mode {
+	case "admission_only":
 		cfg.admission = dispatch.KafkaAdmissionConfig{Brokers: cfg.broker.Brokers, GroupID: groupID, SourceID: cfg.source.ID, ClusterID: cfg.source.ClusterID, Topic: cfg.source.Topic, Incarnation: cfg.source.Incarnation, PartitionCount: cfg.source.PartitionCount, TLS: cfg.broker.TLS, SASL: cfg.broker.SASL}
 		if cfg.admission.Validate() != nil {
 			return nil, ErrConfiguration
 		}
-	case mode == "delivery_only":
+	case "delivery_only":
 		cfg.delivery, err = parseDelivery(deliveryPolicy)
 		if err != nil {
 			return nil, ErrConfiguration

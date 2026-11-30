@@ -5,12 +5,13 @@ import (
 	"errors"
 	"time"
 
-	"github.com/jackc/pgx/v5"
 	"hello/internal/audit"
 	"hello/internal/database/repository"
 	"hello/internal/database/sqlc"
 	"hello/internal/middleware"
 	"hello/internal/token"
+
+	"github.com/jackc/pgx/v5"
 )
 
 // ReplayRecoveryReport retains acknowledged cleanup progress on partial failure.

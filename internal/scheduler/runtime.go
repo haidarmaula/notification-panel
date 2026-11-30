@@ -8,11 +8,12 @@ import (
 	"log/slog"
 	"time"
 
-	"github.com/jackc/pgx/v5/pgxpool"
 	"hello/internal/database/sqlc"
 	"hello/internal/dispatch"
 	"hello/internal/features/applications"
 	"hello/internal/runloop"
+
+	"github.com/jackc/pgx/v5/pgxpool"
 )
 
 // Config is read once; intervals are polling policy, not delivery SLOs.

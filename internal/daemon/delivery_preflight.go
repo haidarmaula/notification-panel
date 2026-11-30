@@ -9,9 +9,10 @@ import (
 	"net/url"
 	"time"
 
-	"github.com/jackc/pgx/v5/pgxpool"
 	"hello/internal/deployment"
 	"hello/internal/observability"
+
+	"github.com/jackc/pgx/v5/pgxpool"
 )
 
 const (

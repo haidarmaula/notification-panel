@@ -9,8 +9,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/stretchr/testify/require"
 	"hello/internal/kafka"
+
+	"github.com/stretchr/testify/require"
 )
 
 type admissionReaderFixture struct {

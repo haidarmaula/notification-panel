@@ -9,8 +9,9 @@ import (
 	"testing/synctest"
 	"time"
 
-	"github.com/jackc/pgx/v5/pgtype"
 	"hello/internal/fcm"
+
+	"github.com/jackc/pgx/v5/pgtype"
 )
 
 func pollID(id byte) pgtype.UUID {

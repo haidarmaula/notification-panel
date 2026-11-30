@@ -6,17 +6,20 @@ import (
 	"slices"
 	"time"
 
-	"github.com/jackc/pgx/v5"
-	"github.com/jackc/pgx/v5/pgtype"
 	"hello/internal/audit"
 	"hello/internal/database/sqlc"
 	"hello/internal/kafka"
 	"hello/internal/middleware"
 	"hello/internal/token"
+
+	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgtype"
 )
 
+// ErrReplayPublicationUnconfirmed reports a replay publication needing reconciliation.
 var ErrReplayPublicationUnconfirmed = errors.New("replay publication requires reconciliation")
 
+// Replay publication dispositions; values are operational evidence.
 const (
 	ReplayPublished          ReplayDisposition = "published"
 	ReplayPublishUnconfirmed ReplayDisposition = "publish_unconfirmed"
