@@ -5,7 +5,6 @@ import (
 	"context"
 	"errors"
 	"slices"
-	"time"
 
 	"hello/internal/database/sqlc"
 	"hello/internal/kafka"
