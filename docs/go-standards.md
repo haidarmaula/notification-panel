@@ -50,6 +50,20 @@ Four chi traits are library-specific and must not be copied into this applicatio
 - chi middleware signatures: the repository keeps its own middleware stack;
   `func(http.Handler) http.Handler` applies only where a chi router is used.
 
+## Readability (newcomer test)
+
+- Write code as if you're a newcomer to the codebase. If a reader must read a
+  passage twice, make it clearer before presenting it. The `google-go-style`
+  skill distills the Google Go style guide used for this judgment.
+- Answer every deliberate surprise with a one-line WHY comment at that spot;
+  verify the claim against the implementation first. Make implicit contracts
+  explicit at the call site; name constants by role; prefer closure capture
+  over threading parameters; extract functions only when it reduces reading
+  load. See `docs/analysis/readability-plan.md` for the active refactor plan.
+- Readability batches are behavior-preserving: frozen contracts and sanitized
+  error strings stay verbatim. Bad design revealed during a batch is recorded
+  in `code-review.md` as a separate open finding, never smuggled into the batch.
+
 ## Values and generated code
 
 - Nil slices are valid internal zero values; allocate maps before writes. Define
