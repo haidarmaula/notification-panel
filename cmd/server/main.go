@@ -32,6 +32,12 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 )
 
+const (
+	startupTimeout = 15 * time.Second
+	shutdownGrace  = 10 * time.Second
+	shutdownForce  = 5 * time.Second
+)
+
 func main() { os.Exit(run()) }
 
 func run() int {
@@ -59,10 +65,10 @@ func run() int {
 func runServer(ctx context.Context, cfg *config.ServerConfig) (err error) {
 	db, err := openDatabase(ctx, cfg)
 	if err != nil {
+		if ctx.Err() != nil {
+			return nil
+		}
 		return err
-	}
-	if db == nil {
-		return nil
 	}
 	defer func() {
 		// An uncooperative handler still owns its dependencies. The process
@@ -97,16 +103,18 @@ func runServer(ctx context.Context, cfg *config.ServerConfig) (err error) {
 	output := observability.BoundedOutput(os.Stderr, state.Dropped)
 	logger := slog.New(slog.NewJSONHandler(output, nil)).With("component", "server")
 	return state.Run(ctx, cfg.Monitoring, db, logger, func(ctx context.Context) error {
-		var handler http.Handler = http.HandlerFunc(middleware.NewCORSMiddleware(cfg.CORSAllowedOrigins)(mux.ServeHTTP))
+		cors := middleware.NewCORSMiddleware(cfg.CORSAllowedOrigins)
+		var handler http.Handler = cors(mux.ServeHTTP)
 		var listener net.Listener
+		var listenErr error
 		if cfg.Gateway != nil {
-			listener, err = cfg.Gateway.Listener.Listen(ctx)
+			listener, listenErr = cfg.Gateway.Listener.Listen(ctx)
 			handler = cfg.Gateway.ProtectHandler(mux, handler)
 		} else {
 			var lc net.ListenConfig
-			listener, err = lc.Listen(ctx, "tcp", cfg.ListenAddress)
+			listener, listenErr = lc.Listen(ctx, "tcp", cfg.ListenAddress)
 		}
-		if err != nil {
+		if listenErr != nil {
 			return errors.New("server listener startup failed")
 		}
 		logger.InfoContext(ctx, "public API listener started")
@@ -115,14 +123,14 @@ func runServer(ctx context.Context, cfg *config.ServerConfig) (err error) {
 			return serveHTTP(ctx, listener,
 				observability.Access(handler, state.Observe),
 				state.TransportLog(),
-				10*time.Second, 5*time.Second)
+				shutdownGrace, shutdownForce)
 		}
 		digest, ok := cfg.RuntimePolicyHash(mobileHash)
 		if !ok {
 			return serve(ctx)
 		}
-		heartbeat, err := onboarding.SharedRuntimeHeartbeat(ctx, db, logger, "SERVER", digest)
-		if err != nil {
+		heartbeat, hbErr := onboarding.SharedRuntimeHeartbeat(ctx, db, logger, "SERVER", digest)
+		if hbErr != nil {
 			_ = listener.Close()
 			return errors.New("server runtime lease startup failed")
 		}
@@ -133,24 +141,20 @@ func runServer(ctx context.Context, cfg *config.ServerConfig) (err error) {
 	})
 }
 
-// openDatabase bounds pool startup by a timeout. Cancellation during startup
-// is a clean exit (nil, nil), not a failure.
+// openDatabase bounds pool startup by startupTimeout.
 func openDatabase(ctx context.Context, cfg *config.ServerConfig) (*pgxpool.Pool, error) {
-	startup, stopStartup := context.WithTimeout(ctx, 15*time.Second)
+	startup, stopStartup := context.WithTimeout(ctx, startupTimeout)
 	defer stopStartup()
 	db, err := cfg.OpenDatabase(startup)
 	if err != nil {
-		if ctx.Err() != nil {
-			return nil, nil
-		}
 		return nil, errors.New("server database startup failed")
 	}
 	return db, nil
 }
 
-// buildOnboardingService translates configured profiles into domain settings
-// and wires the protected provisioner client. The returned cleanup closes
-// that client at server shutdown; both are nil when onboarding is off.
+// buildOnboardingService wires the protected provisioner client and the
+// onboarding service. The returned cleanup closes that client at server
+// shutdown; both are nil when onboarding is off.
 func buildOnboardingService(cfg *config.ServerConfig, queries *sqlc.Queries, db *pgxpool.Pool) (*applications.OnboardingService, func(), error) {
 	if cfg.Onboarding == nil {
 		return nil, nil, nil
@@ -163,8 +167,24 @@ func buildOnboardingService(cfg *config.ServerConfig, queries *sqlc.Queries, db 
 	if err != nil {
 		return nil, nil, errors.New("invalid onboarding provisioner configuration")
 	}
-	profiles := make([]applications.OnboardingProfile, 0, len(cfg.Onboarding.Profiles))
-	for _, profile := range cfg.Onboarding.Profiles {
+	service, err := applications.NewOnboardingService(queries, db, applications.OnboardingSettings{
+		FingerprintKey:        cfg.Onboarding.FingerprintKey,
+		FingerprintKeyVersion: cfg.Onboarding.FingerprintKeyVersion,
+		Profiles:              onboardingProfiles(cfg.Onboarding.Profiles),
+		Stager:                stager,
+	})
+	if err != nil {
+		stager.Close()
+		return nil, nil, errors.New("invalid onboarding setup configuration")
+	}
+	return service, stager.Close, nil
+}
+
+// onboardingProfiles translates configured enrollment profiles into domain
+// settings, copying identifier slices so config stays immutable.
+func onboardingProfiles(configured []onboarding.ProfilePolicy) []applications.OnboardingProfile {
+	profiles := make([]applications.OnboardingProfile, 0, len(configured))
+	for _, profile := range configured {
 		mapped := applications.OnboardingProfile{
 			Profile: onboarding.Profile{
 				ID:        profile.ID,
@@ -181,17 +201,7 @@ func buildOnboardingService(cfg *config.ServerConfig, queries *sqlc.Queries, db 
 		}
 		profiles = append(profiles, mapped)
 	}
-	service, err := applications.NewOnboardingService(queries, db, applications.OnboardingSettings{
-		FingerprintKey:        cfg.Onboarding.FingerprintKey,
-		FingerprintKeyVersion: cfg.Onboarding.FingerprintKeyVersion,
-		Profiles:              profiles,
-		Stager:                stager,
-	})
-	if err != nil {
-		stager.Close()
-		return nil, nil, errors.New("invalid onboarding setup configuration")
-	}
-	return service, stager.Close, nil
+	return profiles
 }
 
 // registerMobileRoutes loads and hashes the mobile policy for the runtime
