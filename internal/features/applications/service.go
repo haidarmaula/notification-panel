@@ -7,15 +7,17 @@ import (
 	"strconv"
 	"time"
 
-	"github.com/jackc/pgx/v5"
-	"github.com/jackc/pgx/v5/pgconn"
-	"github.com/jackc/pgx/v5/pgtype"
 	"hello/internal/audit"
 	"hello/internal/authz"
 	"hello/internal/database/repository"
 	"hello/internal/database/sqlc"
+
+	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgconn"
+	"github.com/jackc/pgx/v5/pgtype"
 )
 
+// Transactor begins the transactions that own application writes.
 type Transactor interface {
 	BeginTx(context.Context, pgx.TxOptions) (pgx.Tx, error)
 }
@@ -30,6 +32,7 @@ type Service struct {
 	promotion scheduleCursor
 }
 
+// NewService returns a Service bound to q and db, which must be non-nil.
 func NewService(q sqlc.Querier, db Transactor) *Service {
 	if q == nil || db == nil {
 		panic("applications: queries and transactor are required")

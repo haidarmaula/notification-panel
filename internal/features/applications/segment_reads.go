@@ -6,11 +6,12 @@ import (
 	"net/http"
 	"strconv"
 
-	"github.com/jackc/pgx/v5"
-	"github.com/jackc/pgx/v5/pgtype"
 	"hello/internal/authz"
 	"hello/internal/database/sqlc"
 	"hello/pkg/response"
+
+	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgtype"
 )
 
 var (
@@ -95,6 +96,7 @@ func readSegmentID(r *http.Request) (int64, error) {
 	return id, nil
 }
 
+// ListSegments serves GET /api/v1/apps/{app_id}/segments.
 func (h *Handler) ListSegments(w http.ResponseWriter, r *http.Request) {
 	id, err := pathID(r)
 	if err != nil {
@@ -118,6 +120,7 @@ func (h *Handler) ListSegments(w http.ResponseWriter, r *http.Request) {
 	response.JSON(w, http.StatusOK, result, "success")
 }
 
+// GetSegment serves GET /api/v1/apps/{app_id}/segments/{segment_id}.
 func (h *Handler) GetSegment(w http.ResponseWriter, r *http.Request) {
 	id, err := pathID(r)
 	if err != nil {
@@ -141,6 +144,7 @@ func (h *Handler) GetSegment(w http.ResponseWriter, r *http.Request) {
 	response.JSON(w, http.StatusOK, segmentDTO(row), "success")
 }
 
+// ListSegmentMembers serves GET /api/v1/apps/{app_id}/segments/{segment_id}/members.
 func (h *Handler) ListSegmentMembers(w http.ResponseWriter, r *http.Request) {
 	id, err := pathID(r)
 	if err != nil {

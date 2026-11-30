@@ -1,5 +1,6 @@
-// Package applications manages provisioning registry metadata and explicit staff
-// grants. It does not activate projects or scope the legacy business pipeline.
+// Package applications manages the provisioning registry, explicit staff
+// grants and the application-scoped business routes (users, segments,
+// campaigns, templates, uploads, audit) behind current-DB authority checks.
 package applications
 
 import (
@@ -10,23 +11,36 @@ import (
 	"unicode"
 	"unicode/utf8"
 
-	"github.com/jackc/pgx/v5/pgtype"
 	"hello/internal/database/sqlc"
+
+	"github.com/jackc/pgx/v5/pgtype"
 )
 
 var (
-	ErrInvalidKey           = errors.New("invalid application key")
-	ErrInvalidName          = errors.New("invalid application name")
-	ErrInvalidID            = errors.New("invalid application id")
-	ErrInvalidStaffID       = errors.New("invalid staff id")
-	ErrInvalidPagination    = errors.New("invalid pagination")
-	ErrKeyExists            = errors.New("application key already exists")
-	ErrStaffNotFound        = errors.New("staff user not found")
-	ErrStaffInactive        = errors.New("staff user is inactive")
-	ErrGrantNotFound        = errors.New("application grant not found")
-	ErrInvalidPrecondition  = errors.New("invalid precondition")
+	// ErrInvalidKey reports an application key outside the allowed pattern.
+	ErrInvalidKey = errors.New("invalid application key")
+	// ErrInvalidName reports an empty, overlong or control-character name.
+	ErrInvalidName = errors.New("invalid application name")
+	// ErrInvalidID reports an absent or invalid application UUID.
+	ErrInvalidID = errors.New("invalid application id")
+	// ErrInvalidStaffID reports an absent or invalid staff identifier.
+	ErrInvalidStaffID = errors.New("invalid staff id")
+	// ErrInvalidPagination reports page/limit outside the allowed bounds.
+	ErrInvalidPagination = errors.New("invalid pagination")
+	// ErrKeyExists reports an application key collision.
+	ErrKeyExists = errors.New("application key already exists")
+	// ErrStaffNotFound reports an absent grant target.
+	ErrStaffNotFound = errors.New("staff user not found")
+	// ErrStaffInactive reports a deactivated grant target.
+	ErrStaffInactive = errors.New("staff user is inactive")
+	// ErrGrantNotFound reports an absent staff grant.
+	ErrGrantNotFound = errors.New("application grant not found")
+	// ErrInvalidPrecondition reports a malformed or conflicting HTTP precondition.
+	ErrInvalidPrecondition = errors.New("invalid precondition")
+	// ErrPreconditionRequired reports a mutation without a required precondition.
 	ErrPreconditionRequired = errors.New("precondition required")
-	ErrPreconditionFailed   = errors.New("precondition failed")
+	// ErrPreconditionFailed reports a precondition mismatch against the current revision.
+	ErrPreconditionFailed = errors.New("precondition failed")
 )
 var keyPattern = regexp.MustCompile(`^[a-z][a-z0-9-]{1,61}[a-z0-9]$`)
 
@@ -109,13 +123,18 @@ func (c Preconditions) validate(allowCreate bool) error {
 	}
 	return nil
 }
+
+// ApplicationETag builds the strong concurrency tag for an application row.
 func ApplicationETag(app sqlc.Application) string {
 	return fmt.Sprintf(`"app:%s:%d"`, app.PublicID.String(), app.Revision)
 }
+
+// GrantETag builds the strong concurrency tag for a grant under a verified application.
 func GrantETag(app sqlc.Application, g sqlc.ApplicationStaffGrant) string {
 	return GrantETagForID(app.PublicID, g)
 }
 
+// GrantResult carries a grant and whether it was newly created.
 type GrantResult struct {
 	Grant   sqlc.ApplicationStaffGrant
 	Created bool

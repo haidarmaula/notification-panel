@@ -7,13 +7,14 @@ import (
 	"net/http"
 	"strconv"
 
-	"github.com/jackc/pgx/v5"
-	"github.com/jackc/pgx/v5/pgtype"
 	"hello/internal/audit"
 	"hello/internal/authz"
 	"hello/internal/database/sqlc"
 	"hello/internal/httprequest"
 	"hello/pkg/response"
+
+	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgtype"
 )
 
 var (
@@ -127,6 +128,7 @@ func campaignPath(r *http.Request) (pgtype.UUID, int64, error) {
 	return id, campaignID, err
 }
 
+// ListCampaigns serves GET /api/v1/apps/{app_id}/campaigns.
 func (h *Handler) ListCampaigns(w http.ResponseWriter, r *http.Request) {
 	id, err := pathID(r)
 	if err != nil {
@@ -150,6 +152,7 @@ func (h *Handler) ListCampaigns(w http.ResponseWriter, r *http.Request) {
 	response.JSON(w, http.StatusOK, result, "success")
 }
 
+// GetCampaign serves GET /api/v1/apps/{app_id}/campaigns/{campaign_id}.
 func (h *Handler) GetCampaign(w http.ResponseWriter, r *http.Request) {
 	id, campaignID, err := campaignPath(r)
 	if err != nil {
@@ -175,6 +178,7 @@ func (h *Handler) GetCampaign(w http.ResponseWriter, r *http.Request) {
 	}{campaignSummaryFor(row.ID, row.Status, row.Title), row.Body, templateID, row.TemplateName, row.Targets}, "success")
 }
 
+// MutateCampaign serves PUT and DELETE /api/v1/apps/{app_id}/campaigns/{campaign_id}.
 func (h *Handler) MutateCampaign(w http.ResponseWriter, r *http.Request) {
 	id, campaignID, err := campaignPath(r)
 	if err != nil {

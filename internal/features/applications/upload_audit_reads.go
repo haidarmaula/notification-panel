@@ -6,11 +6,12 @@ import (
 	"net/http"
 	"strconv"
 
-	"github.com/jackc/pgx/v5"
-	"github.com/jackc/pgx/v5/pgtype"
 	"hello/internal/authz"
 	"hello/internal/database/sqlc"
 	"hello/pkg/response"
+
+	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgtype"
 )
 
 var (
@@ -81,6 +82,7 @@ func projectReadPage(r *http.Request) (pgtype.UUID, userReadPage, error) {
 	return id, page, err
 }
 
+// ListUploadBatches serves GET /api/v1/apps/{app_id}/uploads.
 func (h *Handler) ListUploadBatches(w http.ResponseWriter, r *http.Request) {
 	id, page, err := projectReadPage(r)
 	if err != nil {
@@ -99,6 +101,7 @@ func (h *Handler) ListUploadBatches(w http.ResponseWriter, r *http.Request) {
 	response.JSON(w, http.StatusOK, result, "success")
 }
 
+// ListUploadRows serves GET /api/v1/apps/{app_id}/uploads/{batch_id}/rows.
 func (h *Handler) ListUploadRows(w http.ResponseWriter, r *http.Request) {
 	id, page, err := projectReadPage(r)
 	if err != nil {
@@ -122,6 +125,7 @@ func (h *Handler) ListUploadRows(w http.ResponseWriter, r *http.Request) {
 	response.JSON(w, http.StatusOK, result, "success")
 }
 
+// ListProjectAudit serves GET /api/v1/apps/{app_id}/audit-logs.
 func (h *Handler) ListProjectAudit(w http.ResponseWriter, r *http.Request) {
 	id, page, err := projectReadPage(r)
 	if err != nil {

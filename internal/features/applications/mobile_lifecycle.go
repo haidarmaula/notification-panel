@@ -6,14 +6,17 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/jackc/pgx/v5/pgtype"
 	"hello/internal/httprequest"
 	"hello/internal/installation"
 	"hello/pkg/response"
+
+	"github.com/jackc/pgx/v5/pgtype"
 )
 
 type mobileLifecycle struct{ runtime *installation.Runtime }
 
+// RegisterMobileLifecycle mounts the public mobile installation, refresh and
+// logout routes served by the installation runtime.
 func RegisterMobileLifecycle(mux *http.ServeMux, runtime *installation.Runtime) {
 	h := mobileLifecycle{runtime: runtime}
 	mux.HandleFunc("POST /api/v1/apps/{app_id}/mobile/installations", h.serve)

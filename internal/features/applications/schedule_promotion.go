@@ -4,9 +4,10 @@ import (
 	"context"
 	"time"
 
-	"github.com/jackc/pgx/v5/pgtype"
 	"hello/internal/database/repository"
 	"hello/internal/database/sqlc"
+
+	"github.com/jackc/pgx/v5/pgtype"
 )
 
 // PromoteSchedule is a bounded internal scheduler transaction. False means no

@@ -6,13 +6,14 @@ import (
 	"net/http"
 	"strconv"
 
-	"github.com/jackc/pgx/v5"
-	"github.com/jackc/pgx/v5/pgtype"
 	"hello/internal/audit"
 	"hello/internal/authz"
 	"hello/internal/database/sqlc"
 	"hello/internal/httprequest"
 	"hello/pkg/response"
+
+	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgtype"
 )
 
 var errCampaignReference = errors.New("campaign reference not found")
@@ -143,6 +144,7 @@ func campaignReferenceError(err error) error {
 	return err
 }
 
+// CreateCampaignDraft serves POST /api/v1/apps/{app_id}/campaigns.
 func (h *Handler) CreateCampaignDraft(w http.ResponseWriter, r *http.Request) {
 	id, err := pathID(r)
 	if err != nil {

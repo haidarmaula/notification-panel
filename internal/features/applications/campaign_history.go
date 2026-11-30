@@ -5,10 +5,11 @@ import (
 	"net/http"
 	"strconv"
 
-	"github.com/jackc/pgx/v5/pgtype"
 	"hello/internal/authz"
 	"hello/internal/database/sqlc"
 	"hello/pkg/response"
+
+	"github.com/jackc/pgx/v5/pgtype"
 )
 
 type deliveryDTO struct {
@@ -81,6 +82,7 @@ func deliveryPagination(r *http.Request) (deliveryReadPage, error) {
 	return p, nil
 }
 
+// ListCampaignDeliveries serves GET /api/v1/apps/{app_id}/campaigns/{campaign_id}/deliveries.
 func (h *Handler) ListCampaignDeliveries(w http.ResponseWriter, r *http.Request) {
 	id, campaignID, err := campaignPathID(r)
 	if err != nil {
@@ -108,6 +110,7 @@ func (h *Handler) ListCampaignDeliveries(w http.ResponseWriter, r *http.Request)
 	response.JSON(w, http.StatusOK, result, "success")
 }
 
+// ListCampaignReads serves GET /api/v1/apps/{app_id}/campaigns/{campaign_id}/reads.
 func (h *Handler) ListCampaignReads(w http.ResponseWriter, r *http.Request) {
 	id, campaignID, err := campaignPathID(r)
 	if err != nil {

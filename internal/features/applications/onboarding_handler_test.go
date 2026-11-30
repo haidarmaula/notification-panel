@@ -8,8 +8,9 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/jackc/pgx/v5/pgtype"
 	"hello/internal/onboarding"
+
+	"github.com/jackc/pgx/v5/pgtype"
 )
 
 const onboardingTestID = "11111111-1111-4111-8111-111111111111"

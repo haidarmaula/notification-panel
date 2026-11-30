@@ -2,11 +2,12 @@ package applications
 
 import (
 	"crypto/tls"
-	"github.com/stretchr/testify/require"
 	"hello/internal/installation"
 	"net/http/httptest"
 	"testing"
 	"time"
+
+	"github.com/stretchr/testify/require"
 )
 
 func TestReceiptClientUsesAuthenticatedTransport(t *testing.T) {

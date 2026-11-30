@@ -7,12 +7,13 @@ import (
 	"strconv"
 	"time"
 
-	"github.com/jackc/pgx/v5/pgtype"
 	"hello/internal/dispatch"
 	"hello/internal/httprequest"
 	"hello/internal/installation"
 	"hello/internal/receipt"
 	"hello/pkg/response"
+
+	"github.com/jackc/pgx/v5/pgtype"
 )
 
 // RegisterMobileReceipts enables the endpoint for applications with explicit

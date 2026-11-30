@@ -10,9 +10,10 @@ import (
 	"regexp"
 	"strings"
 
-	"github.com/jackc/pgx/v5/pgtype"
 	"hello/internal/onboarding"
 	"hello/pkg/response"
+
+	"github.com/jackc/pgx/v5/pgtype"
 )
 
 const onboardingPath = "/api/v1/admin/apps/"
@@ -235,6 +236,7 @@ func (h *OnboardingHandler) Release(w http.ResponseWriter, r *http.Request) {
 	})
 }
 
+// Hold serves POST /api/v1/admin/apps/{app_id}/onboarding/dispatch/hold.
 func (h *OnboardingHandler) Hold(w http.ResponseWriter, r *http.Request) {
 	beginOnboardingResponse(w)
 	id, preconditions, ok := onboardingMutationInput(w, r)

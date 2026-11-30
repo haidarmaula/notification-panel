@@ -15,10 +15,13 @@ type Module struct {
 	middlewares []middleware.Middleware
 }
 
+// NewModule wires the registry handler and current-DB authority checker.
 func NewModule(q *sqlc.Queries, db Transactor, middlewares ...middleware.Middleware) *Module {
 	return &Module{handler: NewHandler(NewService(q, db)), permissions: authz.New(repository.NewStaffUserRepository(q)), middlewares: middlewares}
 }
 
+// RegisterRoutes mounts the admin registry and app-scoped business routes,
+// each behind its current-DB permission and a no-store cache policy.
 func (m *Module) RegisterRoutes(mux *http.ServeMux) {
 	const prefix = "/api/v1/apps"
 	use := middleware.Chain(m.middlewares...)

@@ -6,11 +6,12 @@ import (
 	"net/http"
 	"strconv"
 
-	"github.com/jackc/pgx/v5"
-	"github.com/jackc/pgx/v5/pgtype"
 	"hello/internal/authz"
 	"hello/internal/database/sqlc"
 	"hello/pkg/response"
+
+	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgtype"
 )
 
 var (
@@ -155,6 +156,7 @@ func readUserID(r *http.Request) (int64, error) {
 	return id, nil
 }
 
+// ListUsers serves GET /api/v1/apps/{app_id}/users.
 func (h *Handler) ListUsers(w http.ResponseWriter, r *http.Request) {
 	id, err := pathID(r)
 	if err != nil {
@@ -178,6 +180,7 @@ func (h *Handler) ListUsers(w http.ResponseWriter, r *http.Request) {
 	response.JSON(w, http.StatusOK, result, "success")
 }
 
+// GetUser serves GET /api/v1/apps/{app_id}/users/{user_id}.
 func (h *Handler) GetUser(w http.ResponseWriter, r *http.Request) {
 	id, err := pathID(r)
 	if err != nil {
@@ -201,6 +204,7 @@ func (h *Handler) GetUser(w http.ResponseWriter, r *http.Request) {
 	response.JSON(w, http.StatusOK, userDTO(row), "success")
 }
 
+// ListUserDevices serves GET /api/v1/apps/{app_id}/users/{user_id}/devices.
 func (h *Handler) ListUserDevices(w http.ResponseWriter, r *http.Request) {
 	id, err := pathID(r)
 	if err != nil {

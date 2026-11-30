@@ -6,8 +6,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/stretchr/testify/require"
 	"hello/internal/database/sqlc"
+
+	"github.com/stretchr/testify/require"
 )
 
 type dueScheduleQueries struct {

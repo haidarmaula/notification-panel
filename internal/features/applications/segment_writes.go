@@ -6,15 +6,16 @@ import (
 	"net/http"
 	"strings"
 
-	"github.com/jackc/pgx/v5"
-	"github.com/jackc/pgx/v5/pgconn"
-	"github.com/jackc/pgx/v5/pgtype"
 	"hello/internal/audit"
 	"hello/internal/authz"
 	"hello/internal/database/repository"
 	"hello/internal/database/sqlc"
 	"hello/internal/httprequest"
 	"hello/pkg/response"
+
+	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgconn"
+	"github.com/jackc/pgx/v5/pgtype"
 )
 
 var (
@@ -152,6 +153,7 @@ func (s *Service) changeSegmentMember(ctx context.Context, id pgtype.UUID, segme
 	})
 }
 
+// WriteSegment serves POST, PUT and DELETE on /api/v1/apps/{app_id}/segments.
 func (h *Handler) WriteSegment(w http.ResponseWriter, r *http.Request) {
 	id, err := pathID(r)
 	if err != nil {
@@ -208,6 +210,7 @@ func (h *Handler) WriteSegment(w http.ResponseWriter, r *http.Request) {
 	response.JSON(w, status, segmentDTO(row), "success")
 }
 
+// WriteSegmentMember serves PUT and DELETE on a segment member route.
 func (h *Handler) WriteSegmentMember(w http.ResponseWriter, r *http.Request) {
 	id, err := pathID(r)
 	if err != nil {

@@ -9,15 +9,18 @@ import (
 	"strings"
 	"time"
 
-	"github.com/jackc/pgx/v5/pgtype"
 	"hello/internal/authz"
 	"hello/internal/database/sqlc"
 	"hello/internal/httprequest"
 	"hello/pkg/response"
+
+	"github.com/jackc/pgx/v5/pgtype"
 )
 
+// Handler serves the registry, grant and application-scoped business endpoints.
 type Handler struct{ service *Service }
 
+// NewHandler returns a Handler backed by service, which must be non-nil.
 func NewHandler(service *Service) *Handler {
 	if service == nil {
 		panic("applications: service is required")
@@ -165,6 +168,8 @@ func badBody(w http.ResponseWriter) { response.JSON(w, 400, nil, "invalid reques
 
 // ListGranted and GetGranted expose metadata only after current membership checks.
 func (h *Handler) ListGranted(w http.ResponseWriter, r *http.Request) { h.list(w, r, false) }
+
+// ListManaged serves GET /api/v1/admin/apps.
 func (h *Handler) ListManaged(w http.ResponseWriter, r *http.Request) { h.list(w, r, true) }
 func (h *Handler) list(w http.ResponseWriter, r *http.Request, managed bool) {
 	allowed := []string{"page", "limit"}
@@ -210,7 +215,11 @@ func (h *Handler) list(w http.ResponseWriter, r *http.Request, managed bool) {
 	}
 	response.JSON(w, 200, listDTO[applicationDTO]{items, data.Total, page, limit}, "success")
 }
+
+// GetGranted serves GET /api/v1/apps/{app_id}.
 func (h *Handler) GetGranted(w http.ResponseWriter, r *http.Request) { h.detail(w, r, false) }
+
+// GetManaged serves GET /api/v1/admin/apps/{app_id}.
 func (h *Handler) GetManaged(w http.ResponseWriter, r *http.Request) { h.detail(w, r, true) }
 func (h *Handler) detail(w http.ResponseWriter, r *http.Request, managed bool) {
 	id, err := pathID(r)
@@ -235,6 +244,8 @@ func (h *Handler) detail(w http.ResponseWriter, r *http.Request, managed bool) {
 	w.Header().Set("ETag", ApplicationETag(app))
 	response.JSON(w, 200, appDTO(app), "success")
 }
+
+// Create serves POST /api/v1/admin/apps.
 func (h *Handler) Create(w http.ResponseWriter, r *http.Request) {
 	if _, err := query(r); err != nil {
 		writeError(w, err)
@@ -264,6 +275,8 @@ func (h *Handler) Create(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Location", "/api/v1/admin/apps/"+app.PublicID.String())
 	response.JSON(w, 201, appDTO(app), "application created")
 }
+
+// Rename serves PATCH /api/v1/admin/apps/{app_id}.
 func (h *Handler) Rename(w http.ResponseWriter, r *http.Request) {
 	id, err := pathID(r)
 	if err != nil {
@@ -297,6 +310,8 @@ func (h *Handler) Rename(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("ETag", ApplicationETag(app))
 	response.JSON(w, 200, appDTO(app), "success")
 }
+
+// ListGrants serves GET /api/v1/admin/apps/{app_id}/staff-grants.
 func (h *Handler) ListGrants(w http.ResponseWriter, r *http.Request) {
 	id, err := pathID(r)
 	if err != nil {
@@ -324,6 +339,8 @@ func (h *Handler) ListGrants(w http.ResponseWriter, r *http.Request) {
 	}
 	response.JSON(w, 200, listDTO[grantDTO]{items, data.Total, page, limit}, "success")
 }
+
+// GetGrant serves GET /api/v1/admin/apps/{app_id}/staff-grants/{staff_id}.
 func (h *Handler) GetGrant(w http.ResponseWriter, r *http.Request) {
 	id, err := pathID(r)
 	if err != nil {
@@ -347,6 +364,8 @@ func (h *Handler) GetGrant(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("ETag", GrantETagForID(id, g))
 	response.JSON(w, 200, grantView(id, g), "success")
 }
+
+// EnableGrant serves PUT /api/v1/admin/apps/{app_id}/staff-grants/{staff_id}.
 func (h *Handler) EnableGrant(w http.ResponseWriter, r *http.Request) {
 	id, err := pathID(r)
 	if err != nil {
@@ -390,6 +409,8 @@ func (h *Handler) EnableGrant(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("ETag", GrantETagForID(id, data.Grant))
 	response.JSON(w, status, grantView(id, data.Grant), "success")
 }
+
+// RevokeGrant serves DELETE /api/v1/admin/apps/{app_id}/staff-grants/{staff_id}.
 func (h *Handler) RevokeGrant(w http.ResponseWriter, r *http.Request) {
 	id, err := pathID(r)
 	if err != nil {

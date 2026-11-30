@@ -6,13 +6,14 @@ import (
 	"net/http"
 	"strconv"
 
-	"github.com/jackc/pgx/v5"
-	"github.com/jackc/pgx/v5/pgtype"
 	"hello/internal/audit"
 	"hello/internal/authz"
 	"hello/internal/database/sqlc"
 	"hello/internal/httprequest"
 	"hello/pkg/response"
+
+	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgtype"
 )
 
 var (
@@ -98,6 +99,7 @@ func readTemplateID(r *http.Request) (int64, error) {
 	return value.Int64, nil
 }
 
+// ListTemplates serves GET /api/v1/apps/{app_id}/templates.
 func (h *Handler) ListTemplates(w http.ResponseWriter, r *http.Request) {
 	id, err := pathID(r)
 	if err != nil {
@@ -121,6 +123,7 @@ func (h *Handler) ListTemplates(w http.ResponseWriter, r *http.Request) {
 	response.JSON(w, http.StatusOK, result, "success")
 }
 
+// GetTemplate serves GET /api/v1/apps/{app_id}/templates/{template_id}.
 func (h *Handler) GetTemplate(w http.ResponseWriter, r *http.Request) {
 	id, err := pathID(r)
 	if err != nil {
@@ -144,6 +147,7 @@ func (h *Handler) GetTemplate(w http.ResponseWriter, r *http.Request) {
 	response.JSON(w, http.StatusOK, templateView(row), "success")
 }
 
+// WriteTemplate serves POST and PUT on /api/v1/apps/{app_id}/templates.
 func (h *Handler) WriteTemplate(w http.ResponseWriter, r *http.Request) {
 	id, err := pathID(r)
 	if err != nil {

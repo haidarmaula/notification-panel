@@ -14,21 +14,25 @@ import (
 	"unicode"
 	"unicode/utf8"
 
-	"github.com/google/uuid"
-	"github.com/jackc/pgx/v5"
-	"github.com/jackc/pgx/v5/pgconn"
-	"github.com/jackc/pgx/v5/pgtype"
 	"hello/internal/audit"
 	"hello/internal/authz"
 	"hello/internal/database/sqlc"
 	"hello/internal/fcm"
 	"hello/internal/onboarding"
 	"hello/internal/provisioning"
+
+	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgconn"
+	"github.com/jackc/pgx/v5/pgtype"
 )
 
 var (
+	// ErrOnboardingUnavailable reports missing or invalid protected startup dependencies.
 	ErrOnboardingUnavailable = errors.New("application onboarding unavailable")
-	ErrOnboardingConflict    = errors.New("application onboarding state conflict")
+	// ErrOnboardingConflict reports a state or precondition conflict.
+	ErrOnboardingConflict = errors.New("application onboarding state conflict")
+	// ErrOnboardingRateLimited reports an exceeded onboarding rate budget.
 	ErrOnboardingRateLimited = errors.New("application onboarding rate limit exceeded")
 )
 
@@ -62,6 +66,8 @@ type OnboardingService struct {
 	settings OnboardingSettings
 }
 
+// NewOnboardingService validates the protected startup dependencies and
+// returns a service, or ErrOnboardingUnavailable when any is missing.
 func NewOnboardingService(q sqlc.Querier, db Transactor, settings OnboardingSettings) (*OnboardingService, error) {
 	if q == nil || db == nil || settings.Stager == nil || len(settings.FingerprintKey) != 32 || settings.FingerprintKeyVersion <= 0 || len(settings.Profiles) > 100 {
 		return nil, ErrOnboardingUnavailable
@@ -222,6 +228,8 @@ func (s *OnboardingService) managed(ctx context.Context, id pgtype.UUID) (sqlc.G
 	row, err := s.base.q.GetApplicationOnboarding(ctx, id)
 	return row, appError(err)
 }
+
+// Readiness returns the onboarding readiness snapshot for a managed application.
 func (s *OnboardingService) Readiness(ctx context.Context, id pgtype.UUID) (onboarding.Readiness, error) {
 	row, err := s.managed(ctx, id)
 	if err != nil {
@@ -289,6 +297,8 @@ func (s *OnboardingService) Readiness(ctx context.Context, id pgtype.UUID) (onbo
 	}
 	return result, nil
 }
+
+// Profiles lists the enrollment profiles available to a managed application.
 func (s *OnboardingService) Profiles(ctx context.Context, id pgtype.UUID) ([]onboarding.Profile, error) {
 	if _, err := s.managed(ctx, id); err != nil {
 		return nil, err
@@ -305,6 +315,8 @@ func (s *OnboardingService) Profiles(ctx context.Context, id pgtype.UUID) ([]onb
 	}
 	return results, nil
 }
+
+// Approvals lists the consent approvals recorded for a managed application.
 func (s *OnboardingService) Approvals(ctx context.Context, id pgtype.UUID) ([]onboarding.Approval, error) {
 	row, err := s.managed(ctx, id)
 	if err != nil {
@@ -329,6 +341,8 @@ func (s *OnboardingService) Approvals(ctx context.Context, id pgtype.UUID) ([]on
 	}
 	return results, nil
 }
+
+// Operation returns one onboarding operation's current state.
 func (s *OnboardingService) Operation(ctx context.Context, id, operationID pgtype.UUID) (onboarding.Operation, error) {
 	row, err := s.managed(ctx, id)
 	if err != nil {
@@ -398,6 +412,8 @@ func (s *OnboardingService) mutate(ctx context.Context, id pgtype.UUID, fn func(
 		return fn(ctx, q, app, session, epoch, setup)
 	})
 }
+
+// ConfigureEnrollment stores the enrollment configuration under preconditions.
 func (s *OnboardingService) ConfigureEnrollment(ctx context.Context, id pgtype.UUID, input onboarding.EnrollmentRequest, pre OnboardingPreconditions) (onboarding.Readiness, bool, error) {
 	if _, err := s.managed(ctx, id); err != nil {
 		return onboarding.Readiness{}, false, err
@@ -490,6 +506,9 @@ func (s *OnboardingService) ConfigureEnrollment(ctx context.Context, id pgtype.U
 func uploadCandidateView(c sqlc.ApplicationProviderConfiguration, revision int64) onboarding.Candidate {
 	return onboarding.Candidate{ID: c.ID.String(), State: onboarding.CandidateStored, TargetProjectID: c.TargetProjectID, ServiceAccountEmail: c.ServiceAccountEmail, Revision: strconv.FormatInt(revision, 10)}
 }
+
+// StoreFCM stages FCM credentials under preconditions; credential bodies are
+// never persisted in the operation queue.
 func (s *OnboardingService) StoreFCM(ctx context.Context, id pgtype.UUID, input onboarding.FCMRequest, pre OnboardingPreconditions) (onboarding.Candidate, bool, error) {
 	if _, err := s.managed(ctx, id); err != nil {
 		return onboarding.Candidate{}, false, err
@@ -625,6 +644,7 @@ func (s *OnboardingService) StoreFCM(ctx context.Context, id pgtype.UUID, input 
 	return result, replay, err
 }
 
+// Queue admits an onboarding command under preconditions and returns its operation.
 func (s *OnboardingService) Queue(ctx context.Context, id pgtype.UUID, command OnboardingCommand, pre OnboardingPreconditions) (onboarding.Operation, bool, error) {
 	if _, err := s.managed(ctx, id); err != nil {
 		return onboarding.Operation{}, false, err
@@ -848,6 +868,7 @@ func (s *OnboardingService) Queue(ctx context.Context, id pgtype.UUID, command O
 	return result, replay, err
 }
 
+// Hold places dispatch on hold under preconditions.
 func (s *OnboardingService) Hold(ctx context.Context, id pgtype.UUID, input onboarding.HoldRequest, pre OnboardingPreconditions) (onboarding.Readiness, bool, error) {
 	if _, err := s.managed(ctx, id); err != nil {
 		return onboarding.Readiness{}, false, err

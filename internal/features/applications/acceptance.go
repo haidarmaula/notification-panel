@@ -9,14 +9,15 @@ import (
 	"unicode"
 	"unicode/utf8"
 
-	"github.com/jackc/pgx/v5"
-	"github.com/jackc/pgx/v5/pgtype"
 	"hello/internal/audit"
 	"hello/internal/authz"
 	"hello/internal/database/repository"
 	"hello/internal/database/sqlc"
 	"hello/internal/httprequest"
 	"hello/pkg/response"
+
+	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgtype"
 )
 
 var (
@@ -27,6 +28,7 @@ var (
 	errInvalidSchedule  = errors.New("invalid campaign schedule")
 )
 
+// Acceptance is the wire snapshot of a queued campaign send acceptance.
 type Acceptance struct {
 	ID         string             `json:"id"`
 	Status     string             `json:"status"`
@@ -34,6 +36,7 @@ type Acceptance struct {
 	DeadlineAt pgtype.Timestamptz `json:"deadline_at"`
 }
 
+// ScheduledCampaign is the wire snapshot of a scheduled campaign.
 type ScheduledCampaign struct {
 	ID          string             `json:"id"`
 	Status      string             `json:"status"`
@@ -196,6 +199,7 @@ func (s *Service) AcceptCampaign(ctx context.Context, id pgtype.UUID, campaignID
 	return result, replayed, nil
 }
 
+// ScheduleCampaign schedules a campaign send after authority and schedule validation.
 func (s *Service) ScheduleCampaign(ctx context.Context, id pgtype.UUID, campaignID int64, at time.Time) (ScheduledCampaign, error) {
 	if _, err := authz.NewApplicationAuthorizer(s.q).RequireApplication(ctx, id, authz.NotificationsSchedule); err != nil {
 		return ScheduledCampaign{}, err
@@ -249,6 +253,7 @@ func acceptanceError(w http.ResponseWriter, err error) {
 	writeError(w, err)
 }
 
+// SendCampaign serves POST /api/v1/apps/{app_id}/campaigns/{campaign_id}/send.
 func (h *Handler) SendCampaign(w http.ResponseWriter, r *http.Request) {
 	id, campaignID, err := campaignPath(r)
 	if err != nil {
@@ -276,6 +281,7 @@ func (h *Handler) SendCampaign(w http.ResponseWriter, r *http.Request) {
 	response.JSON(w, http.StatusAccepted, accepted, "campaign accepted")
 }
 
+// ScheduleCampaign serves POST /api/v1/apps/{app_id}/campaigns/{campaign_id}/schedule.
 func (h *Handler) ScheduleCampaign(w http.ResponseWriter, r *http.Request) {
 	id, campaignID, err := campaignPath(r)
 	if err != nil {
