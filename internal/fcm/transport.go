@@ -136,7 +136,13 @@ func (t *guardTransport) RoundTrip(request *http.Request) (*http.Response, error
 	if response.Body == nil {
 		response.Body = http.NoBody
 	}
-	response.Body = &boundedResponse{original: response.Body, reader: io.LimitReader(response.Body, 64*1024+1), record: r, status: response.StatusCode, cancel: cancelWindow}
+	response.Body = &boundedResponse{
+		original: response.Body,
+		reader:   io.LimitReader(response.Body, 64*1024+1),
+		record:   r,
+		status:   response.StatusCode,
+		cancel:   cancelWindow,
+	}
 	return response, nil
 }
 func retime(body io.ReadCloser, deadline time.Time) ([]byte, error) {

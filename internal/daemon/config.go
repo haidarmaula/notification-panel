@@ -20,6 +20,11 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 )
 
+const (
+	minRetryDelayMs = 100
+	maxRetryDelayMs = 300000
+)
+
 // ErrConfiguration contains no credential, path or decoder details.
 var ErrConfiguration = deployment.ErrConfiguration
 
@@ -86,14 +91,18 @@ func loadPolicy(role deployment.Component, reader io.Reader,
 		fields["poll_interval_ms"] = &poll
 		fields["page_size"] = &page
 	}
-	if jsonobject.DecodeOptional(data, fields, map[string]any{"monitoring": &admin}) != nil || retryMin < 100 || retryMax < retryMin || retryMax > 300000 {
+	retryBounded := retryMin >= minRetryDelayMs && retryMax >= retryMin && retryMax <= maxRetryDelayMs
+	if jsonobject.DecodeOptional(data, fields, map[string]any{"monitoring": &admin}) != nil || !retryBounded {
 		return nil, ErrConfiguration
 	}
 	cfg.monitoring, err = observability.ParseAdmin(admin)
 	if err != nil {
 		return nil, ErrConfiguration
 	}
-	cfg.retry = runloop.RetryPolicy{MinimumDelay: time.Duration(retryMin) * time.Millisecond, MaximumDelay: time.Duration(retryMax) * time.Millisecond}
+	cfg.retry = runloop.RetryPolicy{
+		MinimumDelay: time.Duration(retryMin) * time.Millisecond,
+		MaximumDelay: time.Duration(retryMax) * time.Millisecond,
+	}
 	if len(sourceID) != 36 || cfg.source.ID.Scan(sourceID) != nil || cfg.source.ID.String() != sourceID || cfg.source.Validate() != nil {
 		return nil, ErrConfiguration
 	}
@@ -103,7 +112,17 @@ func loadPolicy(role deployment.Component, reader io.Reader,
 	}
 	switch mode {
 	case "admission_only":
-		cfg.admission = dispatch.KafkaAdmissionConfig{Brokers: cfg.broker.Brokers, GroupID: groupID, SourceID: cfg.source.ID, ClusterID: cfg.source.ClusterID, Topic: cfg.source.Topic, Incarnation: cfg.source.Incarnation, PartitionCount: cfg.source.PartitionCount, TLS: cfg.broker.TLS, SASL: cfg.broker.SASL}
+		cfg.admission = dispatch.KafkaAdmissionConfig{
+			Brokers:        cfg.broker.Brokers,
+			GroupID:        groupID,
+			SourceID:       cfg.source.ID,
+			ClusterID:      cfg.source.ClusterID,
+			Topic:          cfg.source.Topic,
+			Incarnation:    cfg.source.Incarnation,
+			PartitionCount: cfg.source.PartitionCount,
+			TLS:            cfg.broker.TLS,
+			SASL:           cfg.broker.SASL,
+		}
 		if cfg.admission.Validate() != nil {
 			return nil, ErrConfiguration
 		}

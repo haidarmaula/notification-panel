@@ -19,6 +19,11 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 )
 
+const (
+	minPoolConnsPerReplica = 2
+	maxPoolConnsPerReplica = 32
+)
+
 // The protected worker policy supplies installation and receipt key rings.
 // Only the FCM credential factory reads a separate managed secret.
 type deliveryConfig struct {
@@ -105,8 +110,9 @@ func parseDelivery(raw json.RawMessage) (*deliveryConfig, error) {
 	}
 	if len(databasePool) > 0 {
 		var budget int32
-		if jsonobject.Decode(databasePool, map[string]any{"max_connections_per_replica": &d.databaseMaxConns, "deployment_connection_budget": &budget}) != nil ||
-			d.databaseMaxConns < 2 || d.databaseMaxConns > 32 || d.databaseMaxConns > budget/d.replicas {
+		poolBounded := d.databaseMaxConns >= minPoolConnsPerReplica && d.databaseMaxConns <= maxPoolConnsPerReplica &&
+			d.databaseMaxConns <= budget/d.replicas
+		if jsonobject.Decode(databasePool, map[string]any{"max_connections_per_replica": &d.databaseMaxConns, "deployment_connection_budget": &budget}) != nil || !poolBounded {
 			return nil, ErrConfiguration
 		}
 	}

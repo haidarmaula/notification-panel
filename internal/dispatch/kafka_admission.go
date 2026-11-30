@@ -22,6 +22,11 @@ import (
 	"github.com/segmentio/kafka-go/sasl"
 )
 
+const (
+	maxGroupIDBytes      = 255
+	maxKafkaMessageBytes = 1 << 20
+)
+
 // ErrAdmissionCheckpoint holds admission until an operator reconciles the
 // broker checkpoint against the reviewed source and retained partition range.
 var ErrAdmissionCheckpoint = errors.New("kafka admission checkpoint requires reconciliation")
@@ -92,11 +97,20 @@ func NewAuthenticatedKafkaAdmission(q *sqlc.Queries, cfg KafkaAdmissionConfig, p
 
 // Validate checks authenticated source/group/transport policy without I/O.
 func (cfg KafkaAdmissionConfig) Validate() error {
-	source := SourceManifest{ID: cfg.SourceID, ClusterID: cfg.ClusterID, Topic: cfg.Topic, Incarnation: cfg.Incarnation, PartitionCount: cfg.PartitionCount}
+	source := SourceManifest{
+		ID:             cfg.SourceID,
+		ClusterID:      cfg.ClusterID,
+		Topic:          cfg.Topic,
+		Incarnation:    cfg.Incarnation,
+		PartitionCount: cfg.PartitionCount,
+	}
 	if source.Validate() != nil {
 		return ErrQuarantineSource
 	}
-	if cfg.TLS == nil || len(cfg.GroupID) < 1 || len(cfg.GroupID) > 255 || !utf8.ValidString(cfg.GroupID) || strings.TrimSpace(cfg.GroupID) != cfg.GroupID || strings.ContainsFunc(cfg.GroupID, unicode.IsControl) {
+	groupIDValid := len(cfg.GroupID) >= 1 && len(cfg.GroupID) <= maxGroupIDBytes &&
+		utf8.ValidString(cfg.GroupID) && strings.TrimSpace(cfg.GroupID) == cfg.GroupID &&
+		!strings.ContainsFunc(cfg.GroupID, unicode.IsControl)
+	if cfg.TLS == nil || !groupIDValid {
 		return kafka.ErrScopedTransport
 	}
 	return (kafka.ScopedProducerConfig{Brokers: cfg.Brokers, Topic: cfg.Topic, TLS: cfg.TLS, SASL: cfg.SASL}).Validate()
@@ -198,7 +212,9 @@ func (r *generationAdmissionReader) approved(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
-	if !source.Active || source.Topic != r.config.Topic || source.ClusterIdentity != r.config.ClusterID || source.TopicIncarnation != r.config.Incarnation {
+	sourceMatches := source.Active && source.Topic == r.config.Topic &&
+		source.ClusterIdentity == r.config.ClusterID && source.TopicIncarnation == r.config.Incarnation
+	if !sourceMatches {
 		return ErrQuarantineSource
 	}
 	return nil
@@ -379,15 +395,23 @@ func (r *generationAdmissionReader) Fetch(ctx context.Context) (AdmissionMessage
 			return AdmissionMessage{}, fetched.err
 		}
 		message := fetched.message
-		if message.Topic != r.config.Topic || message.Partition < 0 || message.Partition > math.MaxInt32 || message.Offset < 0 || message.Offset == math.MaxInt64 {
+		messageInRange := message.Topic == r.config.Topic && message.Partition >= 0 && message.Partition <= math.MaxInt32 &&
+			message.Offset >= 0 && message.Offset != math.MaxInt64
+		if !messageInRange {
 			return AdmissionMessage{}, ErrQuarantineSource
 		}
-		if len(message.Key) > 1<<20 || len(message.Value) > 1<<20 {
+		if len(message.Key) > maxKafkaMessageBytes || len(message.Value) > maxKafkaMessageBytes {
 			return AdmissionMessage{}, ErrQuarantineInput
 		}
-		return AdmissionMessage{Source: SourceMessage{LogSourceID: r.config.SourceID, Topic: message.Topic,
-			Partition: int32(message.Partition), Offset: message.Offset,
-			Key: append([]byte(nil), message.Key...), Payload: append([]byte(nil), message.Value...)},
+		return AdmissionMessage{
+			Source: SourceMessage{
+				LogSourceID: r.config.SourceID,
+				Topic:       message.Topic,
+				Partition:   int32(message.Partition),
+				Offset:      message.Offset,
+				Key:         append([]byte(nil), message.Key...),
+				Payload:     append([]byte(nil), message.Value...),
+			},
 			Acknowledge: func(ctx context.Context) error {
 				if err := ctx.Err(); err != nil {
 					return err

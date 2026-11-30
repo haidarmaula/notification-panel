@@ -148,7 +148,11 @@ func (s *Lifecycle) enroll(ctx context.Context, actor Principal, session *Mobile
 		if err != nil {
 			return err
 		}
-		row, err := q.CreateMobileInstallation(ctx, sqlc.CreateMobileInstallationParams{ApplicationID: actor.ApplicationID, OwnerUserID: actor.UserID, ProofVerifier: verifier[:]})
+		row, err := q.CreateMobileInstallation(ctx, sqlc.CreateMobileInstallationParams{
+			ApplicationID: actor.ApplicationID,
+			OwnerUserID:   actor.UserID,
+			ProofVerifier: verifier[:],
+		})
 		if err != nil {
 			return err
 		}
@@ -187,7 +191,10 @@ func (s *Lifecycle) apply(ctx context.Context, actor Principal, session *MobileS
 		if err := requireLifecycleActor(ctx, q, actor, session); err != nil {
 			return err
 		}
-		row, err := q.LockMobileInstallation(ctx, sqlc.LockMobileInstallationParams{ApplicationID: actor.ApplicationID, PublicID: change.InstallationID})
+		row, err := q.LockMobileInstallation(ctx, sqlc.LockMobileInstallationParams{
+			ApplicationID: actor.ApplicationID,
+			PublicID:      change.InstallationID,
+		})
 		if errors.Is(err, pgx.ErrNoRows) {
 			return ErrNotFound
 		}
@@ -209,7 +216,10 @@ func (s *Lifecycle) apply(ctx context.Context, actor Principal, session *MobileS
 		if change.Operation == SwitchOwner && sameOwner {
 			return ErrTransition
 		}
-		binding, err := q.LockActiveInstallationBinding(ctx, sqlc.LockActiveInstallationBindingParams{ApplicationID: row.ApplicationID, InstallationID: row.ID})
+		binding, err := q.LockActiveInstallationBinding(ctx, sqlc.LockActiveInstallationBindingParams{
+			ApplicationID:  row.ApplicationID,
+			InstallationID: row.ID,
+		})
 		if err != nil && !errors.Is(err, pgx.ErrNoRows) {
 			return err
 		}
@@ -247,7 +257,13 @@ func (s *Lifecycle) apply(ctx context.Context, actor Principal, session *MobileS
 			owner = pgtype.Int8{Int64: actor.UserID, Valid: true}
 			epoch++
 		}
-		updated, err := q.AdvanceMobileInstallation(ctx, sqlc.AdvanceMobileInstallationParams{ApplicationID: row.ApplicationID, ID: row.ID, ExpectedVersion: row.Version, OwnerUserID: owner, OwnerEpoch: epoch})
+		updated, err := q.AdvanceMobileInstallation(ctx, sqlc.AdvanceMobileInstallationParams{
+			ApplicationID:   row.ApplicationID,
+			ID:              row.ID,
+			ExpectedVersion: row.Version,
+			OwnerUserID:     owner,
+			OwnerEpoch:      epoch,
+		})
 		if errors.Is(err, pgx.ErrNoRows) {
 			return ErrVersion
 		}
