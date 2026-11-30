@@ -14,6 +14,13 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 )
 
+const (
+	preparationTimeout     = 30 * time.Second
+	preparationMaxAttempts = 3
+	preparationRetryStep   = 10 * time.Millisecond
+	preparationCleanupWait = time.Second
+)
+
 var (
 	// ErrAdmissionEnvelope reports a send envelope mismatching the accepted campaign.
 	ErrAdmissionEnvelope = errors.New("send envelope does not match accepted campaign")
@@ -61,18 +68,21 @@ func (p *Preparer) Prepare(ctx context.Context, event kafka.ScopedSendRequested)
 	if err := event.Validate(); err != nil {
 		return PreparationResult{}, err
 	}
-	ctx, cancel := context.WithTimeout(ctx, 30*time.Second)
+	ctx, cancel := context.WithTimeout(ctx, preparationTimeout)
 	defer cancel()
-	for attempt := 0; attempt < 3; attempt++ {
+	for attempt := 0; attempt < preparationMaxAttempts; attempt++ {
 		result, err := p.prepareOnce(ctx, event)
 		if err == nil {
 			return result, nil
 		}
+		// Only serialization/deadlock failures retry; preparation does no
+		// external I/O, so a retry cannot duplicate a provider effect.
 		var dbErr *pgconn.PgError
-		if !errors.As(err, &dbErr) || (dbErr.Code != "40001" && dbErr.Code != "40P01") || attempt == 2 {
+		serializable := errors.As(err, &dbErr) && (dbErr.Code == "40001" || dbErr.Code == "40P01")
+		if !serializable || attempt == preparationMaxAttempts-1 {
 			return PreparationResult{}, err
 		}
-		timer := time.NewTimer(time.Duration(attempt+1) * 10 * time.Millisecond)
+		timer := time.NewTimer(time.Duration(attempt+1) * preparationRetryStep)
 		select {
 		case <-ctx.Done():
 			timer.Stop()
@@ -89,7 +99,7 @@ func (p *Preparer) prepareOnce(ctx context.Context, event kafka.ScopedSendReques
 		return PreparationResult{}, err
 	}
 	defer func() {
-		cleanup, cancel := context.WithTimeout(context.Background(), time.Second)
+		cleanup, cancel := context.WithTimeout(context.Background(), preparationCleanupWait)
 		defer cancel()
 		_ = tx.Rollback(cleanup)
 	}()
@@ -117,7 +127,10 @@ func (p *Preparer) prepareOnce(ctx context.Context, event kafka.ScopedSendReques
 	if policyErr != nil && !errors.Is(policyErr, pgx.ErrNoRows) {
 		return PreparationResult{}, policyErr
 	}
-	campaign, err := q.LockPreparationCampaign(ctx, sqlc.LockPreparationCampaignParams{ApplicationID: app.ID, NotificationID: event.NotificationID})
+	campaign, err := q.LockPreparationCampaign(ctx, sqlc.LockPreparationCampaignParams{
+		ApplicationID:  app.ID,
+		NotificationID: event.NotificationID,
+	})
 	if errors.Is(err, pgx.ErrNoRows) {
 		return PreparationResult{}, ErrAdmissionEnvelope
 	}
@@ -127,10 +140,14 @@ func (p *Preparer) prepareOnce(ctx context.Context, event kafka.ScopedSendReques
 	if !acceptedSendMatches(campaign, event) {
 		return PreparationResult{}, ErrAdmissionEnvelope
 	}
-	complete, err := q.GetCompletePreparation(ctx, sqlc.GetCompletePreparationParams{ApplicationID: app.ID, NotificationID: campaign.ID})
+	complete, err := q.GetCompletePreparation(ctx, sqlc.GetCompletePreparationParams{
+		ApplicationID:  app.ID,
+		NotificationID: campaign.ID,
+	})
 	if err == nil {
-		if complete.OriginEpoch != campaign.OriginEpoch || complete.SourceEpoch != campaign.SourceEpoch ||
-			(campaign.Status != "PROCESSING" && campaign.Status != "COMPLETED" && campaign.Status != "FAILED") {
+		markerEpochsMatch := complete.OriginEpoch == campaign.OriginEpoch && complete.SourceEpoch == campaign.SourceEpoch
+		campaignOpen := campaign.Status == "PROCESSING" || campaign.Status == "COMPLETED" || campaign.Status == "FAILED"
+		if !markerEpochsMatch || !campaignOpen {
 			return PreparationResult{}, ErrAdmissionState
 		}
 		return preparationResult(complete), nil
@@ -145,13 +162,20 @@ func (p *Preparer) prepareOnce(ctx context.Context, event kafka.ScopedSendReques
 		return PreparationResult{}, ErrAdmissionState
 	}
 	if campaign.Expired {
-		if err := q.ExpireUnpreparedCampaign(ctx, sqlc.ExpireUnpreparedCampaignParams{ApplicationID: app.ID, NotificationID: campaign.ID}); err != nil {
+		if err := q.ExpireUnpreparedCampaign(ctx, sqlc.ExpireUnpreparedCampaignParams{
+			ApplicationID:  app.ID,
+			NotificationID: campaign.ID,
+		}); err != nil {
 			return PreparationResult{}, err
 		}
 		return PreparationResult{}, tx.Commit(ctx)
 	}
 	hold := func(reason string, cause error) (PreparationResult, error) {
-		if err := q.HoldCampaignPreparation(ctx, sqlc.HoldCampaignPreparationParams{ApplicationID: app.ID, NotificationID: campaign.ID, Reason: pgtype.Text{String: reason, Valid: true}}); err != nil {
+		if err := q.HoldCampaignPreparation(ctx, sqlc.HoldCampaignPreparationParams{
+			ApplicationID:  app.ID,
+			NotificationID: campaign.ID,
+			Reason:         pgtype.Text{String: reason, Valid: true},
+		}); err != nil {
 			return PreparationResult{}, err
 		}
 		if err := tx.Commit(ctx); err != nil {
@@ -168,7 +192,11 @@ func (p *Preparer) prepareOnce(ctx context.Context, event kafka.ScopedSendReques
 	if !policy.CoverageApproved {
 		return hold("audience_not_ready", ErrAdmissionHeld)
 	}
-	counts, err := q.InsertPreparationIntents(ctx, sqlc.InsertPreparationIntentsParams{ApplicationID: app.ID, NotificationID: campaign.ID, PilotCohort: policy.PilotCohort})
+	counts, err := q.InsertPreparationIntents(ctx, sqlc.InsertPreparationIntentsParams{
+		ApplicationID:  app.ID,
+		NotificationID: campaign.ID,
+		PilotCohort:    policy.PilotCohort,
+	})
 	if err != nil {
 		return PreparationResult{}, err
 	}
@@ -178,13 +206,24 @@ func (p *Preparer) prepareOnce(ctx context.Context, event kafka.ScopedSendReques
 	if !counts.Covered {
 		return hold("audience_not_ready", ErrAdmissionHeld)
 	}
-	complete, err = q.CompleteCampaignPreparation(ctx, sqlc.CompleteCampaignPreparationParams{ApplicationID: app.ID, NotificationID: campaign.ID,
-		OriginEpoch: campaign.OriginEpoch, SourceEpoch: campaign.SourceEpoch, ResolvedUsers: counts.ResolvedUsers,
-		EligibleUsers: counts.EligibleUsers, EligibleDevices: counts.EligibleDevices, PilotCohort: policy.PilotCohort})
+	complete, err = q.CompleteCampaignPreparation(ctx, sqlc.CompleteCampaignPreparationParams{
+		ApplicationID:   app.ID,
+		NotificationID:  campaign.ID,
+		OriginEpoch:     campaign.OriginEpoch,
+		SourceEpoch:     campaign.SourceEpoch,
+		ResolvedUsers:   counts.ResolvedUsers,
+		EligibleUsers:   counts.EligibleUsers,
+		EligibleDevices: counts.EligibleDevices,
+		PilotCohort:     policy.PilotCohort,
+	})
 	if err != nil {
 		return PreparationResult{}, err
 	}
-	if err := q.MarkCampaignPrepared(ctx, sqlc.MarkCampaignPreparedParams{ApplicationID: app.ID, NotificationID: campaign.ID, EmptyAudience: counts.EligibleDevices == 0}); err != nil {
+	if err := q.MarkCampaignPrepared(ctx, sqlc.MarkCampaignPreparedParams{
+		ApplicationID:  app.ID,
+		NotificationID: campaign.ID,
+		EmptyAudience:  counts.EligibleDevices == 0,
+	}); err != nil {
 		return PreparationResult{}, err
 	}
 	if err := tx.Commit(ctx); err != nil {
@@ -196,12 +235,10 @@ func (p *Preparer) prepareOnce(ctx context.Context, event kafka.ScopedSendReques
 // acceptedSendMatches is shared by admission and operator inspection so neither
 // can repair a stale envelope or extend immutable acceptance evidence.
 func acceptedSendMatches(campaign sqlc.LockPreparationCampaignRow, event kafka.ScopedSendRequested) bool {
-	if !campaign.OriginEpoch.Valid || !campaign.SourceEpoch.Valid || !campaign.QueuedAt.Valid || !campaign.DeadlineAt.Valid ||
-		campaign.OriginEpoch.String() != event.OriginEpoch || campaign.SourceEpoch.String() != event.SourceEpoch ||
-		!campaign.QueuedAt.Time.Equal(event.RequestedAt) || !campaign.DeadlineAt.Time.Equal(event.DeadlineAt) ||
-		campaign.ScheduledAt.Valid != (event.ScheduledFor != nil) ||
-		(event.ScheduledFor != nil && !campaign.ScheduledAt.Time.Equal(*event.ScheduledFor)) {
-		return false
-	}
-	return true
+	evidencePresent := campaign.OriginEpoch.Valid && campaign.SourceEpoch.Valid && campaign.QueuedAt.Valid && campaign.DeadlineAt.Valid
+	epochsMatch := campaign.OriginEpoch.String() == event.OriginEpoch && campaign.SourceEpoch.String() == event.SourceEpoch
+	timesMatch := campaign.QueuedAt.Time.Equal(event.RequestedAt) && campaign.DeadlineAt.Time.Equal(event.DeadlineAt)
+	scheduleMatch := campaign.ScheduledAt.Valid == (event.ScheduledFor != nil) &&
+		(event.ScheduledFor == nil || campaign.ScheduledAt.Time.Equal(*event.ScheduledFor))
+	return evidencePresent && epochsMatch && timesMatch && scheduleMatch
 }
