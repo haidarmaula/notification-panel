@@ -88,7 +88,9 @@ func run() error {
 			_ = server.Close()
 			return errors.New("dashboard shutdown deadline exceeded")
 		}
-		<-done
+		if err := <-done; err != nil && !errors.Is(err, http.ErrServerClosed) {
+			return errors.New("dashboard listener failed")
+		}
 		return nil
 	}
 }

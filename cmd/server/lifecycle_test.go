@@ -66,7 +66,7 @@ func TestHTTPDrain(t *testing.T) {
 					request <- 0
 					return
 				}
-				resp.Body.Close()
+				_ = resp.Body.Close()
 				request <- resp.StatusCode
 			}()
 			waitFor(t, entered)

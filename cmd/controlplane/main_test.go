@@ -8,8 +8,9 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/jackc/pgx/v5"
 	"hello/internal/database/sqlc"
+
+	"github.com/jackc/pgx/v5"
 )
 
 func TestRejectsPolicyPathOverride(t *testing.T) {

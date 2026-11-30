@@ -17,12 +17,12 @@ func TestHelpNeedsNoDeploymentConfiguration(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer input.Close()
+	defer func() { _ = input.Close() }()
 	output, err := os.CreateTemp(t.TempDir(), "report")
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer output.Close()
+	defer func() { _ = output.Close() }()
 	var diag bytes.Buffer
 	if code := run(context.Background(), []string{"--help"}, input, output, &diag, func(context.Context, dispatch.ReplayRequest, string, bool) (requeue.Session, error) {
 		t.Fatal("help loaded deployment credentials")
@@ -34,7 +34,9 @@ func TestHelpNeedsNoDeploymentConfiguration(t *testing.T) {
 		t.Fatal(err)
 	}
 	var help bytes.Buffer
-	help.ReadFrom(output)
+	if _, err := help.ReadFrom(output); err != nil {
+		t.Fatal(err)
+	}
 	if !strings.Contains(help.String(), "stdin") {
 		t.Fatal("missing command help")
 	}
@@ -44,13 +46,13 @@ func TestCancellationInterruptsIncompleteInput(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer input.Close()
-	defer writer.Close()
+	defer func() { _ = input.Close() }()
+	defer func() { _ = writer.Close() }()
 	output, err := os.CreateTemp(t.TempDir(), "report")
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer output.Close()
+	defer func() { _ = output.Close() }()
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
 	var diag bytes.Buffer

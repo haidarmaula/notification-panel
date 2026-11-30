@@ -35,12 +35,12 @@ func run(args []string) int {
 
 	const usage = "Usage: retention {preview|apply} BATCH_NUMBER"
 	if len(args) == 1 && args[0] == "--help" {
-		fmt.Fprintln(os.Stdout, usage)
+		_, _ = fmt.Fprintln(os.Stdout, usage)
 		return 0
 	}
 	step, apply, ok := parseStep(args)
 	if !ok {
-		fmt.Fprintln(os.Stderr, usage)
+		_, _ = fmt.Fprintln(os.Stderr, usage)
 		return 2
 	}
 	data, err := deployment.Read(deployment.Retention)

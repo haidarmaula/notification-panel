@@ -10,11 +10,12 @@ import (
 	"syscall"
 	"time"
 
-	"github.com/jackc/pgx/v5/pgtype"
 	"hello/internal/database"
 	"hello/internal/deployment"
 	"hello/internal/jsonobject"
 	"hello/internal/runloop"
+
+	"github.com/jackc/pgx/v5/pgtype"
 )
 
 var errPilotRoutePolicy = errors.New("invalid protected pilot route policy")

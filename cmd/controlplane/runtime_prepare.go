@@ -10,7 +10,6 @@ import (
 	"time"
 	"unicode/utf8"
 
-	"github.com/jackc/pgx/v5/pgtype"
 	"hello/internal/daemon"
 	"hello/internal/database"
 	"hello/internal/deployment"
@@ -18,6 +17,8 @@ import (
 	"hello/internal/onboarding"
 	"hello/internal/provisioning"
 	"hello/internal/runloop"
+
+	"github.com/jackc/pgx/v5/pgtype"
 )
 
 const (
@@ -72,27 +73,27 @@ func runRuntimePreparation(mode string) int {
 	defer restore()
 	settingsData, err := deployment.ReadSecret(runtimePreparationSettingsPath)
 	if err != nil {
-		fmt.Fprintln(os.Stderr, "invalid runtime preparation configuration")
+		_, _ = fmt.Fprintln(os.Stderr, "invalid runtime preparation configuration")
 		return 1
 	}
 	settings, err := parseRuntimePreparationSettings(settingsData)
 	if err != nil {
-		fmt.Fprintln(os.Stderr, "invalid runtime preparation configuration")
+		_, _ = fmt.Fprintln(os.Stderr, "invalid runtime preparation configuration")
 		return 1
 	}
 	policyData, err := deployment.ReadSecret(runtimePreparationPolicyPath)
 	if err != nil {
-		fmt.Fprintln(os.Stderr, "invalid runtime preparation policy")
+		_, _ = fmt.Fprintln(os.Stderr, "invalid runtime preparation policy")
 		return 1
 	}
 	policy, err := onboarding.ParseRuntimePolicy(policyData)
 	if err != nil {
-		fmt.Fprintln(os.Stderr, "invalid runtime preparation policy")
+		_, _ = fmt.Fprintln(os.Stderr, "invalid runtime preparation policy")
 		return 1
 	}
 	plan, err := policy.BuildRuntimePlan(settings.applicationID, settings.configurationID, settings.environment, settings.generation)
 	if err != nil {
-		fmt.Fprintln(os.Stderr, "invalid runtime preparation scope")
+		_, _ = fmt.Fprintln(os.Stderr, "invalid runtime preparation scope")
 		return 1
 	}
 	var workerPolicy []byte
@@ -100,14 +101,14 @@ func runRuntimePreparation(mode string) int {
 	if preflight {
 		workerPolicy, evidence, err = readDeliveryPreparationPolicy(plan.Delivery())
 		if err != nil {
-			fmt.Fprintln(os.Stderr, "invalid protected delivery worker policy")
+			_, _ = fmt.Fprintln(os.Stderr, "invalid protected delivery worker policy")
 			return 1
 		}
 	}
 	settings.reservation.PolicySHA256 = sha256.Sum256(policyData)
 	dbConfig, err := deployment.Database(settings.databaseURL, "hello-runtime-preparation")
 	if err != nil || deployment.CheckDatabaseFiles(settings.databaseURL) != nil {
-		fmt.Fprintln(os.Stderr, "invalid runtime preparation database configuration")
+		_, _ = fmt.Fprintln(os.Stderr, "invalid runtime preparation database configuration")
 		return 1
 	}
 	dbConfig.MaxConns, dbConfig.MinConns = 1, 0
@@ -122,47 +123,47 @@ func runRuntimePreparation(mode string) int {
 	defer cancel()
 	pool, err := database.NewWithConfig(ctx, dbConfig)
 	if err != nil {
-		fmt.Fprintln(os.Stderr, "runtime preparation database unavailable")
+		_, _ = fmt.Fprintln(os.Stderr, "runtime preparation database unavailable")
 		return 1
 	}
 	defer pool.Close()
 	reservation, err := onboarding.ReserveRuntime(ctx, pool, plan, settings.reservation)
 	if err != nil {
-		fmt.Fprintln(os.Stderr, "runtime preparation reservation unavailable")
+		_, _ = fmt.Fprintln(os.Stderr, "runtime preparation reservation unavailable")
 		return 1
 	}
 	preparer := onboarding.NewRuntimePreparer(reservation)
 	defer preparer.Close()
 	if preflight {
 		if err := reservation.CheckDeliveryPreflight(ctx, plan.Delivery(), evidence); err != nil {
-			fmt.Fprintln(os.Stderr, "delivery preflight authority unavailable")
+			_, _ = fmt.Fprintln(os.Stderr, "delivery preflight authority unavailable")
 			return 1
 		}
 		if _, err := provisioning.PublishDeliveryPolicy(ctx, settings.applicationID, string(settings.environment),
 			settings.configurationID, settings.generation, workerPolicy); err != nil {
-			fmt.Fprintln(os.Stderr, "delivery policy publication unavailable")
+			_, _ = fmt.Fprintln(os.Stderr, "delivery policy publication unavailable")
 			return 1
 		}
 		if mode == "start-delivery" {
 			if _, err := preparer.StartDelivery(ctx, plan, evidence); err != nil {
-				fmt.Fprintln(os.Stderr, "delivery startup unavailable; retain reservation for reconciliation")
+				_, _ = fmt.Fprintln(os.Stderr, "delivery startup unavailable; retain reservation for reconciliation")
 				return 1
 			}
-			fmt.Fprintln(os.Stdout, "Delivery container running; live readiness must be checked separately")
+			_, _ = fmt.Fprintln(os.Stdout, "Delivery container running; live readiness must be checked separately")
 			return 0
 		}
 		if _, err := preparer.RunDeliveryPreflight(ctx, plan, evidence); err != nil {
-			fmt.Fprintln(os.Stderr, "delivery preflight unavailable; retain reservation for reconciliation")
+			_, _ = fmt.Fprintln(os.Stderr, "delivery preflight unavailable; retain reservation for reconciliation")
 			return 1
 		}
-		fmt.Fprintln(os.Stdout, "Delivery worker policy preflight passed")
+		_, _ = fmt.Fprintln(os.Stdout, "Delivery worker policy preflight passed")
 		return 0
 	}
 	if _, err := preparer.Prepare(ctx, plan); err != nil {
-		fmt.Fprintln(os.Stderr, "runtime preparation unavailable; retain reservation for reconciliation")
+		_, _ = fmt.Fprintln(os.Stderr, "runtime preparation unavailable; retain reservation for reconciliation")
 		return 1
 	}
-	fmt.Fprintln(os.Stdout, "Stopped runtime prepared; enrollment and dispatch remain unchanged")
+	_, _ = fmt.Fprintln(os.Stdout, "Stopped runtime prepared; enrollment and dispatch remain unchanged")
 	return 0
 }
 

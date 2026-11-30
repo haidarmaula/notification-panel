@@ -9,12 +9,13 @@ import (
 	"testing"
 
 	"context"
-	"github.com/jackc/pgx/v5/pgxpool"
-	"github.com/stretchr/testify/require"
 	"hello/internal/config"
 	"hello/internal/database/sqlc"
 	"hello/internal/features/applications"
 	"hello/internal/provisioning"
+
+	"github.com/jackc/pgx/v5/pgxpool"
+	"github.com/stretchr/testify/require"
 )
 
 func TestServerRouteRetirement(t *testing.T) {
