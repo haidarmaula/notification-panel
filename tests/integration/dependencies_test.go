@@ -64,7 +64,7 @@ func TestKafkaProducerRoundTrip(t *testing.T) {
 			defer cancel()
 			startOffset := lastTopicOffset(t, ctx, topic)
 			producer := kafka.NewScopedProducer("127.0.0.1:19092", topic)
-			defer producer.Close()
+			defer func() { _ = producer.Close() }()
 			wantKey := "notification_42"
 			var wantPayload []byte
 			if topic == "notification.send.requested" {
@@ -105,7 +105,7 @@ func TestKafkaProducerRoundTrip(t *testing.T) {
 				Brokers: []string{"127.0.0.1:19092"}, Topic: topic, Partition: 0,
 				MinBytes: 1, MaxBytes: 1_000_000, MaxWait: 100 * time.Millisecond,
 			})
-			defer reader.Close()
+			defer func() { _ = reader.Close() }()
 			require.NoError(t, reader.SetOffset(startOffset))
 			msg, err := reader.ReadMessage(ctx)
 			require.NoError(t, err)
@@ -181,7 +181,7 @@ func lastTopicOffset(t *testing.T, ctx context.Context, topic string) int64 {
 	t.Helper()
 	conn, err := broker.DialLeader(ctx, "tcp", "127.0.0.1:19092", topic, 0)
 	require.NoError(t, err)
-	defer conn.Close()
+	defer func() { _ = conn.Close() }()
 	require.NoError(t, conn.SetDeadline(time.Now().Add(5*time.Second)))
 	offset, err := conn.ReadLastOffset()
 	require.NoError(t, err)

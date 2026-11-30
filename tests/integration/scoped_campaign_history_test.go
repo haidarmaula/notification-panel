@@ -11,10 +11,11 @@ import (
 	"testing"
 	"time"
 
-	"github.com/jackc/pgx/v5/pgtype"
-	"github.com/stretchr/testify/require"
 	"hello/internal/features/applications"
 	"hello/internal/installation"
+
+	"github.com/jackc/pgx/v5/pgtype"
+	"github.com/stretchr/testify/require"
 )
 
 func TestScopedCampaignHistoryModernLedger(t *testing.T) {

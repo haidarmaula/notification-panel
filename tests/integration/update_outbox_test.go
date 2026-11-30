@@ -11,11 +11,12 @@ import (
 	"testing"
 	"time"
 
+	"hello/internal/dispatch"
+	"hello/internal/kafka"
+
 	"github.com/jackc/pgx/v5/pgtype"
 	broker "github.com/segmentio/kafka-go"
 	"github.com/stretchr/testify/require"
-	"hello/internal/dispatch"
-	"hello/internal/kafka"
 )
 
 type updatePublishFunc func(context.Context, []byte) error
@@ -257,7 +258,7 @@ func TestUpdateOutboxPublishesExactBytesToKafka(t *testing.T) {
 	require.NoError(t, err)
 	require.Equal(t, dispatch.Published, outcome)
 	reader := broker.NewReader(broker.ReaderConfig{Brokers: []string{"127.0.0.1:19092"}, Topic: source.Topic, Partition: 0, MinBytes: 1, MaxBytes: 65536, MaxWait: 100 * time.Millisecond})
-	defer reader.Close()
+	defer func() { _ = reader.Close() }()
 	require.NoError(t, reader.SetOffset(start))
 	message, err := reader.ReadMessage(ctx)
 	require.NoError(t, err)

@@ -17,12 +17,13 @@ import (
 	"testing"
 	"time"
 
-	"github.com/golang-jwt/jwt/v5"
-	"github.com/stretchr/testify/require"
 	"hello/internal/database"
 	"hello/internal/database/sqlc"
 	"hello/internal/features/applications"
 	"hello/internal/installation"
+
+	"github.com/golang-jwt/jwt/v5"
+	"github.com/stretchr/testify/require"
 )
 
 // Two independent HTTP clients exercise the generic lifecycle contract against
@@ -35,7 +36,7 @@ func TestMobileConsumersAcrossProjects(t *testing.T) {
 	defer pool.Close()
 	tx, err := pool.Begin(ctx)
 	require.NoError(t, err)
-	defer tx.Rollback(context.Background())
+	defer func() { _ = tx.Rollback(context.Background()) }()
 	_, err = tx.Exec(ctx, "ALTER TABLE applications DROP CONSTRAINT applications_status_check")
 	require.NoError(t, err)
 
@@ -92,7 +93,7 @@ func TestMobileConsumersAcrossProjects(t *testing.T) {
 		r.Header.Set("Authorization", "Bearer "+c.token)
 		response, err := c.client.Do(r)
 		require.NoError(t, err)
-		defer response.Body.Close()
+		defer func() { _ = response.Body.Close() }()
 		data, err := io.ReadAll(response.Body)
 		require.NoError(t, err)
 		require.Equal(t, status, response.StatusCode, string(data))

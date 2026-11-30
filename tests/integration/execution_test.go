@@ -13,13 +13,14 @@ import (
 	"testing"
 	"time"
 
+	"hello/internal/dispatch"
+	"hello/internal/installation"
+	"hello/internal/receipt"
+
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgtype"
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/stretchr/testify/require"
-	"hello/internal/dispatch"
-	"hello/internal/installation"
-	"hello/internal/receipt"
 )
 
 type executionFixture struct {

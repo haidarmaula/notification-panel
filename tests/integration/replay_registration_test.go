@@ -14,12 +14,13 @@ import (
 	"testing"
 	"time"
 
+	"hello/internal/dispatch"
+
 	"github.com/golang-jwt/jwt/v5"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgtype"
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/stretchr/testify/require"
-	"hello/internal/dispatch"
 )
 
 type replayRegistrationFixture struct {

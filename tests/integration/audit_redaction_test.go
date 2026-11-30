@@ -9,8 +9,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/stretchr/testify/require"
 	"hello/internal/database"
+
+	"github.com/stretchr/testify/require"
 )
 
 func TestHistoricalStaffAuditRedaction(t *testing.T) {
@@ -21,7 +22,7 @@ func TestHistoricalStaffAuditRedaction(t *testing.T) {
 	defer pool.Close()
 	tx, err := pool.Begin(ctx)
 	require.NoError(t, err)
-	defer tx.Rollback(context.Background())
+	defer func() { _ = tx.Rollback(context.Background()) }()
 	var actor int64
 	require.NoError(t, tx.QueryRow(ctx, `INSERT INTO staff_users(role_id,name,email,password_hash) SELECT id,'Audit fixture',gen_random_uuid()::text || '@fixture.invalid','fixture-only' FROM roles WHERE name='SUPER_ADMIN' RETURNING id`).Scan(&actor))
 	batch, err := os.ReadFile("../../scripts/sql/redact-staff-audit-batch.sql")
@@ -115,7 +116,7 @@ func TestStaffAuditRedactionSkipsLockedRows(t *testing.T) {
 	}
 	lockTx, err := pool.Begin(ctx)
 	require.NoError(t, err)
-	defer lockTx.Rollback(context.Background())
+	defer func() { _ = lockTx.Rollback(context.Background()) }()
 	_, err = lockTx.Exec(ctx, "SELECT id FROM audit_logs WHERE id=$1 FOR UPDATE", lockedID)
 	require.NoError(t, err)
 	batch, err := os.ReadFile("../../scripts/sql/redact-staff-audit-batch.sql")

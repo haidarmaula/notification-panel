@@ -14,9 +14,10 @@ import (
 	"testing"
 	"time"
 
-	"github.com/stretchr/testify/require"
 	"hello/internal/ingress"
 	"hello/internal/middleware"
+
+	"github.com/stretchr/testify/require"
 )
 
 func TestAuthenticatedGatewayTransport(t *testing.T) {
@@ -69,7 +70,7 @@ func TestAuthenticatedGatewayTransport(t *testing.T) {
 	}
 	resp, err := request(clientFor(cfg))
 	if resp != nil {
-		resp.Body.Close()
+		_ = resp.Body.Close()
 	}
 	require.Error(t, err)
 	auth := cfg.Clone()
@@ -79,7 +80,7 @@ func TestAuthenticatedGatewayTransport(t *testing.T) {
 		resp, err = request(client)
 		require.NoError(t, err)
 		body, err := io.ReadAll(resp.Body)
-		resp.Body.Close()
+		_ = resp.Body.Close()
 		require.NoError(t, err)
 		require.Equal(t, want, resp.StatusCode)
 		if want == 200 {

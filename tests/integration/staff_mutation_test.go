@@ -14,16 +14,17 @@ import (
 	"testing"
 	"time"
 
-	jwtlib "github.com/golang-jwt/jwt/v5"
-	"github.com/jackc/pgx/v5"
-	"github.com/stretchr/testify/require"
-	"golang.org/x/crypto/bcrypt"
 	"hello/internal/database/repository"
 	"hello/internal/database/sqlc"
 	"hello/internal/features/profile"
 	"hello/internal/features/staff"
 	"hello/internal/middleware"
 	"hello/internal/token"
+
+	jwtlib "github.com/golang-jwt/jwt/v5"
+	"github.com/jackc/pgx/v5"
+	"github.com/stretchr/testify/require"
+	"golang.org/x/crypto/bcrypt"
 )
 
 type staffFixtureTransaction struct{ pgx.Tx }
@@ -109,7 +110,7 @@ func TestStaffMutationSerializesRecoveryAuthority(t *testing.T) {
 	// The profile write must recheck its generation after acquiring the user lock.
 	tx, err := pool.Begin(ctx)
 	require.NoError(t, err)
-	defer tx.Rollback(context.Background())
+	defer func() { _ = tx.Rollback(context.Background()) }()
 	_, err = tx.Exec(ctx, `UPDATE staff_users SET role_id=(SELECT id FROM roles WHERE name='VIEWER') WHERE id=$1`, target.id)
 	require.NoError(t, err)
 	answered := make(chan int, 1)
@@ -215,7 +216,7 @@ func TestStaffMutationExpiryRollsBack(t *testing.T) {
 
 			blocker, err := pool.Begin(ctx)
 			require.NoError(t, err)
-			defer blocker.Rollback(context.Background())
+			defer func() { _ = blocker.Rollback(context.Background()) }()
 			path, waitQuery := "/api/v1/profile", "%LockStaffMutationUsers%"
 			if tc.duringWork {
 				// The staff update runs before its required audit INSERT blocks.

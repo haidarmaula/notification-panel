@@ -10,9 +10,10 @@ import (
 	"testing"
 	"time"
 
+	"hello/internal/installation"
+
 	"github.com/jackc/pgx/v5"
 	"github.com/stretchr/testify/require"
-	"hello/internal/installation"
 )
 
 func TestCutoverCoverageScopesUsersInstallationsAndLegacyRows(t *testing.T) {
@@ -33,7 +34,7 @@ func TestCutoverCoverageScopesUsersInstallationsAndLegacyRows(t *testing.T) {
 	require.NoError(t, err)
 	tx, err := f.pool.BeginTx(ctx, pgx.TxOptions{AccessMode: pgx.ReadOnly})
 	require.NoError(t, err)
-	defer tx.Rollback(ctx)
+	defer func() { _ = tx.Rollback(ctx) }()
 	query := strings.ReplaceAll(string(raw), ":'project'", "$1")
 	var payload []byte
 	require.NoError(t, tx.QueryRow(ctx, query, f.project).Scan(&payload))

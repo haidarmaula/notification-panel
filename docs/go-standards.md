@@ -137,6 +137,8 @@ Four chi traits are library-specific and must not be copied into this applicatio
   separate measured rollout. golangci-lint (revive `exported`, goimports,
   errcheck, staticcheck, govet, unused) is enforced by `scripts/ci.sh lint`,
   pinned to v2.15.0: strict for code new relative to main, baseline for the rest.
+  The lint stage includes the `integration` build tag so opt-in test files are
+  covered too; platform-specific files are covered on their native GOOS.
 - Review clarity, correctness, security, concurrency, tests and operational behavior.
   Use parallel agents when an applicable workflow calls for them and independent
   work justifies the cost; avoid duplicated context and reviews.

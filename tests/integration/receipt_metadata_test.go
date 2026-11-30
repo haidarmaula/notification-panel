@@ -11,11 +11,12 @@ import (
 	"testing"
 	"time"
 
+	"hello/internal/dispatch"
+	"hello/internal/receipt"
+
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgtype"
 	"github.com/stretchr/testify/require"
-	"hello/internal/dispatch"
-	"hello/internal/receipt"
 )
 
 func receiptMetadataCount(t *testing.T, ctx context.Context, f executionFixture) int {

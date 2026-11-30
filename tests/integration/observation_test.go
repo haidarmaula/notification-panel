@@ -9,14 +9,15 @@ import (
 	"testing"
 	"time"
 
-	"github.com/golang-jwt/jwt/v5"
-	"github.com/jackc/pgx/v5/pgtype"
-	"github.com/stretchr/testify/require"
 	"hello/internal/database/sqlc"
 	"hello/internal/dispatch"
 	"hello/internal/installation"
 	"hello/internal/kafka"
 	"hello/internal/receipt"
+
+	"github.com/golang-jwt/jwt/v5"
+	"github.com/jackc/pgx/v5/pgtype"
+	"github.com/stretchr/testify/require"
 )
 
 type observationFixture struct {

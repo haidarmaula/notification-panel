@@ -18,10 +18,6 @@ import (
 	"testing"
 	"time"
 
-	"github.com/jackc/pgx/v5"
-	"github.com/jackc/pgx/v5/pgtype"
-	"github.com/jackc/pgx/v5/pgxpool"
-	"github.com/stretchr/testify/require"
 	"hello/internal/database"
 	"hello/internal/database/repository"
 	"hello/internal/database/sqlc"
@@ -29,6 +25,11 @@ import (
 	"hello/internal/installation"
 	"hello/internal/middleware"
 	"hello/internal/token"
+
+	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgtype"
+	"github.com/jackc/pgx/v5/pgxpool"
+	"github.com/stretchr/testify/require"
 )
 
 // A separate schema permits real committed concurrent transactions without
@@ -298,7 +299,7 @@ func TestDurableAcceptance(t *testing.T) {
 			}
 			blocker, err := pool.Begin(ctx)
 			require.NoError(t, err)
-			defer blocker.Rollback(context.Background())
+			defer func() { _ = blocker.Rollback(context.Background()) }()
 			if tc.expire {
 				_, err = blocker.Exec(ctx, "SELECT id FROM notifications WHERE id=$1 FOR UPDATE", id)
 			} else {

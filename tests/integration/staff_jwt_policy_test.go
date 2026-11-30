@@ -11,8 +11,6 @@ import (
 	"testing"
 	"time"
 
-	jwtlib "github.com/golang-jwt/jwt/v5"
-	"github.com/stretchr/testify/require"
 	"hello/internal/database"
 	"hello/internal/database/repository"
 	"hello/internal/database/sqlc"
@@ -20,6 +18,9 @@ import (
 	"hello/internal/features/auth"
 	"hello/internal/middleware"
 	"hello/internal/token"
+
+	jwtlib "github.com/golang-jwt/jwt/v5"
+	"github.com/stretchr/testify/require"
 )
 
 func TestStaffJWTPolicyAPI(t *testing.T) {
@@ -30,7 +31,7 @@ func TestStaffJWTPolicyAPI(t *testing.T) {
 	defer pool.Close()
 	tx, err := pool.Begin(ctx)
 	require.NoError(t, err)
-	defer tx.Rollback(context.Background())
+	defer func() { _ = tx.Rollback(context.Background()) }()
 	q := sqlc.New(tx)
 	const actor int64 = 700001
 	_, err = tx.Exec(ctx, `INSERT INTO staff_users(id,role_id,name,email,password_hash) SELECT $1,id,'JWT fixture','jwt-policy@fixture.invalid','fixture-only' FROM roles WHERE name='ADMIN'`, actor)

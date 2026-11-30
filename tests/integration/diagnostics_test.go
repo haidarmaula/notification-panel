@@ -16,8 +16,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/stretchr/testify/require"
 	"hello/internal/observability"
+
+	"github.com/stretchr/testify/require"
 )
 
 func TestPrivateDiagnostics(t *testing.T) {
@@ -69,7 +70,7 @@ func TestPrivateDiagnostics(t *testing.T) {
 		if err != nil {
 			return 0, ""
 		}
-		defer res.Body.Close()
+		defer func() { _ = res.Body.Close() }()
 		data, err := io.ReadAll(io.LimitReader(res.Body, 1<<20))
 		if err != nil {
 			return 0, ""
@@ -96,7 +97,7 @@ func TestPrivateDiagnostics(t *testing.T) {
 	unauth.Certificates = nil
 	resp, err := makeClient(unauth).Get("https://" + address + "/metrics")
 	if resp != nil {
-		resp.Body.Close()
+		_ = resp.Body.Close()
 	}
 	require.Error(t, err)
 	code, _ := probe("/anything")

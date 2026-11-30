@@ -11,12 +11,13 @@ import (
 	"testing"
 	"time"
 
+	"hello/internal/dispatch"
+	"hello/internal/kafka"
+
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 	broker "github.com/segmentio/kafka-go"
 	"github.com/stretchr/testify/require"
-	"hello/internal/dispatch"
-	"hello/internal/kafka"
 )
 
 var errProjectionHeld = errors.New("delivery projection held")

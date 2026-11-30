@@ -19,9 +19,6 @@ import (
 	"testing"
 	"time"
 
-	"github.com/jackc/pgx/v5"
-	broker "github.com/segmentio/kafka-go"
-	"github.com/stretchr/testify/require"
 	"hello/internal/daemon"
 	"hello/internal/deployment"
 	"hello/internal/dispatch"
@@ -29,6 +26,10 @@ import (
 	"hello/internal/installation"
 	"hello/internal/kafka"
 	"hello/internal/runloop"
+
+	"github.com/jackc/pgx/v5"
+	broker "github.com/segmentio/kafka-go"
+	"github.com/stretchr/testify/require"
 )
 
 func TestSourceOutboxHoldsInactiveRegistration(t *testing.T) {
@@ -251,7 +252,7 @@ func TestSchedulerAndAuthenticatedWorkerComposeDurablePipeline(t *testing.T) {
 		if err != nil {
 			return false
 		}
-		defer res.Body.Close()
+		defer func() { _ = res.Body.Close() }()
 		body, err := io.ReadAll(io.LimitReader(res.Body, 1<<20))
 		return err == nil && res.StatusCode == http.StatusOK &&
 			strings.Contains(string(body), "hello_kafka_group_sample_healthy 1") &&

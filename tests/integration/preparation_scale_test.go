@@ -8,10 +8,11 @@ import (
 	"testing"
 	"time"
 
-	"github.com/stretchr/testify/require"
 	"hello/internal/database/sqlc"
 	"hello/internal/dispatch"
 	"hello/internal/kafka"
+
+	"github.com/stretchr/testify/require"
 )
 
 // This fixture measures the set-wise preparation transaction only, not address

@@ -10,12 +10,13 @@ import (
 	"testing"
 	"time"
 
-	"github.com/jackc/pgx/v5/pgtype"
-	"github.com/stretchr/testify/require"
 	"hello/internal/database/sqlc"
 	"hello/internal/dispatch"
 	"hello/internal/installation"
 	"hello/internal/kafka"
+
+	"github.com/jackc/pgx/v5/pgtype"
+	"github.com/stretchr/testify/require"
 )
 
 func TestAtomicPreparation(t *testing.T) {

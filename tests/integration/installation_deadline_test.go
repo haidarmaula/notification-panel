@@ -8,8 +8,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/stretchr/testify/require"
 	"hello/internal/installation"
+
+	"github.com/stretchr/testify/require"
 )
 
 func TestInstallationDeadlineReleasesBlockedTransaction(t *testing.T) {

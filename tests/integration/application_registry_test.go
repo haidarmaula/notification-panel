@@ -12,16 +12,17 @@ import (
 	"testing"
 	"time"
 
-	"github.com/jackc/pgx/v5"
-	"github.com/jackc/pgx/v5/pgconn"
-	"github.com/jackc/pgx/v5/pgtype"
-	"github.com/stretchr/testify/require"
 	"hello/internal/audit"
 	"hello/internal/database"
 	"hello/internal/database/repository"
 	"hello/internal/database/sqlc"
 	"hello/internal/middleware"
 	"hello/internal/token"
+
+	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgconn"
+	"github.com/jackc/pgx/v5/pgtype"
+	"github.com/stretchr/testify/require"
 )
 
 func TestApplicationRegistryPersistence(t *testing.T) {
@@ -32,7 +33,7 @@ func TestApplicationRegistryPersistence(t *testing.T) {
 	defer pool.Close()
 	tx, err := pool.Begin(ctx)
 	require.NoError(t, err)
-	defer tx.Rollback(context.Background())
+	defer func() { _ = tx.Rollback(context.Background()) }()
 	q := sqlc.New(tx)
 	repo := repository.NewApplicationRepository(q)
 	seedStaff := func(role string) int64 {
@@ -269,12 +270,12 @@ func TestApplicationRegistryLockAndCAS(t *testing.T) {
 	}()
 	first, err := pool.Begin(ctx)
 	require.NoError(t, err)
-	defer first.Rollback(context.Background())
+	defer func() { _ = first.Rollback(context.Background()) }()
 	_, err = repository.NewApplicationRepository(sqlc.New(first)).LockByPublicID(ctx, app.PublicID)
 	require.NoError(t, err)
 	second, err := pool.Begin(ctx)
 	require.NoError(t, err)
-	defer second.Rollback(context.Background())
+	defer func() { _ = second.Rollback(context.Background()) }()
 	_, err = second.Exec(ctx, "SET LOCAL lock_timeout='100ms'")
 	require.NoError(t, err)
 	_, err = repository.NewApplicationRepository(sqlc.New(second)).LockByPublicID(ctx, app.PublicID)
@@ -354,7 +355,7 @@ func TestApplicationRegistryMigrationRoundTrip(t *testing.T) {
 	defer pool.Close()
 	tx, err := pool.Begin(ctx)
 	require.NoError(t, err)
-	defer tx.Rollback(context.Background())
+	defer func() { _ = tx.Rollback(context.Background()) }()
 	rollbackFixtureAfter(t, ctx, tx, 16)
 	up, err := os.ReadFile("../../db/migrations/000016_create_application_registry.up.sql")
 	require.NoError(t, err)

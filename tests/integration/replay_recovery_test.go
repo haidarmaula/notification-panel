@@ -7,8 +7,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/stretchr/testify/require"
 	"hello/internal/dispatch"
+
+	"github.com/stretchr/testify/require"
 )
 
 func seedExpiredReplayClaim(t *testing.T, ctx context.Context, f replayFixture, offset int64) {

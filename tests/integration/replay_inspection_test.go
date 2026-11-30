@@ -9,11 +9,12 @@ import (
 	"testing"
 	"time"
 
-	"github.com/jackc/pgx/v5/pgtype"
-	"github.com/stretchr/testify/require"
 	"hello/internal/database/sqlc"
 	"hello/internal/dispatch"
 	"hello/internal/kafka"
+
+	"github.com/jackc/pgx/v5/pgtype"
+	"github.com/stretchr/testify/require"
 )
 
 func (f replayRegistrationFixture) acceptedEvent(t *testing.T, ctx context.Context) kafka.ScopedSendRequested {

@@ -17,12 +17,13 @@ import (
 	"testing"
 	"time"
 
-	"github.com/jackc/pgx/v5"
-	broker "github.com/segmentio/kafka-go"
-	"github.com/stretchr/testify/require"
 	"hello/internal/dispatch"
 	"hello/internal/kafka"
 	"hello/internal/requeue"
+
+	"github.com/jackc/pgx/v5"
+	broker "github.com/segmentio/kafka-go"
+	"github.com/stretchr/testify/require"
 )
 
 func TestReplayCommandVerifiedTLSAndMTLS(t *testing.T) {
@@ -147,7 +148,7 @@ func TestReplayCommandVerifiedTLSAndMTLS(t *testing.T) {
 	require.NoError(t, f.pool.QueryRow(ctx, "SELECT count(*) FROM notification_replay_attempts").Scan(&count))
 	require.Equal(t, 1, count)
 	reader := broker.NewReader(broker.ReaderConfig{Brokers: []string{"127.0.0.1:19092"}, Topic: topic, Partition: 0, MinBytes: 1, MaxBytes: 1 << 20})
-	defer reader.Close()
+	defer func() { _ = reader.Close() }()
 	message, err := reader.ReadMessage(ctx)
 	require.NoError(t, err)
 	decoded, err := kafka.DecodeScopedSend(message.Key, message.Value)
@@ -155,7 +156,7 @@ func TestReplayCommandVerifiedTLSAndMTLS(t *testing.T) {
 	require.Equal(t, event, decoded)
 	connection, err := broker.DialLeader(ctx, "tcp", "127.0.0.1:19092", topic, 0)
 	require.NoError(t, err)
-	defer connection.Close()
+	defer func() { _ = connection.Close() }()
 	require.NoError(t, connection.SetReadDeadline(time.Now().Add(2*time.Second)))
 	last, err := connection.ReadLastOffset()
 	require.NoError(t, err)

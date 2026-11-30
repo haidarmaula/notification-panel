@@ -7,9 +7,10 @@ import (
 	"testing"
 	"time"
 
+	"hello/internal/dispatch"
+
 	"github.com/jackc/pgx/v5/pgtype"
 	"github.com/stretchr/testify/require"
-	"hello/internal/dispatch"
 )
 
 func TestExecutionDiscoverySkipsHeldLineageAndPagesPastLiveCampaign(t *testing.T) {

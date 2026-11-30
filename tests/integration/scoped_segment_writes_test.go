@@ -12,11 +12,12 @@ import (
 	"testing"
 	"time"
 
-	"github.com/jackc/pgx/v5"
-	"github.com/stretchr/testify/require"
 	"hello/internal/database"
 	"hello/internal/database/sqlc"
 	"hello/internal/features/applications"
+
+	"github.com/jackc/pgx/v5"
+	"github.com/stretchr/testify/require"
 )
 
 // Each service transaction is a savepoint inside an isolated fixture transaction.
@@ -34,7 +35,7 @@ func TestScopedSegmentWrites(t *testing.T) {
 	defer pool.Close()
 	tx, err := pool.Begin(ctx)
 	require.NoError(t, err)
-	defer tx.Rollback(context.Background())
+	defer func() { _ = tx.Rollback(context.Background()) }()
 	exec := func(sql string, args ...any) {
 		t.Helper()
 		_, err := tx.Exec(ctx, sql, args...)

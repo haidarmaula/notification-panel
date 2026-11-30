@@ -15,12 +15,13 @@ import (
 	"testing"
 	"time"
 
+	"hello/internal/features/applications"
+	"hello/internal/installation"
+
 	"github.com/golang-jwt/jwt/v5"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/stretchr/testify/require"
-	"hello/internal/features/applications"
-	"hello/internal/installation"
 )
 
 func lifecycleSessionRuntime(t *testing.T, f executionFixture) (*installation.Runtime, ed25519.PrivateKey, ed25519.PrivateKey) {
@@ -139,7 +140,7 @@ func TestMobileLifecycleRechecksSubjectMapping(t *testing.T) {
 				}
 				blocker, err := f.pool.Begin(ctx)
 				require.NoError(t, err)
-				defer blocker.Rollback(context.Background())
+				defer func() { _ = blocker.Rollback(context.Background()) }()
 				_, err = blocker.Exec(ctx, "SELECT id FROM applications WHERE id=$1 FOR UPDATE", f.app)
 				require.NoError(t, err)
 				result := lifecycleBlockedRequest(t, ctx, f, mux, blocker, token, suffix, body)
@@ -168,7 +169,7 @@ func TestMobileLifecycleExpiresWhileWaitingForInstallation(t *testing.T) {
 	token := lifecycleSessionBearer(t, mobileKey, expires)
 	blocker, err := f.pool.Begin(ctx)
 	require.NoError(t, err)
-	defer blocker.Rollback(context.Background())
+	defer func() { _ = blocker.Rollback(context.Background()) }()
 	_, err = blocker.Exec(ctx, "SELECT id FROM mobile_installations WHERE public_id=$1 FOR UPDATE", f.enrollment.State.PublicID)
 	require.NoError(t, err)
 	result := lifecycleBlockedRequest(t, ctx, f, mux, blocker, token, "/"+f.enrollment.State.PublicID.String()+"/logout",

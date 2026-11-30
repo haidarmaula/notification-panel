@@ -12,15 +12,16 @@ import (
 	"testing"
 	"time"
 
-	"cloud.google.com/go/auth"
-	"github.com/jackc/pgx/v5"
-	"github.com/jackc/pgx/v5/pgxpool"
-	"github.com/stretchr/testify/require"
 	"hello/internal/dispatch"
 	"hello/internal/fcm"
 	"hello/internal/installation"
 	"hello/internal/pushpayload"
 	"hello/internal/receipt"
+
+	"cloud.google.com/go/auth"
+	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgxpool"
+	"github.com/stretchr/testify/require"
 )
 
 type submissionToken func(context.Context) (*auth.Token, error)

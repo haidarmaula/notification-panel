@@ -11,13 +11,14 @@ import (
 	"testing"
 	"time"
 
+	"hello/internal/installation"
+	"hello/internal/pushpayload"
+	"hello/internal/receipt"
+
 	firebase "firebase.google.com/go/v4"
 	"github.com/jackc/pgx/v5/pgtype"
 	"github.com/stretchr/testify/require"
 	"google.golang.org/api/option"
-	"hello/internal/installation"
-	"hello/internal/pushpayload"
-	"hello/internal/receipt"
 )
 
 func TestScopedFCMPayloadAgainstSimulation(t *testing.T) {

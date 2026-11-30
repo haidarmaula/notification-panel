@@ -12,7 +12,6 @@ import (
 	"testing"
 	"time"
 
-	"github.com/stretchr/testify/require"
 	"hello/internal/database"
 	"hello/internal/database/repository"
 	"hello/internal/database/sqlc"
@@ -23,6 +22,8 @@ import (
 	"hello/internal/httprequest"
 	"hello/internal/middleware"
 	"hello/internal/token"
+
+	"github.com/stretchr/testify/require"
 )
 
 func TestJSONRequestLimitsAPI(t *testing.T) {
@@ -33,7 +34,7 @@ func TestJSONRequestLimitsAPI(t *testing.T) {
 	defer pool.Close()
 	tx, err := pool.Begin(ctx)
 	require.NoError(t, err)
-	defer tx.Rollback(context.Background())
+	defer func() { _ = tx.Rollback(context.Background()) }()
 	q := sqlc.New(tx)
 	var actor int64
 	require.NoError(t, tx.QueryRow(ctx, `INSERT INTO staff_users(role_id,name,email,password_hash) SELECT id,'Body fixture',gen_random_uuid()::text || '@fixture.invalid','fixture-only' FROM roles WHERE name='SUPER_ADMIN' RETURNING id`).Scan(&actor))
@@ -143,7 +144,7 @@ func TestJSONRequestLimitsAPI(t *testing.T) {
 		before := snapshot()
 		result, err := client.Do(r)
 		require.NoError(t, err)
-		defer result.Body.Close()
+		defer func() { _ = result.Body.Close() }()
 		data, err := io.ReadAll(result.Body)
 		require.NoError(t, err)
 		require.True(t, <-seen, "client must actually transmit HTTP/1 chunked framing")

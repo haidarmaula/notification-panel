@@ -9,10 +9,11 @@ import (
 	"testing"
 	"time"
 
+	"hello/internal/installation"
+
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgtype"
 	"github.com/stretchr/testify/require"
-	"hello/internal/installation"
 )
 
 func TestKeyInventoryDuringBindingRotation(t *testing.T) {
@@ -52,7 +53,7 @@ func TestKeyInventoryDuringBindingRotation(t *testing.T) {
 	require.NoError(t, err)
 	tx, err := f.pool.BeginTx(ctx, pgx.TxOptions{AccessMode: pgx.ReadOnly})
 	require.NoError(t, err)
-	defer tx.Rollback(ctx)
+	defer func() { _ = tx.Rollback(ctx) }()
 	rows, err := tx.Query(ctx, string(query))
 	require.NoError(t, err)
 	type dependency struct {

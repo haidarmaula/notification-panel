@@ -10,11 +10,12 @@ import (
 	"testing"
 	"time"
 
+	"hello/internal/dispatch"
+	"hello/internal/kafka"
+
 	"github.com/jackc/pgx/v5"
 	broker "github.com/segmentio/kafka-go"
 	"github.com/stretchr/testify/require"
-	"hello/internal/dispatch"
-	"hello/internal/kafka"
 )
 
 type scopedPublishFunc func(context.Context, kafka.ScopedSendRequested) error
@@ -35,7 +36,7 @@ func (f failOutboxCommit) BeginTx(ctx context.Context, opts pgx.TxOptions) (pgx.
 }
 
 func (tx failedOutboxTx) Commit(ctx context.Context) error {
-	_ = tx.Tx.Rollback(ctx) // Crash window: broker ack, no database commit.
+	_ = tx.Rollback(ctx) // Crash window: broker ack, no database commit.
 	return errors.New("injected commit failure")
 }
 
@@ -162,12 +163,12 @@ func TestDurableSendOutbox(t *testing.T) {
 	topic := "notification.send.requested"
 	start := lastTopicOffset(t, ctx, topic)
 	producer := kafka.NewScopedProducer("127.0.0.1:19092", topic)
-	defer producer.Close()
+	defer func() { _ = producer.Close() }()
 	outcome, err = makeDrain(pool, producer).DrainOne(ctx)
 	require.NoError(t, err)
 	require.Equal(t, dispatch.Published, outcome)
 	reader := broker.NewReader(broker.ReaderConfig{Brokers: []string{"127.0.0.1:19092"}, Topic: topic, Partition: 0, MinBytes: 1, MaxBytes: 1_000_000, MaxWait: 100 * time.Millisecond})
-	defer reader.Close()
+	defer func() { _ = reader.Close() }()
 	require.NoError(t, reader.SetOffset(start))
 	message, err := reader.ReadMessage(ctx)
 	require.NoError(t, err)
@@ -181,7 +182,7 @@ func TestDurableSendOutbox(t *testing.T) {
 	// A real refused broker connection also retains work for a future poll.
 	id = seed()
 	refused := kafka.NewScopedProducer("127.0.0.1:1", topic)
-	defer refused.Close()
+	defer func() { _ = refused.Close() }()
 	outcome, err = makeDrain(pool, refused).DrainOne(ctx)
 	require.NoError(t, err)
 	require.Equal(t, dispatch.Deferred, outcome)

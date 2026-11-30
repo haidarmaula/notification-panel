@@ -7,10 +7,11 @@ import (
 	"testing"
 	"time"
 
-	"github.com/jackc/pgx/v5"
-	"github.com/stretchr/testify/require"
 	"hello/internal/database"
 	"hello/internal/database/sqlc"
+
+	"github.com/jackc/pgx/v5"
+	"github.com/stretchr/testify/require"
 )
 
 func TestScopedUserReads(t *testing.T) {
@@ -21,7 +22,7 @@ func TestScopedUserReads(t *testing.T) {
 	defer pool.Close()
 	tx, err := pool.Begin(ctx)
 	require.NoError(t, err)
-	defer tx.Rollback(context.Background())
+	defer func() { _ = tx.Rollback(context.Background()) }()
 	q := sqlc.New(tx)
 
 	id := func(query string, args ...any) int64 {

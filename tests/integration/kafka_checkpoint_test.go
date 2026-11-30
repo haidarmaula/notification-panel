@@ -11,10 +11,11 @@ import (
 	"testing"
 	"time"
 
-	broker "github.com/segmentio/kafka-go"
-	"github.com/stretchr/testify/require"
 	"hello/internal/dispatch"
 	"hello/internal/kafka"
+
+	broker "github.com/segmentio/kafka-go"
+	"github.com/stretchr/testify/require"
 )
 
 // Provision a stopped fixture group explicitly. Startup never installs offsets.

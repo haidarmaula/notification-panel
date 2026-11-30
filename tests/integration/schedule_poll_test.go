@@ -9,11 +9,12 @@ import (
 	"testing"
 	"time"
 
+	"hello/internal/database/sqlc"
+	"hello/internal/features/applications"
+
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgtype"
 	"github.com/stretchr/testify/require"
-	"hello/internal/database/sqlc"
-	"hello/internal/features/applications"
 )
 
 func TestScheduledDiscoverySkipsOldLineageAndKeepsExpiry(t *testing.T) {

@@ -16,13 +16,14 @@ import (
 	"testing"
 	"time"
 
-	"github.com/jackc/pgx/v5/pgtype"
-	broker "github.com/segmentio/kafka-go"
-	"github.com/stretchr/testify/require"
 	"hello/internal/database/sqlc"
 	"hello/internal/dispatch"
 	"hello/internal/installation"
 	"hello/internal/kafka"
+
+	"github.com/jackc/pgx/v5/pgtype"
+	broker "github.com/segmentio/kafka-go"
+	"github.com/stretchr/testify/require"
 )
 
 type brokerPreparationFixture func(context.Context, kafka.ScopedSendRequested) (dispatch.PreparationResult, error)
@@ -114,7 +115,7 @@ func kafkaAdmissionGenerationHandoff(t *testing.T, authenticated bool) {
 		ids[partition] = id
 	}
 	producer := kafka.NewScopedProducer("127.0.0.1:19092", topic)
-	defer producer.Close()
+	defer func() { _ = producer.Close() }()
 	for _, id := range ids {
 		_, err := pool.Exec(ctx, "INSERT INTO notifications(id,application_id,title,body,created_by,status,queued_at,deadline_at,origin_epoch,source_epoch) SELECT $1,$2,'Broker','Body',$3,'QUEUED',clock_timestamp(),clock_timestamp()+interval '1 hour',origin_epoch,source_epoch FROM notification_runtime", id, appID, staffID)
 		require.NoError(t, err)
@@ -129,7 +130,7 @@ func kafkaAdmissionGenerationHandoff(t *testing.T, authenticated bool) {
 	rawTransport := &broker.Transport{DialTimeout: time.Second}
 	defer rawTransport.CloseIdleConnections()
 	writer := &broker.Writer{Addr: broker.TCP("127.0.0.1:19092"), Topic: topic, Balancer: &broker.Hash{}, BatchSize: 1, RequiredAcks: broker.RequireAll, MaxAttempts: 1, Transport: rawTransport}
-	defer writer.Close()
+	defer func() { _ = writer.Close() }()
 	require.NoError(t, writer.WriteMessages(ctx, broker.Message{Key: poisonKey, Value: []byte("malformed")}))
 	entered := make(chan int64, 1)
 	revoked := make(chan struct{})

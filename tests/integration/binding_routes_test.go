@@ -10,15 +10,16 @@ import (
 	"testing"
 	"time"
 
+	"hello/internal/database/sqlc"
+	"hello/internal/dispatch"
+	"hello/internal/fcm"
+	"hello/internal/installation"
+
 	"cloud.google.com/go/auth"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgtype"
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/stretchr/testify/require"
-	"hello/internal/database/sqlc"
-	"hello/internal/dispatch"
-	"hello/internal/fcm"
-	"hello/internal/installation"
 )
 
 func approveFixtureBindings(t *testing.T, ctx context.Context, pool *pgxpool.Pool, app int64) {

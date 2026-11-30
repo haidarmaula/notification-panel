@@ -9,10 +9,11 @@ import (
 	"testing"
 	"time"
 
+	"hello/internal/database"
+
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/stretchr/testify/require"
-	"hello/internal/database"
 )
 
 func TestBusinessApplicationScopeMigration(t *testing.T) {
@@ -38,7 +39,7 @@ func TestBusinessApplicationScopeMigration(t *testing.T) {
 	require.Equal(t, "23514", pgErr.Code)
 	tx, err := pool.BeginTx(ctx, pgx.TxOptions{IsoLevel: pgx.Serializable})
 	require.NoError(t, err)
-	defer tx.Rollback(context.Background())
+	defer func() { _ = tx.Rollback(context.Background()) }()
 	exec := func(sql string, args ...any) { t.Helper(); _, e := tx.Exec(ctx, sql, args...); require.NoError(t, e) }
 	id := func(sql string, args ...any) int64 {
 		t.Helper()

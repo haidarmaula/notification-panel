@@ -16,13 +16,14 @@ import (
 	"testing"
 	"time"
 
+	"hello/internal/dispatch"
+	"hello/internal/installation"
+	"hello/internal/kafka"
+
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgtype"
 	broker "github.com/segmentio/kafka-go"
 	"github.com/stretchr/testify/require"
-	"hello/internal/dispatch"
-	"hello/internal/installation"
-	"hello/internal/kafka"
 )
 
 // The isolated database role puts every pooled daemon connection in this test's schema.

@@ -15,15 +15,16 @@ import (
 	"testing"
 	"time"
 
+	"hello/internal/database"
+	"hello/internal/database/sqlc"
+	"hello/internal/features/applications"
+	"hello/internal/installation"
+
 	"github.com/golang-jwt/jwt/v5"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgtype"
 	"github.com/stretchr/testify/require"
-	"hello/internal/database"
-	"hello/internal/database/sqlc"
-	"hello/internal/features/applications"
-	"hello/internal/installation"
 )
 
 func TestInstallationBindingSchema(t *testing.T) {
@@ -34,7 +35,7 @@ func TestInstallationBindingSchema(t *testing.T) {
 	defer pool.Close()
 	tx, err := pool.Begin(ctx)
 	require.NoError(t, err)
-	defer tx.Rollback(context.Background())
+	defer func() { _ = tx.Rollback(context.Background()) }()
 	id := func(query string, args ...any) int64 {
 		t.Helper()
 		var n int64

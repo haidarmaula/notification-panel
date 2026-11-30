@@ -9,11 +9,6 @@ import (
 	"testing"
 	"time"
 
-	"github.com/jackc/pgx/v5"
-	"github.com/jackc/pgx/v5/pgconn"
-	"github.com/jackc/pgx/v5/pgtype"
-	"github.com/jackc/pgx/v5/pgxpool"
-	"github.com/stretchr/testify/require"
 	"hello/internal/audit"
 	"hello/internal/authz"
 	"hello/internal/database"
@@ -21,6 +16,12 @@ import (
 	"hello/internal/features/applications"
 	"hello/internal/middleware"
 	"hello/internal/token"
+
+	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgconn"
+	"github.com/jackc/pgx/v5/pgtype"
+	"github.com/jackc/pgx/v5/pgxpool"
+	"github.com/stretchr/testify/require"
 )
 
 func TestApplicationServices(t *testing.T) {
@@ -303,7 +304,7 @@ func TestApplicationServices(t *testing.T) {
 		before := auditCount()
 		blocker, err := pool.Begin(ctx)
 		require.NoError(t, err)
-		defer blocker.Rollback(context.Background())
+		defer func() { _ = blocker.Rollback(context.Background()) }()
 		_, err = blocker.Exec(ctx, "UPDATE staff_users SET is_active=false WHERE id=$1", target)
 		require.NoError(t, err)
 		result := make(chan error, 1)

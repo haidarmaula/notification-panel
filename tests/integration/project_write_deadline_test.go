@@ -10,12 +10,13 @@ import (
 	"testing"
 	"time"
 
-	"github.com/stretchr/testify/require"
 	"hello/internal/database/repository"
 	"hello/internal/database/sqlc"
 	"hello/internal/features/applications"
 	"hello/internal/middleware"
 	"hello/internal/token"
+
+	"github.com/stretchr/testify/require"
 )
 
 func TestProjectWriteBudgetCancelsLocks(t *testing.T) {
@@ -80,7 +81,7 @@ func TestProjectWriteBudgetCancelsLocks(t *testing.T) {
 				require.NoError(t, err)
 				blocker, err := pool.Begin(setup)
 				require.NoError(t, err)
-				defer blocker.Rollback(context.Background())
+				defer func() { _ = blocker.Rollback(context.Background()) }()
 				_, err = blocker.Exec(setup, "SELECT id FROM applications WHERE id=$1 FOR UPDATE", app.ID)
 				require.NoError(t, err)
 				result := make(chan *httptest.ResponseRecorder, 1)
@@ -104,7 +105,7 @@ func TestProjectWriteBudgetCancelsLocks(t *testing.T) {
 			})
 			blocker, err := pool.Begin(setup)
 			require.NoError(t, err)
-			defer blocker.Rollback(context.Background())
+			defer func() { _ = blocker.Rollback(context.Background()) }()
 			_, err = blocker.Exec(setup, "SELECT id FROM applications WHERE id=$1 FOR UPDATE", app.ID)
 			require.NoError(t, err)
 			caller, cancel := context.WithCancel(context.Background())

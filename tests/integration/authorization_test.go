@@ -10,7 +10,6 @@ import (
 	"testing"
 	"time"
 
-	"github.com/stretchr/testify/require"
 	"hello/internal/authz"
 	"hello/internal/database"
 	"hello/internal/database/repository"
@@ -18,6 +17,8 @@ import (
 	"hello/internal/features/staff"
 	"hello/internal/middleware"
 	"hello/internal/token"
+
+	"github.com/stretchr/testify/require"
 )
 
 type checkerFunc func(context.Context, ...authz.Permission) (authz.Principal, error)
@@ -42,7 +43,7 @@ func TestCommittedAuthorityChanges(t *testing.T) {
 	q := sqlc.New(pool)
 	checker := authz.New(repository.NewStaffUserRepository(q))
 	tokens := token.NewTokenManager("fixture-access-key-not-production", "fixture-refresh-key-not-production")
-	access, err := fixtureAccess(ctx, q, tokens, id, "SUPER_ADMIN", "")
+	_, err = fixtureAccess(ctx, q, tokens, id, "SUPER_ADMIN", "")
 	require.NoError(t, err)
 	claimsContext := context.WithValue(ctx, middleware.UserContextKey, &token.AccessClaims{StaffID: id, RoleName: "SUPER_ADMIN"})
 	_, err = checker.Require(claimsContext, authz.StaffManage)
@@ -55,7 +56,7 @@ func TestCommittedAuthorityChanges(t *testing.T) {
 	require.ErrorIs(t, err, authz.ErrForbidden)
 	_, err = pool.Exec(ctx, "UPDATE staff_users SET role_id=(SELECT id FROM roles WHERE name='SUPER_ADMIN') WHERE id=$1", id)
 	require.NoError(t, err)
-	access, err = fixtureAccess(ctx, q, tokens, id, "SUPER_ADMIN", "")
+	access, err := fixtureAccess(ctx, q, tokens, id, "SUPER_ADMIN", "")
 	require.NoError(t, err, "mint a fresh active session after the role change")
 
 	// The active staff route and service each check live authority. Simulate a

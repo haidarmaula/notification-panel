@@ -14,15 +14,16 @@ import (
 	"testing"
 	"time"
 
+	"hello/internal/database/sqlc"
+	"hello/internal/dispatch"
+	"hello/internal/kafka"
+
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgtype"
 	"github.com/jackc/pgx/v5/pgxpool"
 	broker "github.com/segmentio/kafka-go"
 	"github.com/stretchr/testify/require"
-	"hello/internal/database/sqlc"
-	"hello/internal/dispatch"
-	"hello/internal/kafka"
 )
 
 // Only synthetic identities, counts and row digests cross the recovery boundary.

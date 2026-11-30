@@ -14,12 +14,13 @@ import (
 	"testing"
 	"time"
 
+	"hello/internal/dispatch"
+	"hello/internal/kafka"
+
 	"github.com/golang-jwt/jwt/v5"
 	"github.com/jackc/pgx/v5"
 	broker "github.com/segmentio/kafka-go"
 	"github.com/stretchr/testify/require"
-	"hello/internal/dispatch"
-	"hello/internal/kafka"
 )
 
 func TestReplayPublicationAndResultAreIdempotent(t *testing.T) {

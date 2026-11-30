@@ -14,8 +14,6 @@ import (
 	"testing"
 	"time"
 
-	"github.com/stretchr/testify/require"
-	"golang.org/x/crypto/bcrypt"
 	"hello/internal/authz"
 	"hello/internal/database"
 	"hello/internal/database/repository"
@@ -23,6 +21,9 @@ import (
 	"hello/internal/features/staff"
 	"hello/internal/middleware"
 	"hello/internal/token"
+
+	"github.com/stretchr/testify/require"
+	"golang.org/x/crypto/bcrypt"
 )
 
 func TestStaffAdministrationAPI(t *testing.T) {
@@ -33,7 +34,7 @@ func TestStaffAdministrationAPI(t *testing.T) {
 	defer pool.Close()
 	tx, err := pool.Begin(ctx)
 	require.NoError(t, err)
-	defer tx.Rollback(context.Background())
+	defer func() { _ = tx.Rollback(context.Background()) }()
 	q := sqlc.New(tx)
 	hash, err := bcrypt.GenerateFromPassword([]byte("actor-password"), bcrypt.MinCost)
 	require.NoError(t, err)

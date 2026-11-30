@@ -35,7 +35,7 @@ case "${1:-}" in
     tool_dir="$(mktemp -d "${TMPDIR:-/tmp}/hello-ci-tools.XXXXXX")"
     trap 'rm -rf -- "$tool_dir"' EXIT
     GOBIN="$tool_dir" go install github.com/golangci/golangci-lint/v2/cmd/golangci-lint@v2.15.0
-    "$tool_dir/golangci-lint" run
+    "$tool_dir/golangci-lint" run --build-tags=integration ./...
     ;;
   vuln)
     # Pin the scanner; its vulnerability database remains current at scan time.

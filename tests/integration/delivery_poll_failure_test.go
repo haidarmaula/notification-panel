@@ -7,9 +7,10 @@ import (
 	"testing"
 	"time"
 
+	"hello/internal/dispatch"
+
 	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/stretchr/testify/require"
-	"hello/internal/dispatch"
 )
 
 func TestDeliveryPollerContinuesPastFailedRetirement(t *testing.T) {

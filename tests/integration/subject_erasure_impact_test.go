@@ -111,7 +111,7 @@ func TestSubjectErasureImpactScopesAndBounds(t *testing.T) {
 		t.Helper()
 		tx, err := reader.BeginTx(ctx, pgx.TxOptions{IsoLevel: pgx.RepeatableRead, AccessMode: pgx.ReadOnly})
 		require.NoError(t, err)
-		defer tx.Rollback(ctx)
+		defer func() { _ = tx.Rollback(ctx) }()
 		_, err = tx.Exec(ctx, "SET LOCAL statement_timeout='3s'; SET LOCAL lock_timeout='250ms'")
 		require.NoError(t, err)
 		var result []byte

@@ -7,11 +7,12 @@ import (
 	"encoding/json"
 	"testing"
 
+	"hello/internal/database/sqlc"
+	"hello/internal/kafka"
+
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/stretchr/testify/require"
-	"hello/internal/database/sqlc"
-	"hello/internal/kafka"
 )
 
 // Explain the actual parameterized statement used by sqlc on this transaction.
