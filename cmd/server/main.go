@@ -62,6 +62,9 @@ func run() int {
 	return 0
 }
 
+// runServer starts the server and blocks until shutdown. The named err
+// result lets the deferred pool close distinguish errHandlersBusy, where
+// uncooperative handlers still own the pool and the OS must reclaim it.
 func runServer(ctx context.Context, cfg *config.ServerConfig) (err error) {
 	db, err := openDatabase(ctx, cfg)
 	if err != nil {
@@ -120,10 +123,8 @@ func runServer(ctx context.Context, cfg *config.ServerConfig) (err error) {
 		logger.InfoContext(ctx, "public API listener started")
 
 		serve := func(ctx context.Context) error {
-			return serveHTTP(ctx, listener,
-				observability.Access(handler, state.Observe),
-				state.TransportLog(),
-				shutdownGrace, shutdownForce)
+			observed := observability.Access(handler, state.Observe)
+			return serveHTTP(ctx, listener, observed, state.TransportLog(), shutdownGrace, shutdownForce)
 		}
 		digest, ok := cfg.RuntimePolicyHash(mobileHash)
 		if !ok {
