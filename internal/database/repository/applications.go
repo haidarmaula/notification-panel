@@ -6,6 +6,7 @@ import (
 	"fmt"
 
 	"github.com/jackc/pgx/v5/pgtype"
+
 	"hello/internal/database/sqlc"
 )
 
@@ -15,15 +16,21 @@ import (
 // No activation, deletion, identity reassignment or provider work is exposed.
 type ApplicationRepository struct{ q sqlc.Querier }
 
+// NewApplicationRepository returns an ApplicationRepository bound to q,
+// which must be non-nil.
 func NewApplicationRepository(q sqlc.Querier) *ApplicationRepository {
 	if q == nil {
 		panic("applications: queries are required")
 	}
 	return &ApplicationRepository{q: q}
 }
+
+// Create inserts provisioning metadata for a new application.
 func (r *ApplicationRepository) Create(ctx context.Context, key, name string) (sqlc.Application, error) {
 	return r.q.CreateApplication(ctx, sqlc.CreateApplicationParams{Key: key, Name: name})
 }
+
+// FindByPublicID returns pgx.ErrNoRows when no application matches id.
 func (r *ApplicationRepository) FindByPublicID(ctx context.Context, id pgtype.UUID) (sqlc.Application, error) {
 	return r.q.GetApplicationByPublicID(ctx, id)
 }
@@ -38,12 +45,18 @@ func (r *ApplicationRepository) LockByPublicID(ctx context.Context, id pgtype.UU
 func (r *ApplicationRepository) Rename(ctx context.Context, id, revision int64, name string) (sqlc.Application, error) {
 	return r.q.RenameApplication(ctx, sqlc.RenameApplicationParams{ID: id, ExpectedRevision: revision, Name: name})
 }
+
+// GetAuthority reads principal, application and grant in one statement snapshot.
 func (r *ApplicationRepository) GetAuthority(ctx context.Context, staffID int64, id pgtype.UUID) (sqlc.GetApplicationAuthorityRow, error) {
 	return r.q.GetApplicationAuthority(ctx, sqlc.GetApplicationAuthorityParams{StaffID: staffID, PublicID: id})
 }
+
+// CreateGrant inserts an explicit staff grant on an application.
 func (r *ApplicationRepository) CreateGrant(ctx context.Context, appID, staffID int64) (sqlc.ApplicationStaffGrant, error) {
 	return r.q.CreateApplicationStaffGrant(ctx, sqlc.CreateApplicationStaffGrantParams{ApplicationID: appID, StaffID: staffID})
 }
+
+// GetGrant returns pgx.ErrNoRows when the grant does not exist.
 func (r *ApplicationRepository) GetGrant(ctx context.Context, appID, staffID int64) (sqlc.ApplicationStaffGrant, error) {
 	return r.q.GetApplicationStaffGrant(ctx, sqlc.GetApplicationStaffGrantParams{ApplicationID: appID, StaffID: staffID})
 }
@@ -54,10 +67,13 @@ func (r *ApplicationRepository) SetGrantActive(ctx context.Context, appID, staff
 	return r.q.SetApplicationStaffGrantActive(ctx, sqlc.SetApplicationStaffGrantActiveParams{ApplicationID: appID, StaffID: staffID, ExpectedRevision: revision, IsActive: active})
 }
 
+// ApplicationPage is a counted page of applications.
 type ApplicationPage struct {
 	Total int64
 	Items []sqlc.Application
 }
+
+// ApplicationGrantPage is a counted page of application staff grants.
 type ApplicationGrantPage struct {
 	Total int64
 	Items []sqlc.ApplicationStaffGrant
@@ -95,6 +111,8 @@ func decodeApplicationPage(total int64, data []byte) (ApplicationPage, error) {
 	}
 	return page, nil
 }
+
+// ListManaged returns a counted page of applications filtered by key.
 func (r *ApplicationRepository) ListManaged(ctx context.Context, key string, offset, limit int32) (ApplicationPage, error) {
 	row, err := r.q.ListManagedApplications(ctx, sqlc.ListManagedApplicationsParams{FilterKey: key, OffsetCount: offset, LimitCount: limit})
 	if err != nil {
@@ -111,6 +129,8 @@ func (r *ApplicationRepository) ListGranted(ctx context.Context, staffID int64, 
 	}
 	return decodeApplicationPage(row.Total, row.Items)
 }
+
+// ListGrants returns a counted page of an application's staff grants.
 func (r *ApplicationRepository) ListGrants(ctx context.Context, appID int64, offset, limit int32) (ApplicationGrantPage, error) {
 	row, err := r.q.ListApplicationStaffGrants(ctx, sqlc.ListApplicationStaffGrantsParams{ApplicationID: appID, OffsetCount: offset, LimitCount: limit})
 	if err != nil {
