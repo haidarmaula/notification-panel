@@ -56,9 +56,6 @@ func run() int {
 	return 0
 }
 
-// runServer starts the server in order: database, onboarding dependencies,
-// routes, mobile policy, then the observed public listener. Each step owns
-// its own sanitized failure message.
 func runServer(ctx context.Context, cfg *config.ServerConfig) (err error) {
 	db, err := openDatabase(ctx, cfg)
 	if err != nil {
@@ -81,6 +78,8 @@ func runServer(ctx context.Context, cfg *config.ServerConfig) (err error) {
 		return err
 	}
 	if closeStager != nil {
+		// The provisioner client must outlive startup: onboarding operations
+		// use it until server shutdown.
 		defer closeStager()
 	}
 
@@ -93,11 +92,49 @@ func runServer(ctx context.Context, cfg *config.ServerConfig) (err error) {
 	if ctx.Err() != nil {
 		return nil
 	}
-	return serveWithObservability(ctx, cfg, db, mux, mobileHash)
+
+	state := observability.New()
+	output := observability.BoundedOutput(os.Stderr, state.Dropped)
+	logger := slog.New(slog.NewJSONHandler(output, nil)).With("component", "server")
+	return state.Run(ctx, cfg.Monitoring, db, logger, func(ctx context.Context) error {
+		var handler http.Handler = http.HandlerFunc(middleware.NewCORSMiddleware(cfg.CORSAllowedOrigins)(mux.ServeHTTP))
+		var listener net.Listener
+		if cfg.Gateway != nil {
+			listener, err = cfg.Gateway.Listener.Listen(ctx)
+			handler = cfg.Gateway.ProtectHandler(mux, handler)
+		} else {
+			var lc net.ListenConfig
+			listener, err = lc.Listen(ctx, "tcp", cfg.ListenAddress)
+		}
+		if err != nil {
+			return errors.New("server listener startup failed")
+		}
+		logger.InfoContext(ctx, "public API listener started")
+
+		serve := func(ctx context.Context) error {
+			return serveHTTP(ctx, listener,
+				observability.Access(handler, state.Observe),
+				state.TransportLog(),
+				10*time.Second, 5*time.Second)
+		}
+		digest, ok := cfg.RuntimePolicyHash(mobileHash)
+		if !ok {
+			return serve(ctx)
+		}
+		heartbeat, err := onboarding.SharedRuntimeHeartbeat(ctx, db, logger, "SERVER", digest)
+		if err != nil {
+			_ = listener.Close()
+			return errors.New("server runtime lease startup failed")
+		}
+		if heartbeat == nil {
+			return serve(ctx)
+		}
+		return runloop.RunGroup(ctx, serve, heartbeat)
+	})
 }
 
-// openDatabase opens the pool under a bounded startup timeout. Cancellation
-// during startup is a clean exit (nil, nil), not a failure.
+// openDatabase bounds pool startup by a timeout. Cancellation during startup
+// is a clean exit (nil, nil), not a failure.
 func openDatabase(ctx context.Context, cfg *config.ServerConfig) (*pgxpool.Pool, error) {
 	startup, stopStartup := context.WithTimeout(ctx, 15*time.Second)
 	defer stopStartup()
@@ -111,9 +148,9 @@ func openDatabase(ctx context.Context, cfg *config.ServerConfig) (*pgxpool.Pool,
 	return db, nil
 }
 
-// buildOnboardingService wires the protected onboarding dependencies when
-// configured. The returned cleanup closes the provisioner client at server
-// shutdown and is nil when onboarding is disabled.
+// buildOnboardingService translates configured profiles into domain settings
+// and wires the protected provisioner client. The returned cleanup closes
+// that client at server shutdown; both are nil when onboarding is off.
 func buildOnboardingService(cfg *config.ServerConfig, queries *sqlc.Queries, db *pgxpool.Pool) (*applications.OnboardingService, func(), error) {
 	if cfg.Onboarding == nil {
 		return nil, nil, nil
@@ -157,9 +194,8 @@ func buildOnboardingService(cfg *config.ServerConfig, queries *sqlc.Queries, db 
 	return service, stager.Close, nil
 }
 
-// registerMobileRoutes loads the mobile policy, hashes it for the runtime
-// lease and mounts the mobile lifecycle and receipt routes. A zero hash
-// means no mobile policy is configured.
+// registerMobileRoutes loads and hashes the mobile policy for the runtime
+// lease, then mounts the mobile routes. A zero hash means no policy file.
 func registerMobileRoutes(cfg *config.ServerConfig, mux *http.ServeMux, queries *sqlc.Queries, db *pgxpool.Pool) ([32]byte, error) {
 	var mobileHash [32]byte
 	file, err := cfg.MobilePolicy()
@@ -181,64 +217,6 @@ func registerMobileRoutes(cfg *config.ServerConfig, mux *http.ServeMux, queries 
 		return mobileHash, errors.New("invalid mobile receipt configuration")
 	}
 	return mobileHash, nil
-}
-
-// serveWithObservability runs the public API under the monitoring lifecycle.
-func serveWithObservability(ctx context.Context, cfg *config.ServerConfig, db *pgxpool.Pool, mux *http.ServeMux, mobileHash [32]byte) error {
-	state := observability.New()
-	output := observability.BoundedOutput(os.Stderr, state.Dropped)
-	logger := slog.New(slog.NewJSONHandler(output, nil)).With("component", "server")
-	return state.Run(ctx, cfg.Monitoring, db, logger, func(ctx context.Context) error {
-		return servePublicAPI(ctx, cfg, db, mux, state, logger, mobileHash)
-	})
-}
-
-// servePublicAPI binds the listener, then serves it alone or alongside the
-// runtime lease heartbeat when a mobile policy digest is configured.
-func servePublicAPI(ctx context.Context, cfg *config.ServerConfig, db *pgxpool.Pool, mux *http.ServeMux, state *observability.State, logger *slog.Logger, mobileHash [32]byte) error {
-	listener, handler, err := startPublicListener(ctx, cfg, mux)
-	if err != nil {
-		return err
-	}
-	logger.InfoContext(ctx, "public API listener started")
-	serve := func(ctx context.Context) error {
-		return serveHTTP(ctx, listener,
-			observability.Access(handler, state.Observe),
-			state.TransportLog(),
-			10*time.Second, 5*time.Second)
-	}
-	digest, ok := cfg.RuntimePolicyHash(mobileHash)
-	if !ok {
-		return serve(ctx)
-	}
-	heartbeat, err := onboarding.SharedRuntimeHeartbeat(ctx, db, logger, "SERVER", digest)
-	if err != nil {
-		_ = listener.Close()
-		return errors.New("server runtime lease startup failed")
-	}
-	if heartbeat == nil {
-		return serve(ctx)
-	}
-	return runloop.RunGroup(ctx, serve, heartbeat)
-}
-
-// startPublicListener binds the public listener and wraps the mux with CORS
-// and, when deployed, the authenticated gateway.
-func startPublicListener(ctx context.Context, cfg *config.ServerConfig, mux *http.ServeMux) (net.Listener, http.Handler, error) {
-	var handler http.Handler = http.HandlerFunc(middleware.NewCORSMiddleware(cfg.CORSAllowedOrigins)(mux.ServeHTTP))
-	var listener net.Listener
-	var err error
-	if cfg.Gateway != nil {
-		listener, err = cfg.Gateway.Listener.Listen(ctx)
-		handler = cfg.Gateway.ProtectHandler(mux, handler)
-	} else {
-		var lc net.ListenConfig
-		listener, err = lc.Listen(ctx, "tcp", cfg.ListenAddress)
-	}
-	if err != nil {
-		return nil, nil, errors.New("server listener startup failed")
-	}
-	return listener, handler, nil
 }
 
 // serverRoutes mounts the staff and application modules behind their guards.
