@@ -2,89 +2,30 @@ package profile
 
 import (
 	"errors"
-	"hello/internal/authz"
-	"hello/internal/httprequest"
-	"hello/internal/stafffields"
 	"net/http"
 	"time"
 
+	"hello/internal/authz"
+	"hello/internal/httprequest"
+	"hello/internal/stafffields"
 	"hello/pkg/response"
 )
 
-// ProfileHandler handles HTTP requests for staff profile management.
-//
-// It is the HTTP adapter for the profile feature: it extracts the acting
-// staff user's identity from the request context, decodes and validates the
-// JSON request bodies, delegates to ProfileService, and maps the service's
-// domain errors to status codes and the standard response envelope. No
-// business logic and no persistence calls live here.
-//
-// # Identity comes from the context, not the URL
-//
-// Every method reads the acting staff ID via GetStaffIDFromContext rather
-// than from a path parameter. A request with an authenticated staff user
-// can therefore only act on that user's own account; there is no route that
-// lets a staff user edit another user's profile. Administrative edits of
-// other staff accounts are the staff feature's responsibility, not this
-// one's.
-//
-// # Error mapping
-//
-// Each method recognises a small set of service sentinels (ErrProfileNotFound,
-// ErrEmailAlreadyUsed, ErrInvalidCredentials) and maps them to specific
-// status codes. Any unrecognised error — including repository failures and
-// wrapped errors from the service — falls through to a 500 whose response
-// body is the generic string "internal server error". This is the same
-// disclosure policy used by the notifications and mobile features; the
-// auth feature also uses a generic message.
-//
-// # Concurrency
-//
-// A ProfileHandler holds only a pointer to its service and is safe for
-// concurrent use. net/http invokes Handle methods from a distinct goroutine
-// per connection; the handler shares no mutable state across those
-// invocations.
+// ProfileHandler adapts HTTP to ProfileService for the self-service endpoints.
+// The acting staff ID always comes from the request context, never the URL.
+// Unrecognised errors map to a literal "internal server error" 500.
 type ProfileHandler struct {
 	service *ProfileService
 }
 
-// NewProfileHandler creates a new ProfileHandler instance.
-//
-// service must be non-nil; it is stored directly and dereferenced on the
-// first request, so a nil value will panic at request time rather than at
-// construction. In practice the service is wired by the profile module's
-// constructor from the shared dependencies.
+// NewProfileHandler returns a ProfileHandler backed by service, which must be
+// non-nil.
 func NewProfileHandler(service *ProfileService) *ProfileHandler {
 	return &ProfileHandler{service: service}
 }
 
-// GetProfile handles GET /api/v1/profile.
-// It returns the profile of the authenticated staff user.
-//
-// # Flow
-//
-// The method extracts the acting staff ID from the request context and
-// rejects the request with 401 if no identity is present. It then delegates
-// to the service, which loads the staff row and joins the role name. On
-// success the domain Profile is converted to a ProfileResponse by
-// toProfileResponse.
-//
-// # Responses
-//
-//   - 401 Unauthorized: the request context carries no staff identity, or
-//     the identity is a zero value. The response message is the literal
-//     string "unauthorized".
-//   - 404 Not Found: the service returned ErrProfileNotFound — the staff
-//     user identified by the token no longer exists in the database.
-//   - 500 Internal Server Error: any other service error. The response
-//     body is the generic string "internal server error"; the underlying
-//     error is not disclosed.
-//   - 200 OK: a ProfileResponse, wrapped in the standard envelope with the
-//     message "success".
-//
-// # Concurrency
-//
-// Safe for concurrent use.
+// GetProfile serves GET /api/v1/profile: 401 without a staff identity, 404
+// when the account no longer exists, 200 with the profile otherwise.
 func (h *ProfileHandler) GetProfile(w http.ResponseWriter, r *http.Request) {
 	staffID, ok := GetStaffIDFromContext(r.Context())
 	if !ok || staffID == 0 {
@@ -186,22 +127,8 @@ func (h *ProfileHandler) UpdatePassword(w http.ResponseWriter, r *http.Request) 
 	response.JSON(w, http.StatusOK, nil, "password updated successfully")
 }
 
-// toProfileResponse converts domain Profile to response DTO.
-//
-// It is a straightforward field-by-field mapping, with one transformation
-// beyond the direct copy: CreatedAt and UpdatedAt are formatted to RFC3339
-// strings. This is why ProfileResponse.CreatedAt and ProfileResponse.UpdatedAt
-// are typed as string rather than time.Time — the conversion is done here
-// rather than relying on encoding/json's default time.Time marshalling.
-//
-// The two encodings produce the same wire format for UTC timestamps, so no
-// client-visible difference arises from this choice. The function is
-// unexported because the conversion is an implementation detail of this
-// package's response shaping; callers outside the package see only the DTO.
-//
-// p must be non-nil; the function dereferences it immediately. In the
-// current call sites the service guarantees a non-nil profile on a nil
-// error, so the precondition is honoured by construction.
+// toProfileResponse maps the domain Profile to its wire shape, formatting
+// timestamps as RFC3339 strings. p must be non-nil.
 func toProfileResponse(p *Profile) ProfileResponse {
 	return ProfileResponse{
 		ID:        p.ID,

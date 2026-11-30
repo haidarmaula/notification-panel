@@ -7,16 +7,21 @@ import (
 
 	"github.com/jackc/pgx/v5"
 	"golang.org/x/crypto/bcrypt"
+
 	"hello/internal/database/sqlc"
 	"hello/internal/stafffields"
 	"hello/internal/staffmutation"
 )
 
 var (
-	ErrProfileNotFound    = errors.New("profile not found")
+	// ErrProfileNotFound reports that the acting staff account no longer exists.
+	ErrProfileNotFound = errors.New("profile not found")
+	// ErrInvalidCredentials reports a wrong current password on change.
 	ErrInvalidCredentials = errors.New("current password is incorrect")
-	ErrEmailAlreadyUsed   = errors.New("email already used by another account")
-	ErrPasswordTooLong    = errors.New("password must not exceed 72 bytes")
+	// ErrEmailAlreadyUsed reports a collision with another account's email.
+	ErrEmailAlreadyUsed = errors.New("email already used by another account")
+	// ErrPasswordTooLong reports a new password beyond bcrypt's 72-byte limit.
+	ErrPasswordTooLong = errors.New("password must not exceed 72 bytes")
 )
 
 // UpdateProfileParams contains the profile fields editable by an authenticated user.
@@ -31,6 +36,8 @@ type ProfileService struct {
 	db      staffmutation.Transactor
 }
 
+// NewProfileService returns a ProfileService reading through q and writing
+// through db's session-checked transactions.
 func NewProfileService(q *sqlc.Queries, db staffmutation.Transactor) *ProfileService {
 	return &ProfileService{queries: q, db: db}
 }
