@@ -9,6 +9,7 @@ import (
 	"fmt"
 
 	"github.com/jackc/pgx/v5"
+
 	"hello/internal/database/sqlc"
 	"hello/internal/middleware"
 	"hello/internal/token"
@@ -18,24 +19,39 @@ import (
 type Permission string
 
 const (
-	UsersRead             Permission = "users.read"
-	ApplicationsRead      Permission = "applications.read"
-	AuditRead             Permission = "audit.read"
-	ApplicationsManage    Permission = "applications.manage"
-	StaffManage           Permission = "staff.manage"
-	NotificationsRead     Permission = "notifications.read"
-	NotificationsWrite    Permission = "notifications.draft.write"
-	NotificationsSend     Permission = "notifications.send"
+	// UsersRead permits reading staff users.
+	UsersRead Permission = "users.read"
+	// ApplicationsRead permits reading application metadata.
+	ApplicationsRead Permission = "applications.read"
+	// AuditRead permits reading the audit trail.
+	AuditRead Permission = "audit.read"
+	// ApplicationsManage permits provisioning and administering applications.
+	ApplicationsManage Permission = "applications.manage"
+	// StaffManage permits administering staff accounts.
+	StaffManage Permission = "staff.manage"
+	// NotificationsRead permits reading notifications.
+	NotificationsRead Permission = "notifications.read"
+	// NotificationsWrite permits drafting notifications.
+	NotificationsWrite Permission = "notifications.draft.write"
+	// NotificationsSend permits sending notifications.
+	NotificationsSend Permission = "notifications.send"
+	// NotificationsSchedule permits scheduling notifications.
 	NotificationsSchedule Permission = "notifications.schedule"
-	SegmentsRead          Permission = "segments.read"
-	SegmentsWrite         Permission = "segments.write"
-	MembersRead           Permission = "segments.members.read"
-	MembersWrite          Permission = "segments.members.write"
+	// SegmentsRead permits reading segments.
+	SegmentsRead Permission = "segments.read"
+	// SegmentsWrite permits writing segments.
+	SegmentsWrite Permission = "segments.write"
+	// MembersRead permits reading segment members.
+	MembersRead Permission = "segments.members.read"
+	// MembersWrite permits writing segment members.
+	MembersWrite Permission = "segments.members.write"
 )
 
 var (
+	// ErrUnauthenticated reports a missing, invalid or inactive identity.
 	ErrUnauthenticated = errors.New("authentication required")
-	ErrForbidden       = errors.New("insufficient permissions")
+	// ErrForbidden reports an authenticated identity lacking the required grant.
+	ErrForbidden = errors.New("insufficient permissions")
 )
 
 var grants = map[Permission][]string{

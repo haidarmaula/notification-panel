@@ -7,13 +7,16 @@ import (
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgtype"
+
 	"hello/internal/database/sqlc"
 	"hello/internal/middleware"
 	"hello/internal/token"
 )
 
 var (
-	ErrApplicationNotFound  = errors.New("application not found")
+	// ErrApplicationNotFound reports an absent, invalid or ungranted application.
+	ErrApplicationNotFound = errors.New("application not found")
+	// ErrApplicationNotActive reports a non-ACTIVE application on a non-read operation.
 	ErrApplicationNotActive = errors.New("application is not active")
 )
 
@@ -22,19 +25,27 @@ var (
 type ApplicationAuthorityRepository interface {
 	GetApplicationAuthority(context.Context, sqlc.GetApplicationAuthorityParams) (sqlc.GetApplicationAuthorityRow, error)
 }
+
+// ApplicationPrincipal is the resolved authority for one application request.
 type ApplicationPrincipal struct {
 	Staff         Principal
 	ApplicationID int64
 	PublicID      pgtype.UUID
 	Status        string
 }
+
+// ApplicationChecker is the application-scoped guard required by services and routes.
 type ApplicationChecker interface {
 	RequireApplication(context.Context, pgtype.UUID, Permission) (ApplicationPrincipal, error)
 }
+
+// ApplicationAuthorizer checks application grants against current database authority.
 type ApplicationAuthorizer struct {
 	repository ApplicationAuthorityRepository
 }
 
+// NewApplicationAuthorizer returns an ApplicationAuthorizer bound to repo,
+// which must be non-nil.
 func NewApplicationAuthorizer(repo ApplicationAuthorityRepository) *ApplicationAuthorizer {
 	if repo == nil {
 		panic("authz: application authority repository is required")

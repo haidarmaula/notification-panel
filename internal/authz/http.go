@@ -2,8 +2,9 @@ package authz
 
 import (
 	"errors"
-	"hello/pkg/response"
 	"net/http"
+
+	"hello/pkg/response"
 )
 
 // WriteError handles only authorization denials. Unknown errors remain the
