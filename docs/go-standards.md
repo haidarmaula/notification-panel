@@ -130,13 +130,13 @@ Four chi traits are library-specific and must not be copied into this applicatio
   touched tests; retain testify and mockery rather than rewriting existing tests
   to stdlib for resemblance alone.
 - Required CI checks remain formatting, module verification, build, unit tests,
-  vet and reachable vulnerability scanning. Unit CI uses `-race`; the pinned skill
+  vet, lint and reachable vulnerability scanning. Unit CI uses `-race`; the pinned skill
   snapshot is checked offline for drift. Never skip tests, weaken assertions or
   suppress scanner/network failures to obtain a green result.
 - Additional linters, coverage thresholds and leak-checking dependencies need a
-  separate measured rollout. The agreed next step is golangci-lint (revive
-  `exported`, goimports, errcheck, staticcheck, govet, unused) configured after
-  the pilot review: strict for new code, baseline for existing code.
+  separate measured rollout. golangci-lint (revive `exported`, goimports,
+  errcheck, staticcheck, govet, unused) is enforced by `scripts/ci.sh lint`,
+  pinned to v2.15.0: strict for code new relative to main, baseline for the rest.
 - Review clarity, correctness, security, concurrency, tests and operational behavior.
   Use parallel agents when an applicable workflow calls for them and independent
   work justifies the cost; avoid duplicated context and reviews.

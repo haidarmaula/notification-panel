@@ -30,6 +30,13 @@ case "${1:-}" in
   vet)
     go vet -mod=readonly ./...
     ;;
+  lint)
+    # Pin the linter; new-from-rev keeps unswept code as a baseline.
+    tool_dir="$(mktemp -d "${TMPDIR:-/tmp}/hello-ci-tools.XXXXXX")"
+    trap 'rm -rf -- "$tool_dir"' EXIT
+    GOBIN="$tool_dir" go install github.com/golangci/golangci-lint/v2/cmd/golangci-lint@v2.15.0
+    "$tool_dir/golangci-lint" run
+    ;;
   vuln)
     # Pin the scanner; its vulnerability database remains current at scan time.
     tool_dir="$(mktemp -d "${TMPDIR:-/tmp}/hello-ci-tools.XXXXXX")"
@@ -38,7 +45,7 @@ case "${1:-}" in
     "$tool_dir/govulncheck" -test ./...
     ;;
   *)
-    printf 'Usage: bash scripts/ci.sh {format|modules|build|test|vet|vuln}\n' >&2
+    printf 'Usage: bash scripts/ci.sh {format|modules|build|test|vet|lint|vuln}\n' >&2
     exit 2
     ;;
 esac
