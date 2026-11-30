@@ -91,8 +91,11 @@ func loadPolicy(role deployment.Component, reader io.Reader,
 		fields["poll_interval_ms"] = &poll
 		fields["page_size"] = &page
 	}
+	if jsonobject.DecodeOptional(data, fields, map[string]any{"monitoring": &admin}) != nil {
+		return nil, ErrConfiguration
+	}
 	retryBounded := retryMin >= minRetryDelayMs && retryMax >= retryMin && retryMax <= maxRetryDelayMs
-	if jsonobject.DecodeOptional(data, fields, map[string]any{"monitoring": &admin}) != nil || !retryBounded {
+	if !retryBounded {
 		return nil, ErrConfiguration
 	}
 	cfg.monitoring, err = observability.ParseAdmin(admin)
