@@ -328,6 +328,7 @@ func stats(ctx context.Context) providerStats {
 }
 
 func (e *experiment) run(waves int, shape string) {
+	// Phase 1: seed the fixture and its protected policy.
 	e.seed()
 	e.policy()
 	publisher := kafka.NewScopedProducer("kafka:9094", sendTopic)
@@ -348,6 +349,8 @@ func (e *experiment) run(waves int, shape string) {
 	for range prepared {
 		e.prepare(outbox, requests)
 	}
+	// Phase 2: start the real worker; the deferred shutdown escalates
+	// SIGTERM to kill so a hung worker cannot strand the experiment.
 	w := exec.Command("/fixture-bin/worker")
 	w.Env = []string{"PATH=/usr/bin:/bin"}
 	w.Stdout, w.Stderr = os.Stdout, os.Stderr
@@ -373,6 +376,8 @@ func (e *experiment) run(waves int, shape string) {
 			panic("worker shutdown timed out")
 		}
 	}()
+	// Phase 3: poll until every wave is sent and the outbox drains, feeding
+	// the next wave only after the previous one completes (soak shape).
 	ticker := time.NewTicker(500 * time.Millisecond)
 	defer ticker.Stop()
 	nextLog := time.Now()
@@ -403,6 +408,7 @@ func (e *experiment) run(waves int, shape string) {
 		e.prepare(outbox, requests)
 		prepared++
 	}
+	// Phase 4: stop the clock, then verify durable, broker and provider evidence.
 	drainedAt := time.Now()
 	total := e.devices * waves
 	s := stats(e.ctx)
@@ -455,7 +461,9 @@ func (e *experiment) run(waves int, shape string) {
 	}
 	verify(events == int64(total) && p.Versions == total, "ledger versions or broker offset delta mismatch")
 	e.verifyPublished(before, total)
-	verify(s.Requests == total+extra && p.Charged == s.Requests && s.Unique == total && s.Accepted == total && s.Failed == extra && s.Invalid == 0 && s.Active == 0, "physical FCM calls differ from durable attempts")
+	physicalCallsMatch := s.Requests == total+extra && p.Charged == s.Requests && s.Unique == total &&
+		s.Accepted == total && s.Failed == extra && s.Invalid == 0 && s.Active == 0
+	verify(physicalCallsMatch, "physical FCM calls differ from durable attempts")
 	verify(s.PeakInflight > 0 && s.PeakInflight <= concurrency, "in-flight cap exceeded")
 	// Pacing is measured before the claim. Concurrent DB/network delays can
 	// bunch arrivals by at most the already admitted in-flight work.
@@ -493,8 +501,9 @@ func (e *experiment) verifyPublished(before int64, total int) {
 		event, err := kafka.DecodeScopedDelivery(record.Value)
 		check(err)
 		_, exists := pending[event.DeliveryID]
-		verify(exists && event.ApplicationID == e.public && event.EventKind == "submission" &&
-			event.DeliveryVersion == 1 && event.Status == "SENT" && bytes.Equal(record.Key, kafka.DeliveryUpdateKey(event.NotificationID)), "unexpected or repeated Kafka delivery")
+		eventMatches := exists && event.ApplicationID == e.public && event.EventKind == "submission" &&
+			event.DeliveryVersion == 1 && event.Status == "SENT" && bytes.Equal(record.Key, kafka.DeliveryUpdateKey(event.NotificationID))
+		verify(eventMatches, "unexpected or repeated Kafka delivery")
 		delete(pending, event.DeliveryID)
 	}
 	log.Printf("verified %d distinct persisted delivery IDs in Kafka", total)
@@ -514,7 +523,11 @@ func main() {
 	check(err)
 	poolSize, err := strconv.Atoi(os.Args[6])
 	check(err)
-	verify(n >= 1 && n <= 50000 && waves >= 1 && waves <= 25 && n*waves <= 100000 && activeMS >= 10 && activeMS <= 100 && poolSize >= 2 && poolSize <= 32 && rate >= 1 && rate <= 9999 && (mode == "healthy" || mode == "transient" || mode == "quota") && (shape == "burst" || shape == "soak"), "fixture parameters out of bounds")
+	devicesBounded := n >= 1 && n <= 50000 && waves >= 1 && waves <= 25 && n*waves <= 100000
+	runtimeBounded := activeMS >= 10 && activeMS <= 100 && poolSize >= 2 && poolSize <= 32 && rate >= 1 && rate <= 9999
+	modeKnown := mode == "healthy" || mode == "transient" || mode == "quota"
+	shapeKnown := shape == "burst" || shape == "soak"
+	verify(devicesBounded && runtimeBounded && modeKnown && shapeKnown, "fixture parameters out of bounds")
 	stopCtx, stop := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
 	defer stop()
 	// A broken low-volume CI case should fail promptly. Allow pacing at the
