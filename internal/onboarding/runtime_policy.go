@@ -205,6 +205,10 @@ func (p RuntimePlan) RequiredSharedAcknowledgements() []RuntimeAcknowledgement {
 }
 
 func validRuntimeNetwork(value string) bool {
+	switch value {
+	case "host", "default", "bridge", "none":
+		return false
+	}
 	return runtimeNetworkPattern.MatchString(value) && !strings.HasPrefix(value, "-") && value != "." && value != ".."
 }
 

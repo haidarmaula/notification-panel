@@ -164,8 +164,9 @@ func TestLoopbackIssuerWithControlSocketServesPublicEnrollment(t *testing.T) {
 	}
 	t.Cleanup(func() { _ = os.RemoveAll(directory) })
 	socket := filepath.Join(directory, "control.sock")
+	serverErr := make(chan error, 1)
 	go func() {
-		_ = runPairingServer(cfg, "127.0.0.1:18191", "", nil, socket, "https://api.hello-staging.example")
+		serverErr <- runPairingServer(cfg, "127.0.0.1:0", "", nil, socket, "https://api.hello-staging.example")
 	}()
 	deadline := time.Now().Add(5 * time.Second)
 	for {
@@ -175,36 +176,46 @@ func TestLoopbackIssuerWithControlSocketServesPublicEnrollment(t *testing.T) {
 		if time.Now().After(deadline) {
 			t.Fatal("loopback control socket never appeared")
 		}
-		time.Sleep(20 * time.Millisecond)
+		select {
+		case err := <-serverErr:
+			t.Fatalf("start loopback issuer: %v", err)
+		case <-time.After(20 * time.Millisecond):
+		}
 	}
 	transport := &http.Transport{DialContext: func(ctx context.Context, _, _ string) (net.Conn, error) {
 		return (&net.Dialer{}).DialContext(ctx, "unix", socket)
 	}}
 	defer transport.CloseIdleConnections()
 	client := &http.Client{Transport: transport}
-	response, err := client.Post("http://localhost/pair", "application/json", strings.NewReader(`{"public":true}`))
-	if err != nil {
-		t.Fatal(err)
+	type pairing struct {
+		Link   string `json:"link"`
+		Origin string `json:"origin"`
 	}
-	defer func() { _ = response.Body.Close() }()
-	var envelope struct {
-		Data struct {
-			Link   string `json:"link"`
-			Origin string `json:"origin"`
-		} `json:"data"`
+	pair := func(body string) pairing {
+		response, err := client.Post("http://localhost/pair", "application/json", strings.NewReader(body))
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer func() { _ = response.Body.Close() }()
+		var envelope struct {
+			Data pairing `json:"data"`
+		}
+		if err := json.NewDecoder(response.Body).Decode(&envelope); err != nil || response.StatusCode != http.StatusOK {
+			t.Fatal("expected a pairing link from the loopback control socket")
+		}
+		return envelope.Data
 	}
-	if err := json.NewDecoder(response.Body).Decode(&envelope); err != nil || response.StatusCode != 200 {
-		t.Fatal("expected a public pairing link from the loopback control socket")
-	}
-	if envelope.Data.Origin != "https://api.hello-staging.example" {
+	loopback := pair(`{"public":false}`).Origin
+	public := pair(`{"public":true}`)
+	if public.Origin != "https://api.hello-staging.example" {
 		t.Fatal("public QR origin must be the configured public origin")
 	}
-	link, err := url.Parse(envelope.Data.Link)
+	link, err := url.Parse(public.Link)
 	if err != nil {
 		t.Fatal(err)
 	}
 	code := link.Query().Get("code")
-	session, err := http.Post("http://127.0.0.1:18191/v1/session", "application/json",
+	session, err := http.Post(loopback+"/v1/session", "application/json",
 		strings.NewReader(`{"app_id":"`+cfg.AppID+`","pairing_code":"`+code+`"}`))
 	if err != nil || session.StatusCode != 200 {
 		t.Fatal("loopback issuer must redeem the control-socket pairing code")
@@ -216,7 +227,7 @@ func TestLoopbackIssuerWithControlSocketServesPublicEnrollment(t *testing.T) {
 		t.Fatal(err)
 	}
 	_ = session.Body.Close()
-	request, _ := http.NewRequest("POST", "http://127.0.0.1:18191/v1/origin", strings.NewReader(`{"app_id":"`+cfg.AppID+`"}`))
+	request, _ := http.NewRequest("POST", loopback+"/v1/origin", strings.NewReader(`{"app_id":"`+cfg.AppID+`"}`))
 	request.Header.Set("Authorization", "Bearer "+issued.Data.Credential)
 	request.Header.Set("Content-Type", "application/json")
 	origin, err := http.DefaultClient.Do(request)

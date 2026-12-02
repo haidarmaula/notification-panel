@@ -310,8 +310,7 @@ func (p *RuntimePreparer) runDeliveryPreflight(ctx context.Context, check func()
 }
 
 func deliveryPreflightEnvelope(d RuntimeDeliveryPlan, evidence DeliveryPreflightEvidence) (stoppedRuntimeConfig, string, error) {
-	switch d.Network {
-	case "", "host", "default", "bridge", "none":
+	if !validRuntimeNetwork(d.Network) {
 		return stoppedRuntimeConfig{}, "", ErrInvalidRuntimePlan
 	}
 	workerPolicy, err := provisioning.DeliveryPolicyPath(d.ApplicationID, string(d.Environment), d.ConfigurationID, d.Generation)

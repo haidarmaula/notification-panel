@@ -17,7 +17,7 @@ object with these required fields:
 | `environment` | `staging` or `production` |
 | `revision` | Positive integer |
 | `delivery_image` | Approved repository pinned by a lowercase SHA-256 digest |
-| `network` | Approved Docker network name, at most 63 characters |
+| `network` | Approved custom Docker network name, at most 63 characters |
 | `max_applications` | 1–100 |
 | `max_overlap` | 1–`max_applications`, including replacement overlap |
 | `max_database_connections` | 1–10000, reserved for this delivery allocation |
@@ -62,8 +62,9 @@ the HTTP server and ordinary verifier retain their existing authority.
 The command reads two fixed protected files through `deployment.ReadSecret`:
 
 - `/etc/hello/runtime-preparation-policy.json`: the complete closed JSON planning
-  subset above. M45's immutable capacity profile stores SHA-256 of these exact
-  bytes, including whitespace; it is not a hash of secret credential material.
+  subset above. The capacity profile stores SHA-256 of these exact bytes,
+  including whitespace. The worker needs TLS-verified database and broker
+  endpoints reachable from the approved custom Docker network.
 - `/etc/hello/runtime-preparation.json`: the database connection and exact
   app/configuration/setup/generation/epoch snapshot. No caller-supplied path,
   image override, shell command, environment map or mount is accepted.
@@ -84,7 +85,7 @@ The settings shape below uses synthetic IDs and a password-free illustrative DSN
 }
 ```
 
-The owner installs M45, an immutable host capacity profile and an app-scoped LOGIN
+The owner installs the capacity schema, a host capacity profile and an app-scoped LOGIN
 mapping, then applies `deploy/postgres/onboarding-runtime-grants.sql` to a
 dedicated non-owning `hello_onboarding_runtime_executor` NOLOGIN group. The LOGIN
 must be restricted and inherit only this group. Neither profile installation nor

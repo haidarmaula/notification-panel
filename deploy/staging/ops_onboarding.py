@@ -178,7 +178,7 @@ def approve_app(application, project, android, ios):
         raise RuntimeError('Provide at least one Android package or iOS bundle ID.')
     release()
     current = state()
-    if current['sealed'] or not current['migration_hold'] or any(p['dispatch_mode'] != 'HELD' for p in current['policies']):
+    if current['sealed'] or not current['migration_hold'] or any(p['dispatch_mode'] != 'HELD' for p in (current['policies'] or [])):
         raise RuntimeError('App approval requires staging runtime and dispatch held.')
     row = db("SELECT json_build_object('status',a.status,'key',a.key,'candidate',o.candidate_configuration_id,'current',o.current_configuration_id)::text FROM applications a JOIN application_onboarding o ON o.application_id=a.id WHERE a.public_id='"+application+"';")
     if not row:
@@ -269,7 +269,7 @@ def reconcile_verifiers():
 
 def enable():
     current=state()
-    if current['schema']!={'version':STAGING_SCHEMA_VERSION,'dirty':False} or current['sealed'] or not current['migration_hold'] or any(p['dispatch_mode']!='HELD' for p in current['policies']):
+    if current['schema']!={'version':STAGING_SCHEMA_VERSION,'dirty':False} or current['sealed'] or not current['migration_hold'] or any(p['dispatch_mode']!='HELD' for p in (current['policies'] or [])):
         raise RuntimeError('Staging onboarding requires a clean schema with runtime and dispatch held.')
     directory,manifest=release()
     image=manifest['candidate_images']['provisioner']

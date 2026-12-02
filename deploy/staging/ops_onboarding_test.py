@@ -10,10 +10,10 @@ PROJECT = 'approved-staging-project'
 
 
 class AppApprovalTest(unittest.TestCase):
-    def test_approval_applies_server_binding_before_relaxing_provisioner_project(self):
+    def test_fresh_database_approval_applies_server_binding_before_relaxing_provisioner_project(self):
         previous = {'onboarding': {'profiles': [{'id': onboarding.PROFILE}]}}
         provider = {'environment': 'staging', 'target_project_id': onboarding.PROJECT}
-        current = {'sealed': False, 'migration_hold': True, 'policies': [{'dispatch_mode': 'HELD'}]}
+        current = {'sealed': False, 'migration_hold': True, 'policies': None}
         app = {'key': 'approved-app', 'status': 'PROVISIONING', 'candidate': None, 'current': None}
         events = []
 

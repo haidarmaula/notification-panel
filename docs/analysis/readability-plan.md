@@ -1,6 +1,10 @@
 # Readability refactor plan
 
 Status: agreed 2026-11-30 (grilling session, all decisions confirmed).
+Execution: B0–B4 code work complete on `refactor/readability`; B1/B2/B3/B4a
+landed on main, B4b pending the integration-suite gate. Final gate: the real
+opt-in integration suite (`scripts/integration.sh`) plus the B3 script smoke
+wrappers, run with the stack up.
 Goal: every hand-written Go file reads top-down for a newcomer without a
 second read. This is a behavior-preserving readability phase, distinct from
 the completed chi-style lint sweep (main, 19 commits).
