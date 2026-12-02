@@ -124,18 +124,20 @@ http {{
 {proxy}
     }}
   }}
-  {PUBLIC_MARKER}: mobile API; open to all sources, public certificate slot.
+  {PUBLIC_MARKER}: mobile-only listener for a co-located public ingress.
   server {{
-    listen 10.1.16.109:8443 ssl;
+    listen 127.0.0.1:8444 ssl default_server;
     server_name {public_host};
     ssl_certificate /gateway/public.crt;
     ssl_certificate_key /gateway/public.key;
     ssl_protocols TLSv1.2 TLSv1.3;
     client_max_body_size 2m;
 {issuer}
-    location / {{
+    location ~ ^/api/v1/apps/[0-9a-fA-F-]+/mobile/(?:installations(?:/[0-9a-fA-F-]+/(?:refresh|logout|switch|state))?|notifications/[0-9a-fA-F-]+/receipt)$ {{
+      limit_except POST {{ deny all; }}
 {proxy}
     }}
+    location / {{ return 404; }}
   }}
 }}
 '''

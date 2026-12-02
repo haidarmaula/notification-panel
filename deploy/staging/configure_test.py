@@ -1,6 +1,8 @@
 """Gateway two-host split regressions; no VM access."""
 import importlib.util
+import json
 from pathlib import Path
+import re
 import tempfile
 import unittest
 from unittest.mock import patch
@@ -11,7 +13,7 @@ spec.loader.exec_module(configure)
 
 
 class GatewayConfigTests(unittest.TestCase):
-    def test_staff_stays_default_and_restricted_while_public_is_open(self):
+    def test_staff_and_mobile_listeners_are_separate(self):
         text = configure.gateway_config()
         staff, marker, public = text.partition(configure.PUBLIC_MARKER)
         self.assertTrue(marker)
@@ -19,12 +21,32 @@ class GatewayConfigTests(unittest.TestCase):
         self.assertIn('listen 10.1.16.109:8443 ssl default_server;', staff)
         self.assertIn('deny all;', staff)
         self.assertIn('allow 10.0.0.0/8;', staff)
-        self.assertNotIn('deny all;', public)
+        self.assertIn('listen 127.0.0.1:8444 ssl default_server;', public)
+        self.assertNotIn('listen 10.1.16.109:8443', public)
+        self.assertNotIn('\n    deny all;', public)
         self.assertNotIn('allow 10.', public)
         self.assertIn(f'server_name {configure.PUBLIC_HOST};', public)
         self.assertIn('ssl_certificate /gateway/public.crt;', public)
         self.assertIn('ssl_certificate_key /gateway/public.key;', public)
         self.assertIn('ssl_certificate /gateway/gateway.crt;', staff)
+
+    def test_public_host_only_proxies_documented_mobile_api_routes(self):
+        public = configure.gateway_config().partition(configure.PUBLIC_MARKER)[2]
+        patterns = re.findall(r'^    location ~ (\S+) \{$', public, re.M)
+        self.assertEqual(len(patterns), 1)
+        pattern = re.compile(patterns[0])
+        self.assertIn('limit_except POST { deny all; }', public)
+        self.assertIn('location / { return 404; }', public)
+
+        contract = Path(__file__).resolve().parents[2] / 'docs/contracts/mobile-delivery.openapi.json'
+        uid = '01234567-89ab-cdef-0123-456789abcdef'
+        for route in json.loads(contract.read_text())['paths']:
+            path = re.sub(r'\{[^}]+\}', uid, route)
+            with self.subTest(path=path):
+                self.assertEqual(pattern.fullmatch(path) is not None, '/mobile/' in path)
+        for path in ('/api/v1/apps', '/api/v1/staff', '/dashboard/', '/bff/', '/docs/',
+                     f'/api/v1/apps/{uid}/mobile/unknown'):
+            self.assertIsNone(pattern.fullmatch(path))
 
     def test_both_hosts_keep_the_same_mutual_tls_upstream(self):
         text = configure.gateway_config()

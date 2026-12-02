@@ -291,11 +291,9 @@ forbids cleartext. **Create public pairing QR** encodes the public API origin
 (`HELLO_PUBLIC_API_ORIGIN`, default the placeholder
 `https://api.hello-staging.example`, matching the staging gateway
 `PUBLIC_HOST`). This variant is for the real public domain once infra delivers
-a publicly trusted certificate; until then the phone will reject the
-placeholder certificate. Enrollment against staging is served by the issuer
-container activated with `deploy/staging/enable-public-enrollment.py` (sudo on
-the VM); it rotates the issuer keys, so previously enrolled devices re-enroll
-through a public pairing QR from `deploy/staging/staging-pairing.py`.
+a publicly trusted certificate. The phone rejects the placeholder certificate.
+Use the [public mobile domain handover](../deploy/staging/README.md#public-mobile-domain-handover)
+before setting `HELLO_PUBLIC_API_ORIGIN` to the new origin.
 
 The dashboard identifies Wi-Fi and APK problems under **Diagnostics**. On a
 private network where automatic detection chooses the wrong interface, set
