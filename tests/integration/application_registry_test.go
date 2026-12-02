@@ -340,7 +340,14 @@ func rollbackFixtureAfter(t *testing.T, ctx context.Context, tx pgx.Tx, version 
 		}
 		data, err := os.ReadFile(files[i])
 		require.NoError(t, err)
-		_, err = tx.Exec(ctx, string(data))
+		// Keep each rewind inside the test's outer rollback transaction.
+		body, wrapped := strings.CutPrefix(string(data), "BEGIN;\n")
+		if wrapped {
+			var closed bool
+			body, closed = strings.CutSuffix(strings.TrimSpace(body), "COMMIT;")
+			require.True(t, closed, "missing closing COMMIT in %s", files[i])
+		}
+		_, err = tx.Exec(ctx, body)
 		require.NoError(t, err, files[i])
 	}
 }
