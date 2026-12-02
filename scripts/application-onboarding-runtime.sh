@@ -23,7 +23,7 @@ cleanup() {
         cat "$log" >&2
         echo "Full log preserved at $log" >&2
     else
-        echo 'PostgreSQL fixture passed: reservation, readiness, delegated activation and cohort fences (no device delivery)' >&3
+        echo 'PostgreSQL fixture passed: runtime reservations, profile rotation, activation and cohort fences (no device delivery)' >&3
         rm -rf -- "$tmp" || status=1
     fi
     exit "$status"
@@ -53,7 +53,9 @@ for _ in {1..30}; do
     sleep .25
 done
 [[ "$ready" == true ]] || { echo 'PostgreSQL startup deadline exceeded' >&2; exit 1; }
-for migration in db/migrations/*.up.sql; do sql postgres < "$migration"; done
+for migration in db/migrations/*.up.sql; do
+    [[ "$migration" == db/migrations/000062_* ]] || sql postgres < "$migration"
+done
 sql postgres <<'SQL'
 CREATE ROLE hello_onboarding_runtime_executor NOLOGIN;
 CREATE ROLE runtime_a LOGIN IN ROLE hello_onboarding_runtime_executor;
@@ -276,10 +278,55 @@ assert_query '3|0' postgres 'preparation never activates or installs configurati
 deny P0001 sql postgres < db/migrations/000045_onboarding_runtime_preparation.down.sql
 deny P0001 sql postgres < db/migrations/000046_onboarding_worker_preflight.down.sql
 assert_query 3 postgres 'rollback cannot discard retained history' 'SELECT count(*) FROM application_runtime_reservations'
+
+rotation_up=db/migrations/000062_staging_runtime_profile_rotation.up.sql
+rotation_down=db/migrations/000062_staging_runtime_profile_rotation.down.sql
+sql postgres < "$rotation_up"
+rotation="UPDATE application_runtime_capacity_profile SET revision=2,policy_sha256=decode(repeat('cd',32),'hex') WHERE singleton"
+deny 55000 sql postgres -c "$rotation"
+sql postgres -c 'UPDATE notification_runtime SET sealed=true,migration_hold=true WHERE singleton'
+deny 55000 sql postgres -c "$rotation"
+sql fixture_worker_b -c "SELECT hold_delivery_dispatch($app_b_id)"
+sql postgres <<'SQL'
+GRANT hello_onboarding_runtime_executor TO runtime_a;
+ALTER TABLE application_runtime_reservations DISABLE TRIGGER protect_runtime_reservation;
+UPDATE application_runtime_reservations
+SET reserved_at=clock_timestamp()-interval '2 minutes',prepare_before=clock_timestamp()-interval '1 minute'
+WHERE released_at IS NULL;
+ALTER TABLE application_runtime_reservations ENABLE TRIGGER protect_runtime_reservation;
+SQL
+assert_query t runtime_a 'release held replacement before rotation' "SELECT release_application_onboarding_runtime('$app_a','$replacement_a',true)"
+assert_query t runtime_b 'release held second allocation before rotation' "SELECT release_application_onboarding_runtime('$app_b','$reserve_b',true)"
+sql postgres -c "$rotation"
+assert_query '1:ab,2:cd' postgres 'both canonical profile digests retained' "SELECT string_agg(revision||':'||left(encode(policy_sha256,'hex'),2),',' ORDER BY revision) FROM application_runtime_capacity_profile_history"
+assert_query 3 postgres 'old reservations retain original profile' 'SELECT count(*) FROM application_runtime_reservations WHERE profile_revision=1 AND released_at IS NOT NULL'
+deny 23514 sql postgres -c 'DELETE FROM application_runtime_capacity_profile_history'
+deny P0001 sql postgres < "$rotation_down"
+sql postgres <<'SQL'
+CREATE ROLE runtime_c_revision_2 LOGIN IN ROLE hello_onboarding_runtime_executor;
+INSERT INTO application_runtime_executor_scopes(role_id,application_id,environment,profile_revision)
+SELECT 'runtime_c_revision_2'::regrole::oid,id,'staging',2 FROM applications WHERE key='runtime-app-c';
+UPDATE notification_runtime SET sealed=false,migration_hold=false WHERE singleton;
+SQL
+rev_c=$(sql postgres -c "SELECT setup.revision FROM application_onboarding setup JOIN applications a ON a.id=setup.application_id WHERE a.key='runtime-app-c'")
+deny 55000 sql runtime_c -c "$(reserve "$app_c" "$reserve_c" "$config_c" 1 "$rev_c")"
+assert_query "$reserve_c" runtime_c_revision_2 'replacement profile admits fresh reservation' "SELECT reserve_application_onboarding_runtime('$app_c','$reserve_c','$config_c',1,2,$rev_c,'$origin','$source')"
+
 # Rollback/reapply is safe only before any profile, scope or reservation exists.
 sql postgres -c 'CREATE DATABASE runtime_empty'
 empty_sql() { docker_cmd exec -iu postgres "$node" psql -d runtime_empty -XqAt -v ON_ERROR_STOP=1 -v VERBOSITY=verbose; }
 for migration in db/migrations/*.up.sql; do empty_sql < "$migration"; done
+empty_sql < "$rotation_down"
+empty_sql < "$rotation_up"
+deny 55000 empty_sql <<'SQL'
+BEGIN;
+INSERT INTO application_runtime_capacity_profile(environment,revision,max_applications,max_overlap,max_database_connections,delivery_database_connections,policy_sha256)
+VALUES('production',1,1,1,4,2,decode(repeat('ab',32),'hex'));
+UPDATE application_runtime_capacity_profile
+SET revision=2,policy_sha256=decode(repeat('cd',32),'hex') WHERE singleton;
+COMMIT;
+SQL
+empty_sql < "$rotation_down"
 empty_sql < db/migrations/000061_onboarding_pilot_routes.down.sql
 empty_sql < db/migrations/000060_onboarding_held_dispatch_bootstrap.down.sql
 empty_sql < db/migrations/000059_onboarding_release_review.down.sql

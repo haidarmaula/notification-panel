@@ -966,11 +966,20 @@ runtime provisioning, first activation and production release gates.
 
 ### Durable runtime preparation reservations (000045)
 
-`application_runtime_capacity_profile` holds one immutable, owner-installed host
+`application_runtime_capacity_profile` holds one active, owner-installed host
 budget and protected policy digest. `application_runtime_executor_scopes` binds a
-restricted LOGIN OID to one application/environment/profile. Separate host or
-profile replacement is not implemented by this preparation subset. Reconcile
-role OIDs after restore before enabling executors.
+restricted LOGIN OID to one application, environment and profile revision.
+Reconcile role OIDs after restore before enabling executors.
+
+Migration 000062 allows the schema owner to replace the active staging profile
+before first activation. The runtime must be sealed and migration-held, every
+reservation must be released, and existing dispatch policies must be held. The
+revision must increase and its protected policy digest must change.
+`application_runtime_capacity_profile_history` retains the complete budget and
+digest for each revision. Reservations, executor scopes and worker preflight
+scopes keep their original revision references. The owner assigns a new
+restricted LOGIN to the new profile before reserving capacity. Production
+profiles remain immutable. The down migration refuses to discard old revisions.
 
 `application_runtime_reservations` records configuration, generation, setup
 revision, runtime epochs, executor and derived DB allocation. Capacity is

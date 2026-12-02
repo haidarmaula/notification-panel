@@ -340,6 +340,16 @@ type ApplicationRuntimeCapacityProfile struct {
 	PolicySha256                []byte `db:"policy_sha256"`
 }
 
+type ApplicationRuntimeCapacityProfileHistory struct {
+	Environment                 string `db:"environment"`
+	Revision                    int64  `db:"revision"`
+	MaxApplications             int32  `db:"max_applications"`
+	MaxOverlap                  int32  `db:"max_overlap"`
+	MaxDatabaseConnections      int32  `db:"max_database_connections"`
+	DeliveryDatabaseConnections int32  `db:"delivery_database_connections"`
+	PolicySha256                []byte `db:"policy_sha256"`
+}
+
 type ApplicationRuntimeComponentScope struct {
 	ApplicationID int64         `db:"application_id"`
 	Generation    int64         `db:"generation"`

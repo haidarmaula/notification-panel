@@ -9,6 +9,15 @@ workstation controller can use the configured SSH key's passphrase from macOS
 Keychain while keeping host-key verification and non-interactive authentication.
 Schema migrations and policy changes remain separate reviewed operations.
 
+## Kaiapps staging baseline
+
+On 2026-12-02, the staging owner accepted origin epoch `2ccc1282` and source
+epoch `62eec98e` (UUID prefixes) as the baseline for the Kaiapps Android pilot.
+The time and command that changed the epochs from `7fb10b55` and `cdb5a8ea`
+remain unknown. At review, schema 62 was clean, runtime was sealed and held,
+app 1 dispatch was `HELD`, and there were no delivery intents or open runtime
+reservations. Use the full UUIDs for any execution guard.
+
 ## Commands
 
 ```sh
@@ -20,7 +29,7 @@ python3 deploy/staging/staging.py diagnostics
 python3 deploy/staging/staging.py schedule
 
 # Build/check an immutable committed source and deploy it in one command.
-python3 deploy/staging/staging.py deploy --ref HEAD --schema 61
+python3 deploy/staging/staging.py deploy --ref HEAD --schema 62
 
 # Roll back the most recent deployment, keeping the current compatible schema.
 python3 deploy/staging/staging.py rollback
@@ -53,7 +62,7 @@ its private key or rotate recipients without an independent recovery plan.
 ## Application onboarding
 
 Run onboarding setup only after the signed staging release has deployed on
-clean schema 61. Install its operations package first. The enable command
+clean schema 62. Install its operations package first. The enable command
 takes an encrypted backup, installs the restricted database grants, starts
 the loopback mTLS provisioner, and reloads the server while dispatch is held.
 

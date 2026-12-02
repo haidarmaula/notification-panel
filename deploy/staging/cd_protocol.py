@@ -7,7 +7,7 @@ import subprocess
 import tempfile
 
 REPOSITORY='haidarmaula/notification-panel'
-STAGING_SCHEMA_VERSION=61
+STAGING_SCHEMA_VERSION=62
 REQUIRED_JOBS={
  'Skill integrity, format, build, unit race tests and vet',
  'Isolated worker, PostgreSQL, Kafka and simulated provider',

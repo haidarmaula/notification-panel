@@ -14,6 +14,7 @@ import urllib.request
 import uuid
 from pathlib import Path
 
+from cd_protocol import STAGING_SCHEMA_VERSION
 from ops_backup import backup
 from ops_common import ROOT, SEED, db, inspect, read_container, run, save, state, write_policy
 from ops_health import probe
@@ -268,7 +269,7 @@ def reconcile_verifiers():
 
 def enable():
     current=state()
-    if current['schema']!={'version':61,'dirty':False} or current['sealed'] or not current['migration_hold'] or any(p['dispatch_mode']!='HELD' for p in current['policies']):
+    if current['schema']!={'version':STAGING_SCHEMA_VERSION,'dirty':False} or current['sealed'] or not current['migration_hold'] or any(p['dispatch_mode']!='HELD' for p in current['policies']):
         raise RuntimeError('Staging onboarding requires a clean schema with runtime and dispatch held.')
     directory,manifest=release()
     image=manifest['candidate_images']['provisioner']
