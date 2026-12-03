@@ -810,11 +810,16 @@ Backup cron now waits up to five minutes for that lock, while health/CD polling
 retains skip-if-busy behavior. A file-lock contention regression verifies that
 a short health check cannot silently suppress the backup.
 
-**CD4 — fixed in the operations code, pending staging deployment.** With an
+**CD4 — fixed and verified on staging.** With an
 active application reservation, the old release path targeted the legacy
 delivery container. CD now retains the approved delivery container and its
 image, checks its leases after maintenance, and uses the same inventory on
 rollback. Shared roles retain their protected policy overrides.
+
+**CD5 — fixed locally, pending schema 63 on staging.** Scoped CD previously
+required an app dispatch hold. A deployment-owned database gate now pauses
+campaign acceptance while accepted work drains. CD preserves the `FULL`
+approval and verifies fresh runtime leases before reopening acceptance.
 
 ## Dashboard operational UX review — 2026-11-13
 

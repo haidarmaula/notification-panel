@@ -10,6 +10,7 @@ import socket
 import subprocess
 import tarfile
 import time
+import uuid
 
 ROOT=Path.home()/'hello-staging-ops'
 SEED='postgres@sha256:a426e44bac0b759c95894d68e1a0ac03ecc20b619f498a91aae373bf06d8508d'
@@ -75,8 +76,14 @@ def write_policy(role,data):
 STATE_SQL = """SELECT json_build_object('sealed',r.sealed,'migration_hold',r.migration_hold,
     'origin_epoch',r.origin_epoch,'source_epoch',r.source_epoch,
     'policies',(SELECT json_agg(row_to_json(p) ORDER BY application_id) FROM application_dispatch_policy p),
-    'schema',(SELECT json_build_object('version',version,'dirty',dirty) FROM schema_migrations))
+    'schema',(SELECT json_build_object('version',version,'dirty',dirty) FROM schema_migrations))::jsonb
+    || CASE WHEN to_jsonb(r) ? 'deployment_hold'
+       THEN jsonb_build_object('deployment_hold',to_jsonb(r)->'deployment_hold') ELSE '{}'::jsonb END
     FROM notification_runtime r"""
+
+DRAINED_SQL = """SELECT NOT EXISTS (SELECT FROM notifications WHERE status IN ('QUEUED','PROCESSING'))
+    AND NOT EXISTS (SELECT FROM notification_delivery_intents WHERE status='PENDING')
+    AND NOT EXISTS (SELECT FROM notification_send_outbox)"""
 
 
 def state():
@@ -145,10 +152,7 @@ def scoped_delivery():
     return workers
 
 
-def scoped_leases():
-    """Return live components for each current reservation, including its exact lineage."""
-    return json.loads(db("""SELECT coalesce(json_object_agg(id,components),'{}'::json) FROM (
-      SELECT r.id, coalesce(json_agg(a.component ORDER BY a.component)
+LIVE_SCOPED_LEASES_SQL = """SELECT r.id, coalesce(json_agg(a.component ORDER BY a.component)
                              FILTER (WHERE a.component IS NOT NULL),'[]'::json) AS components
       FROM application_runtime_reservations r
       JOIN application_worker_preflight_scopes p
@@ -158,8 +162,12 @@ def scoped_leases():
          = (r.application_id,r.generation,r.configuration_id,r.profile_revision,r.origin_epoch,r.source_epoch)
         AND a.lease_expires_at>clock_timestamp()
         AND (a.component<>'DELIVERY' OR a.policy_sha256=p.delivery_policy_sha256)
-      WHERE r.released_at IS NULL GROUP BY r.id
-    ) live;"""))
+      WHERE r.released_at IS NULL GROUP BY r.id"""
+
+
+def scoped_leases():
+    """Return live components for each current reservation, including its exact lineage."""
+    return json.loads(db(f"SELECT coalesce(json_object_agg(id,components),'{{}}'::json) FROM ({LIVE_SCOPED_LEASES_SQL}) live;"))
 
 
 def scoped_delivery_ready(workers, shared=False):
@@ -169,19 +177,50 @@ def scoped_delivery_ready(workers, shared=False):
                and inspect(w['container'])['State']['Running'] for w in workers)
 
 
+def guarded_runtime_update(expected_state, assignment, check='TRUE'):
+    expected=json.dumps(expected_state).replace("'","''")
+    db(f"""BEGIN; SET LOCAL lock_timeout='3s'; SELECT singleton FROM notification_runtime FOR UPDATE;
+      DO $guard$ BEGIN
+        IF ({STATE_SQL}) IS DISTINCT FROM '{expected}'::jsonb OR NOT ({check})
+        THEN RAISE EXCEPTION 'Runtime or deploy preconditions changed'; END IF; END $guard$;
+      UPDATE notification_runtime SET {assignment} WHERE singleton; COMMIT;""")
+
+
+def start_deployment_hold(before, token):
+    if 'deployment_hold' not in before or before['deployment_hold'] is not None:
+        raise RuntimeError('Deployment hold already owned or unsupported.')
+    guarded_runtime_update(before, f"deployment_hold='{uuid.UUID(token)}'")
+
+
+def wait_for_delivery_drain():
+    deadline=time.monotonic()+60
+    while db(DRAINED_SQL)!='t':
+        if time.monotonic()>=deadline:raise RuntimeError('Notification work did not drain before deployment.')
+        time.sleep(1)
+
+
+def finish_deployment_hold(paused, workers=None):
+    if not paused.get('deployment_hold'):
+        raise RuntimeError('Deployment hold token required.')
+    check='TRUE'
+    if workers is not None:
+        ids=','.join(f"'{uuid.UUID(w['reservation'])}'::uuid" for w in workers)
+        expected=f'ARRAY[{ids}]::uuid[]'
+        check=f"""({DRAINED_SQL}) AND (
+          SELECT coalesce(array_agg(id ORDER BY id),'{{}}'::uuid[])
+          FROM ({LIVE_SCOPED_LEASES_SQL}) live WHERE json_array_length(components)=4
+        )=ARRAY(SELECT unnest({expected}) ORDER BY 1)
+        AND (SELECT count(*) FROM application_runtime_reservations WHERE released_at IS NULL)={len(workers)}"""
+    guarded_runtime_update(paused, 'deployment_hold=NULL', check)
+
+
 def enter_maintenance(expected_state=None):
     before=state()
     if expected_state is not None and before!=expected_state:
         raise RuntimeError('Runtime changed before maintenance.')
     if before.get('schema',{}).get('dirty'):raise RuntimeError('Dirty migration state; refuse maintenance mutation.')
-    expected=json.dumps(before).replace("'","''")
-    db(f"""BEGIN; SET LOCAL lock_timeout='3s'; SELECT singleton FROM notification_runtime FOR UPDATE;
-      DO $guard$ BEGIN
-        IF ({STATE_SQL})::jsonb IS DISTINCT FROM '{expected}'::jsonb THEN
-          RAISE EXCEPTION 'Runtime changed before maintenance'; END IF;
-        IF EXISTS (SELECT FROM notification_delivery_intents WHERE status='PENDING')
-        THEN RAISE EXCEPTION 'Pending deliveries must drain before deployment'; END IF; END $guard$;
-      UPDATE notification_runtime SET migration_hold=true; COMMIT;""")
+    check=DRAINED_SQL if before.get('deployment_hold') else "SELECT NOT EXISTS (SELECT FROM notification_delivery_intents WHERE status='PENDING')"
+    guarded_runtime_update(before, 'migration_hold=true', check)
     if not maintenance_matches(before,state()):raise RuntimeError('Dispatch state changed; leave maintenance held and inspect.')
     return before
 
@@ -189,12 +228,7 @@ def enter_maintenance(expected_state=None):
 def leave_maintenance(before):
     if not maintenance_matches(before,state()):raise RuntimeError('Unrelated hold/policy/schema changed; refusing to reopen.')
     if not before['migration_hold']:
-        # Recheck under the same lock used for the write, including all current policies.
-        expected=json.dumps({**before,'migration_hold':True}).replace("'","''")
-        db(f"""BEGIN; SET LOCAL lock_timeout='3s'; SELECT singleton FROM notification_runtime FOR UPDATE;
-          DO $guard$ BEGIN IF ({STATE_SQL})::jsonb IS DISTINCT FROM '{expected}'::jsonb
-            THEN RAISE EXCEPTION 'Unrelated state changed'; END IF; END $guard$;
-          UPDATE notification_runtime SET migration_hold=false; COMMIT;""")
+        guarded_runtime_update({**before,'migration_hold':True}, 'migration_hold=false')
 
 
 def clone_args(role,image,spec):

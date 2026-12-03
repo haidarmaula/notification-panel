@@ -29,7 +29,7 @@ python3 deploy/staging/staging.py diagnostics
 python3 deploy/staging/staging.py schedule
 
 # Build/check an immutable committed source and deploy it in one command.
-python3 deploy/staging/staging.py deploy --ref HEAD --schema 62
+python3 deploy/staging/staging.py deploy --ref HEAD --schema 63
 
 # Roll back the most recent deployment, keeping the current compatible schema.
 python3 deploy/staging/staging.py rollback
@@ -62,7 +62,7 @@ its private key or rotate recipients without an independent recovery plan.
 ## Application onboarding
 
 Run onboarding setup only after the signed staging release has deployed on
-clean schema 62. Install its operations package first. The enable command
+clean schema 63. Install its operations package first. The enable command
 takes an encrypted backup, installs the restricted database grants, starts
 the loopback mTLS provisioner, and reloads the server while dispatch is held.
 

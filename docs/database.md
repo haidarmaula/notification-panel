@@ -981,6 +981,14 @@ scopes keep their original revision references. The owner assigns a new
 restricted LOGIN to the new profile before reserving capacity. Production
 profiles remain immutable. The down migration refuses to discard old revisions.
 
+Migration 000063 adds an owner-controlled deployment token to
+`notification_runtime`. A database trigger uses the runtime row lock to pause
+new campaign acceptance and scheduled promotion while accepted work drains.
+After maintenance, the token keeps acceptance paused while the delivery and
+shared runtime leases renew. Operations only releases its own token after the
+readiness check. App dispatch policy and approval evidence stay intact, and
+the down migration refuses to remove an active token.
+
 `application_runtime_reservations` records configuration, generation, setup
 revision, runtime epochs, executor and derived DB allocation. Capacity is
 serialized across application LOGINs using the profile row; distinct app slots,

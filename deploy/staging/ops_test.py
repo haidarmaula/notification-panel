@@ -61,7 +61,7 @@ class OperationsTests(unittest.TestCase):
 
 
 class DeploymentFailureTests(unittest.TestCase):
-    def exercise(self,failure,scoped=False):
+    def exercise(self,failure,scoped=False,full=False):
         import json
         import tempfile
         from pathlib import Path
@@ -70,10 +70,16 @@ class DeploymentFailureTests(unittest.TestCase):
         before={'sealed':False,'migration_hold':False,'schema':{'version':41,'dirty':False},'policies':[]}
         workers=[{'container':'approved-id','reservation':'reservation'}] if scoped else []
         if scoped:before['policies']=[{'dispatch_mode':'HELD','hold_new':True}]
+        if full:
+            before.update(schema={'version':63,'dirty':False},deployment_hold=None,
+                          policies=[{'dispatch_mode':'FULL','hold_new':False,'coverage_approved':True}])
         current=dict(before);events=[];once=set();worker_running=scoped
-        def enter(_expected):
-            events.append('fence');current['migration_hold']=True;return dict(before)
-        def leave(_):
+        def enter(expected):
+            self.assertEqual(current,expected)
+            if full:self.assertTrue(current['deployment_hold'])
+            events.append('fence');current['migration_hold']=True;return dict(expected)
+        def leave(expected):
+            self.assertEqual(current,{**expected,'migration_hold':True})
             events.append('reopen')
             if failure=='reopen' and failure not in once:once.add(failure);raise RuntimeError('injected reopen failure')
             current['migration_hold']=False
@@ -86,6 +92,7 @@ class DeploymentFailureTests(unittest.TestCase):
                     worker_running=False;events.append('stop-approved')
                 if args==['docker','start','approved-id']:
                     self.assertFalse(current['migration_hold'])
+                    if full:self.assertTrue(current['deployment_hold'])
                     if failure=='approved-start' and failure not in once:
                         once.add(failure)
                         raise RuntimeError('injected approved worker start failure')
@@ -105,6 +112,25 @@ class DeploymentFailureTests(unittest.TestCase):
         def stop(_roles):
             if scoped:self.assertNotIn('delivery',_roles)
             self.assertTrue(current['migration_hold'],'services must never stop unfenced');events.append('stop')
+        def start_hold(expected,token):
+            self.assertEqual(current,expected)
+            current['deployment_hold']=token;events.append('pause')
+        def drain():
+            self.assertTrue(current['deployment_hold'])
+            if failure=='drain-timeout':raise RuntimeError('injected drain timeout')
+            events.append('drained')
+        def finish_hold(expected,ready_workers=None):
+            self.assertEqual(current,expected)
+            self.assertTrue(current['deployment_hold'])
+            self.assertFalse(current['migration_hold'])
+            if failure=='drain-timeout':
+                self.assertIsNone(ready_workers)
+                self.assertNotIn('stop',events)
+            else:
+                self.assertEqual(ready_workers,workers)
+                self.assertTrue(worker_running)
+                self.assertIn('start-approved',events)
+            current['deployment_hold']=None;events.append('unpause')
         def save(path,journal):
             if failure=='commit-write' and journal['phase']=='committed' and failure not in once:
                 once.add(failure);raise OSError('injected disk failure after reopen')
@@ -116,7 +142,8 @@ class DeploymentFailureTests(unittest.TestCase):
             with patch.multiple(release,ROOT=root,state=lambda:dict(current),inspect=lambda _: {'Image':image,'State':{'Running':worker_running}},image_check=lambda *_:None,
                 clone_args=lambda *_:['docker','create'],enter_maintenance=enter,leave_maintenance=leave,run=run,ready=ready,
                 stop_roles=stop,exists=lambda _:True,save=save,docs=docs,scoped_delivery=lambda:workers,
-                scoped_leases=lambda:{},scoped_delivery_ready=lambda _,shared:worker_running):
+                scoped_leases=lambda:{},scoped_delivery_ready=lambda _,shared:worker_running,
+                start_deployment_hold=start_hold,wait_for_delivery_drain=drain,finish_deployment_hold=finish_hold):
                 if failure:
                     with self.assertRaises((RuntimeError,OSError)):release.deploy('r')
                 else:self.assertEqual(release.deploy('r')['scoped_delivery_preserved'],1)
@@ -131,9 +158,11 @@ class DeploymentFailureTests(unittest.TestCase):
                     self.assertEqual(journal['scoped_delivery'],workers)
                     self.assertNotIn('delivery',journal['old_names'])
                     self.assertTrue(worker_running)
-                    self.assertIn('stop-approved',events)
-                    self.assertIn('start-approved',events)
+                    if failure!='drain-timeout':
+                        self.assertIn('stop-approved',events)
+                        self.assertIn('start-approved',events)
         self.assertFalse(current['migration_hold'])
+        self.assertEqual(current,before)
 
     def test_docs_failure_restores_both_backend_and_previous_docs(self):self.exercise('docs')
     def test_failure_during_rename_restores_fenced_originals(self):self.exercise('rename')
@@ -143,6 +172,10 @@ class DeploymentFailureTests(unittest.TestCase):
     def test_scoped_release_reuses_approved_container(self):self.exercise(None,scoped=True)
     def test_scoped_restart_failure_rolls_back_while_fenced(self):self.exercise('approved-start',scoped=True)
     def test_scoped_recovery_after_reopen_preserves_worker(self):self.exercise('commit-write',scoped=True)
+    def test_full_release_keeps_acceptance_paused_through_ready_leases(self):self.exercise(None,scoped=True,full=True)
+    def test_full_release_drain_timeout_never_stops_services(self):self.exercise('drain-timeout',scoped=True,full=True)
+    def test_full_rollback_restarts_worker_before_opening_acceptance(self):self.exercise('approved-start',scoped=True,full=True)
+    def test_full_recovery_does_not_pause_after_successful_reopen(self):self.exercise('commit-write',scoped=True,full=True)
 
 
 

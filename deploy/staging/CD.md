@@ -21,7 +21,7 @@ the VM makes outbound, read-only HTTPS Git fetches.
    An annotated `staging-ready/<sha>` tag carries this canonical signed metadata.
 4. The VM's minutely CD job fetches main and readiness tags. It verifies the tag
    target and signature against a separately pinned public key. It accepts only
-   the configured repository and clean schema 62. The committed migration maximum
+   the configured repository and clean schema 63. The committed migration maximum
    must match that reviewed schema on both publisher and receiver. It suppresses stale completions
    and cannot replace a newer deployment with an older CI authorization.
 5. The existing image gate builds/checks that exact committed source. Immediately
@@ -35,11 +35,16 @@ the VM makes outbound, read-only HTTPS Git fetches.
 With active application reservations, CD replaces the server, scheduler,
 admission worker, and dashboard when enabled. Application delivery remains on
 the approved image and container. The legacy delivery container stays stopped.
-CD requires every dispatch policy to be held for this path. Under maintenance
-it stops the approved workers and waits for their old leases to expire.
-It probes the shared services, clears its maintenance hold, restarts the
-approved workers by immutable container ID, and waits for fresh leases for all
-four components. Rollback and recovery use the same approved worker inventory.
+On schema 63, CD pauses campaign acceptance with a deployment-owned database
+token. Existing queued and processing campaigns, pending intents, and the send
+outbox can drain before maintenance. Existing scheduled work remains scheduled.
+CD leaves the application dispatch policy unchanged, including `FULL`. It stops
+the approved workers under maintenance and waits for old leases to expire.
+After probing the shared services, it clears its maintenance hold and restarts
+the approved workers by immutable container ID. Campaign acceptance stays
+paused until fresh leases for all four components pass a final database check.
+Rollback and recovery use the same gates and approved worker inventory.
+Schema 62 keeps the earlier requirement that dispatch policies be held.
 Changing an approved delivery image requires a separate runtime upgrade.
 
 The image build uses its own lock; health checks continue while it runs.
@@ -90,16 +95,16 @@ staging environment secret `STAGING_CD_SIGNING_KEY`. The VM receives only
 environment policies that would need weakening. Rotate keys through a reviewed
 procedure; do not overwrite trust files casually.
 
-`STAGING_SCHEMA_VERSION=62` is an environment assertion against the clean staging
+`STAGING_SCHEMA_VERSION=63` is an environment assertion against the clean staging
 database, not a migration command. The publisher and VM receiver both pin this
 reviewed compatibility version; the receiver also checks the exact migration
 maximum and live database version before deployment. Schema migrations and grants
 remain separately reviewed operations. Production is not configured by this
 workflow.
 
-Before migrating the staging VM from schema 61, verify a fresh encrypted backup
+Before migrating the staging VM from schema 62, verify a fresh encrypted backup
 with an isolated sealed restore. After the separately reviewed migration, verify
-a fresh schema-62 restore, install the updated trusted receiver, and synchronize
+a fresh schema-63 restore, install the updated trusted receiver, and synchronize
 its reviewed scope.
 Update the GitHub staging environment variable after the receiver accepts it.
 
@@ -107,7 +112,7 @@ Update the GitHub staging environment variable after the receiver accepts it.
 python3 deploy/staging/staging.py restore-check
 python3 deploy/staging/staging.py install
 python3 deploy/staging/staging.py sync-cd-schema
-gh variable set STAGING_SCHEMA_VERSION --env staging --body 62
+gh variable set STAGING_SCHEMA_VERSION --env staging --body 63
 ```
 
 Scope synchronization preserves the existing verification key and CD enable

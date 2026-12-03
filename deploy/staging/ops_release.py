@@ -4,8 +4,10 @@ from pathlib import Path
 import re
 import subprocess
 import time
+import uuid
 from ops_common import (ROOT, ROLES, ORDER, clone_args, enter_maintenance, inspect, leave_maintenance,
-                        run, save, state, maintenance_matches, scoped_delivery, scoped_delivery_ready, scoped_leases)
+                        run, save, state, maintenance_matches, scoped_delivery, scoped_delivery_ready, scoped_leases,
+                        start_deployment_hold, wait_for_delivery_drain, finish_deployment_hold)
 from ops_health import probe
 import ops_docs as docs
 
@@ -34,13 +36,23 @@ def verify_delivery_scope(journal):
     workers = journal.get('scoped_delivery', [])
     if workers != scoped_delivery():
         raise RuntimeError('Approved delivery inventory changed; inspect before deployment or recovery.')
-    if workers:
-        before = journal['before']
+    before = journal['before']
+    if before.get('deployment_hold'):
+        raise RuntimeError('Another deployment hold owns the runtime.')
+    if workers or journal.get('deployment_hold'):
         policies = before['policies'] or []
-        if (before['sealed'] or before['migration_hold'] or not policies
-                or any(p['dispatch_mode']!='HELD' or not p['hold_new'] for p in policies)):
-            raise RuntimeError('Scoped deployment requires open runtime and all dispatch held.')
+        if before['sealed'] or before['migration_hold']:
+            raise RuntimeError('Scoped deployment requires open runtime.')
+        if not journal.get('deployment_hold') and workers and (
+                not policies or any(p['dispatch_mode']!='HELD' or not p['hold_new'] for p in policies)):
+            raise RuntimeError('Schema without a deployment hold requires all dispatch held.')
     return workers
+
+
+def paused_state(journal):
+    if journal.get('deployment_hold'):
+        return {**journal['before'],'deployment_hold':journal['deployment_hold']}
+    return journal['before']
 
 
 def wait_scoped_leases(workers, components):
@@ -60,11 +72,15 @@ def stop_scoped_delivery(workers):
     wait_scoped_leases(workers, {'DELIVERY','SERVER','SCHEDULER','ADMISSION'})
 
 
-def resume_scoped_delivery(journal):
+def resume_scoped_delivery(journal, reopened=False):
     workers = verify_delivery_scope(journal)
     if not workers:return
-    if state()!=journal['before']:raise RuntimeError('Runtime changed before approved delivery restart.')
+    expected=journal['before'] if reopened else paused_state(journal)
+    if state()!=expected:
+        raise RuntimeError('Runtime changed before approved delivery restart.')
     stopped=[worker for worker in workers if not inspect(worker['container'])['State']['Running']]
+    if reopened and journal.get('deployment_hold') and stopped:
+        raise RuntimeError('Approved runtime stopped after deployment reopened; inspect before recovery.')
     wait_scoped_leases(stopped, {'DELIVERY'})
     for worker in stopped:
         run(['docker','start',worker['container']])
@@ -72,13 +88,17 @@ def resume_scoped_delivery(journal):
     while not scoped_delivery_ready(workers, shared=True):
         if time.monotonic()>=deadline:raise RuntimeError('Approved delivery or shared runtime lease unavailable.')
         time.sleep(.5)
-    if state()!=journal['before']:raise RuntimeError('Runtime changed while waiting for delivery readiness.')
+    if state()!=expected:
+        raise RuntimeError('Runtime changed while waiting for delivery readiness.')
 
 
 def reopen(journal):
-    leave_maintenance(journal['before'])
+    paused=paused_state(journal)
+    leave_maintenance(paused)
     try:
         resume_scoped_delivery(journal)
+        if journal.get('deployment_hold'):
+            finish_deployment_hold(paused,verify_delivery_scope(journal))
     except Exception:
         ensure_fence(journal)
         raise
@@ -115,10 +135,31 @@ def image_check(role,image):
 
 def ensure_fence(journal):
     current=state()
-    if current==journal['before']:
-        enter_maintenance(journal['before'])
-    elif not maintenance_matches(journal['before'],current):
+    paused=paused_state(journal)
+    if journal.get('deployment_hold') and current==journal['before']:
+        start_deployment_hold(journal['before'],journal['deployment_hold'])
+        current=paused
+    if current==paused:
+        if journal.get('deployment_hold'):wait_for_delivery_drain()
+        enter_maintenance(paused)
+    elif not maintenance_matches(paused,current):
         raise RuntimeError('Unrelated incident state changed; leave held and inspect.')
+
+
+def cancel_drain(journal):
+    if not deployment_matches(journal,journal['old_images']):
+        raise RuntimeError('Original service inventory changed before deployment.')
+    current=state()
+    if current==paused_state(journal):
+        ready(journal['old_names'])
+        workers=verify_delivery_scope(journal)
+        if workers and not scoped_delivery_ready(workers,shared=True):
+            raise RuntimeError('Original application runtime unready; retain the deployment hold.')
+        finish_deployment_hold(current)
+    elif current!=journal['before']:
+        raise RuntimeError('Runtime changed during drain; leave hold for recovery.')
+    journal['phase']='rolled-back';journal['completed']=time.time()
+    save(ROOT/'deployment.json',journal)
 
 
 def rollback_journal(journal):
@@ -160,6 +201,9 @@ def deploy(release):
     journal={'release':release,'phase':'prepared','before':state(),'started':time.time(),
         'scoped_delivery':workers,'old_names':{r:'hello-staging-'+r+'-rollback-'+suffix for r in roles},
         'old_images':{r:current[r]['Image'] for r in roles},'old_docs':docs.current()}
+    if 'deployment_hold' in journal['before']:
+        journal['deployment_hold']=str(uuid.uuid4())
+        journal['phase']='draining'
     verify_delivery_scope(journal)
     if workers and not scoped_delivery_ready(workers, shared=True):
         raise RuntimeError('Approved application runtime unready before deployment.')
@@ -168,8 +212,7 @@ def deploy(release):
     # Journal before changing the maintenance fence, then stop/join each process.
     save(prior,journal)
     try:
-        before=enter_maintenance(journal['before'])
-        if before!=journal['before']:raise RuntimeError('State changed before maintenance.')
+        ensure_fence(journal)
         journal['phase']='replacing';save(prior,journal)
         stop_scoped_delivery(verify_delivery_scope(journal))
         stop_roles(roles)
@@ -189,7 +232,10 @@ def deploy(release):
         # Recovery can finalize the already healthy running release after an I/O crash.
         if journal['phase'] in ['reopening','committed','rollback-reopening','rolled-back'] and state()==journal['before']:
             raise RuntimeError('Services reopened; finalize the interrupted journal with recover.')
-        rollback_journal(journal)
+        if journal['phase']=='draining' and state() in (journal['before'],paused_state(journal)):
+            cancel_drain(journal)
+        else:
+            rollback_journal(journal)
         raise
     return {'release':release,'phase':'committed','rollback_available':True,'scoped_delivery_preserved':len(workers)}
 
@@ -199,6 +245,8 @@ def rollback():
     if journal['phase']!='committed':raise RuntimeError('No committed deployment to roll back.')
     if state()['schema']!=journal['before']['schema']:raise RuntimeError('Schema changed; refuse executable-only rollback.')
     journal['before']=state()
+    if 'deployment_hold' in journal['before']:
+        journal['deployment_hold']=str(uuid.uuid4())
     verify_delivery_scope(journal)
     journal['phase']='rollback-requested';save(ROOT/'deployment.json',journal)
     rollback_journal(journal)
@@ -208,13 +256,19 @@ def rollback():
 def recover():
     journal=json.loads((ROOT/'deployment.json').read_text())
     if journal['phase'] in ['committed','rolled-back','baseline']:raise RuntimeError('No incomplete deployment.')
-    if journal['phase'] in ['reopening','rollback-reopening'] and state()==journal['before']:
+    current=state()
+    if journal['phase']=='draining' and current in (journal['before'],paused_state(journal)):
+        cancel_drain(journal)
+        return {'phase':'rolled-back'}
+    if journal['phase'] in ['reopening','rollback-reopening'] and current in (journal['before'],paused_state(journal)):
         expected=(json.loads((ROOT/'releases'/journal['release']/'release.json').read_text())['images']
                   if journal['phase']=='reopening' else journal['old_images'])
         if not deployment_matches(journal,expected):raise RuntimeError('Recovered image inventory mismatch.')
         ready(journal['old_names'])
-        resume_scoped_delivery(journal)
+        resume_scoped_delivery(journal,reopened=current==journal['before'])
         docs.verify(journal.get('new_docs') if journal['phase']=='reopening' else journal.get('old_docs'))
+        if journal.get('deployment_hold') and current==paused_state(journal):
+            finish_deployment_hold(current,verify_delivery_scope(journal))
         journal['phase']='committed' if journal['phase']=='reopening' else 'rolled-back'
         journal['completed']=time.time();save(ROOT/'deployment.json',journal)
         return {'phase':journal['phase']}

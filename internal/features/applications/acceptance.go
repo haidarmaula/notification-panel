@@ -17,6 +17,7 @@ import (
 	"hello/pkg/response"
 
 	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgtype"
 )
 
@@ -90,7 +91,7 @@ func (s *Service) writeAcceptance(ctx context.Context, id pgtype.UUID, permissio
 	if err != nil {
 		return err
 	}
-	return s.write(ctx, func(ctx context.Context, q *sqlc.Queries) error {
+	err = s.write(ctx, func(ctx context.Context, q *sqlc.Queries) error {
 		runtime, app, scope, err := lockAcceptanceScope(ctx, q, id, permission, session)
 		if err != nil {
 			return err
@@ -100,6 +101,15 @@ func (s *Service) writeAcceptance(ctx context.Context, id pgtype.UUID, permissio
 		}
 		return session.checkActive(ctx, q)
 	})
+	return mapDeploymentHold(err)
+}
+
+func mapDeploymentHold(err error) error {
+	var pgErr *pgconn.PgError
+	if errors.As(err, &pgErr) && pgErr.Code == "55000" && pgErr.ConstraintName == "notification_deployment_hold" {
+		return errSendHeld
+	}
+	return err
 }
 
 func acceptancePolicy(ctx context.Context, q *sqlc.Queries, runtime sqlc.LockNotificationRuntimeRow, applicationID int64) (sqlc.GetApplicationDispatchPolicyRow, error) {

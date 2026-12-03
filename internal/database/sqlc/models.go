@@ -703,11 +703,12 @@ type NotificationReplayRequest struct {
 }
 
 type NotificationRuntime struct {
-	Singleton     bool        `db:"singleton"`
-	OriginEpoch   pgtype.UUID `db:"origin_epoch"`
-	SourceEpoch   pgtype.UUID `db:"source_epoch"`
-	Sealed        bool        `db:"sealed"`
-	MigrationHold bool        `db:"migration_hold"`
+	Singleton      bool        `db:"singleton"`
+	OriginEpoch    pgtype.UUID `db:"origin_epoch"`
+	SourceEpoch    pgtype.UUID `db:"source_epoch"`
+	Sealed         bool        `db:"sealed"`
+	MigrationHold  bool        `db:"migration_hold"`
+	DeploymentHold pgtype.UUID `db:"deployment_hold"`
 }
 
 type NotificationSendDeadLetter struct {

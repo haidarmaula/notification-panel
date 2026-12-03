@@ -54,7 +54,10 @@ for _ in {1..30}; do
 done
 [[ "$ready" == true ]] || { echo 'PostgreSQL startup deadline exceeded' >&2; exit 1; }
 for migration in db/migrations/*.up.sql; do
-    [[ "$migration" == db/migrations/000062_* ]] || sql postgres < "$migration"
+    case "$migration" in
+        db/migrations/000062_*|db/migrations/000063_*) ;;
+        *) sql postgres < "$migration" ;;
+    esac
 done
 sql postgres <<'SQL'
 CREATE ROLE hello_onboarding_runtime_executor NOLOGIN;
@@ -314,8 +317,13 @@ assert_query "$reserve_c" runtime_c_revision_2 'replacement profile admits fresh
 
 # Rollback/reapply is safe only before any profile, scope or reservation exists.
 sql postgres -c 'CREATE DATABASE runtime_empty'
-empty_sql() { docker_cmd exec -iu postgres "$node" psql -d runtime_empty -XqAt -v ON_ERROR_STOP=1 -v VERBOSITY=verbose; }
+empty_sql() { docker_cmd exec -iu postgres "$node" psql -d runtime_empty -XqAt -v ON_ERROR_STOP=1 -v VERBOSITY=verbose "$@"; }
 for migration in db/migrations/*.up.sql; do empty_sql < "$migration"; done
+deployment_down=db/migrations/000063_notification_deployment_hold.down.sql
+empty_sql -c 'UPDATE notification_runtime SET deployment_hold=gen_random_uuid()'
+deny P0001 empty_sql < "$deployment_down"
+empty_sql -c 'UPDATE notification_runtime SET deployment_hold=NULL'
+empty_sql < "$deployment_down"
 empty_sql < "$rotation_down"
 empty_sql < "$rotation_up"
 deny 55000 empty_sql <<'SQL'

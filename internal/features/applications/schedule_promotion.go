@@ -57,5 +57,5 @@ func (s *Service) PromoteSchedule(ctx context.Context, project pgtype.UUID, camp
 		changed = true
 		return nil
 	})
-	return changed && err == nil, err
+	return changed && err == nil, mapDeploymentHold(err)
 }
