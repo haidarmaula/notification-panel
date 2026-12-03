@@ -10,6 +10,7 @@ import {
   PaperAirplaneIcon,
   TrashIcon,
 } from '@heroicons/react/24/outline';
+import { Banner } from '@astryxdesign/core/Banner';
 import { Button } from '@astryxdesign/core/Button';
 import { Card } from '@astryxdesign/core/Card';
 import { Dialog, DialogHeader } from '@astryxdesign/core/Dialog';
@@ -134,6 +135,36 @@ export default function Detail() {
   }
 
   const campaign = query.data;
+  const statusChanged = query.isSuccess && campaign?.status !== 'DRAFT';
+  const statusCheck = uncertain && (
+    <Banner
+      status={statusChanged ? 'info' : 'warning'}
+      role="status"
+      title={statusChanged ? 'Campaign status updated' : 'The outcome is unknown'}
+      description={
+        query.isFetching ? (
+          'Checking the latest campaign status…'
+        ) : query.isError ? (
+          'The status check failed. Try checking again.'
+        ) : statusChanged && campaign ? (
+          <>
+            Latest campaign status: <Status value={campaign.status} />. Review delivery results for
+            more details.
+          </>
+        ) : (
+          'The campaign still shows Draft. The earlier request may still be processing.'
+        )
+      }
+      endContent={
+        <Button
+          label="Check campaign status"
+          variant="secondary"
+          isDisabled={query.isFetching}
+          onClick={() => void query.refetch({ cancelRefetch: false })}
+        />
+      }
+    />
+  );
   const applicationName = application.data?.name ?? `Application ID ${appId}`;
   const broadcast = campaign?.targets.some((target) => target.type === 'BROADCAST');
   const scheduledTime = Date.parse(scheduled);
@@ -180,7 +211,7 @@ export default function Detail() {
                 onClick={() => open('send')}
               />
             </>
-          ) : (
+          ) : campaign.status === 'DRAFT' && uncertain ? undefined : (
             <Button
               label="View results"
               variant="primary"
@@ -191,17 +222,15 @@ export default function Detail() {
         ) : undefined
       }
     >
+      {!action && statusCheck}
       {query.isPending ? (
         <Loading />
       ) : query.isError ? (
-        <Failure error={query.error} retry={() => void query.refetch()} />
+        uncertain ? null : (
+          <Failure error={query.error} retry={() => void query.refetch()} />
+        )
       ) : campaign ? (
         <VStack gap={6}>
-          {uncertain && (
-            <Text role="alert">
-              The action outcome is uncertain. Check the latest status before trying again.
-            </Text>
-          )}
           {accepted && campaign.status === 'DRAFT' && (
             <Text role="status">Request accepted. Waiting for the campaign status to update…</Text>
           )}
@@ -333,7 +362,7 @@ export default function Detail() {
               onChange={(value) => setScheduled(value ?? '')}
               isRequired
               isDisabled={pending || uncertain || accepted}
-              status={error ? { type: 'error', message: error } : undefined}
+              status={error && !uncertain ? { type: 'error', message: error } : undefined}
             />
           )}
           {action === 'schedule' && (
@@ -349,7 +378,8 @@ export default function Detail() {
               apply.
             </Text>
           )}
-          {error && action !== 'schedule' && <Text role="alert">{error}</Text>}
+          {statusCheck}
+          {error && !uncertain && action !== 'schedule' && <Text role="alert">{error}</Text>}
           <HStack gap={2} hAlign="end">
             <Button
               label="Back"

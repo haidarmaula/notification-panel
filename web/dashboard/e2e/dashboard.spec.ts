@@ -321,7 +321,15 @@ test('uncertain campaign acceptance blocks a second submission in the open dialo
 }) => {
   await login(page);
   await page.goto(`/apps/${app}/campaigns/9007199254740993`);
+  const campaignUrl = `**/bff/api/apps/${app}/campaigns/9007199254740993`;
   let submissions = 0;
+  let queued = false;
+  await page.route(campaignUrl, async (route) => {
+    const response = await route.fetch();
+    const envelope = await response.json();
+    if (queued) envelope.data.status = 'QUEUED';
+    await route.fulfill({ response, json: envelope });
+  });
   await page.route(`**/bff/api/apps/${app}/campaigns/9007199254740993/send`, async (route) => {
     submissions++;
     await route.abort('failed');
@@ -332,7 +340,20 @@ test('uncertain campaign acceptance blocks a second submission in the open dialo
   await expect(confirm).toBeDisabled();
   await page.keyboard.press('Enter');
   expect(submissions).toBe(1);
-  await expect(page.getByRole('dialog')).toContainText('The outcome is unknown');
+  const dialog = page.getByRole('dialog');
+  await expect(dialog).toContainText('The campaign still shows Draft');
+  const check = dialog.getByRole('button', { name: 'Check campaign status' });
+  await check.click();
+  await expect(dialog).toContainText('The campaign still shows Draft');
+  await expect(confirm).toBeDisabled();
+  queued = true;
+  await check.click();
+  await expect(dialog).toContainText('Campaign status updated');
+  await expect(dialog).toContainText('Queued');
+  await expect(confirm).toBeDisabled();
+  await dialog.getByRole('button', { name: 'Back', exact: true }).click();
+  await expect(page.getByRole('link', { name: 'View results', exact: true })).toBeVisible();
+  expect(submissions).toBe(1);
 });
 
 test('campaign polling stops after a terminal status', async ({ page }) => {
