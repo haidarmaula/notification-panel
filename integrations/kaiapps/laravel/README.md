@@ -38,11 +38,13 @@ and endpoint together before enabling enrollment under that policy.
 
 ## Configuration
 
-Create two independent 32-byte random seeds in Laravel's staging secret store.
-Provide their standard Base64 encodings as `mobileSeedBase64` and
-`originSeedBase64` when constructing the issuer. Share the public keys returned
-by `verificationKeys()` with the Hello operator. Configure the canonical app
-UUID, namespace, mobile issuer, mobile audience, mobile purpose, origin issuer,
+The Hello operator generates two Ed25519 key pairs under **Mobile issuer keys**
+on the staging application's **Notification setup** page. Receive the private
+values through the approved secret store and configure `mobileSeedBase64` and
+`originSeedBase64` in the Laravel staging secret store. Keep the original public
+download with the Hello operator. Use `verificationKeys()` to confirm the
+Laravel configuration derives the same two public keys. Configure the canonical
+app UUID, namespace, mobile issuer, mobile audience, mobile purpose, origin issuer,
 and origin audience to match the approved Hello policy.
 
 The mobile JWT lasts 10 minutes. The origin assertion lasts 90 seconds and

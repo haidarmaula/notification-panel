@@ -1,3 +1,5 @@
+import { createPrivateKey, createPublicKey } from 'node:crypto';
+import { readFile } from 'node:fs/promises';
 import { test, expect, type Page } from '@playwright/test';
 import { installOnboardingLifecycleFixture, lifecycleIDs } from './onboarding-lifecycle-fixture';
 
@@ -263,6 +265,50 @@ async function openLifecycle(
   await expect(page.getByRole('heading', { name: 'Notification setup' })).toBeVisible();
   return fixture;
 }
+
+test('staging issuer downloads separate matching key material without writing to Hello', async ({
+  page,
+}) => {
+  const fixture = await openLifecycle(page);
+  await page.getByRole('button', { name: 'Generate issuer keys' }).click();
+
+  const privateButton = page.getByRole('button', { name: 'Download Laravel private keys' });
+  const [privateDownload] = await Promise.all([
+    page.waitForEvent('download'),
+    privateButton.click(),
+  ]);
+  await expect(privateButton).toBeDisabled();
+  const [publicDownload] = await Promise.all([
+    page.waitForEvent('download'),
+    page.getByRole('button', { name: 'Download Hello public keys' }).click(),
+  ]);
+  const privateKeys = JSON.parse(await readFile(await privateDownload.path(), 'utf8'));
+  const publicKeys = JSON.parse(await readFile(await publicDownload.path(), 'utf8'));
+  await privateDownload.delete();
+  await publicDownload.delete();
+
+  expect(Object.keys(privateKeys).sort()).toEqual(['mobileSeedBase64', 'originSeedBase64']);
+  expect(Object.keys(publicKeys).sort()).toEqual(['app_id', 'origin_key', 'verification_key']);
+  expect(publicKeys.app_id).toBe(lifecycleIDs.app);
+  expect(publicKeys.verification_key).not.toBe(publicKeys.origin_key);
+  for (const [seed, publicKey] of [
+    [privateKeys.mobileSeedBase64, publicKeys.verification_key],
+    [privateKeys.originSeedBase64, publicKeys.origin_key],
+  ]) {
+    const secret = Buffer.from(seed, 'base64');
+    expect(secret.length).toBe(32);
+    const key = createPrivateKey({
+      // RFC 8410 PKCS#8 header for a 32-byte Ed25519 seed.
+      key: Buffer.concat([Buffer.from('302e020100300506032b657004220420', 'hex'), secret]),
+      format: 'der',
+      type: 'pkcs8',
+    });
+    expect(createPublicKey(key).export({ format: 'jwk' }).x).toBe(
+      Buffer.from(publicKey, 'base64').toString('base64url'),
+    );
+  }
+  expect(fixture.requests.every(({ method }) => method === 'GET')).toBe(true);
+});
 
 test('activation queues a protected operation and keeps dispatch held', async ({ page }) => {
   const fixture = await openLifecycle(page, { initialStatus: 'PROVISIONING', pendingPolls: 2 });

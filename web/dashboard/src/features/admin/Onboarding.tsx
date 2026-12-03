@@ -21,6 +21,7 @@ import { ApiError, request } from '../../lib/api/client';
 import type { components, operations } from '../../lib/api/generated/onboarding';
 import type { components as RegistryComponents } from '../../lib/api/generated/applications';
 import OnboardingLifecycle from './OnboardingLifecycle';
+import IssuerKeys from './IssuerKeys';
 
 type Readiness = components['schemas']['Readiness'];
 type Profile = components['schemas']['Profile'];
@@ -1126,6 +1127,9 @@ export default function Onboarding(props: { applicationID: string }) {
                 {writeNotice && <Banner status="info" title={writeNotice} />}
               </VStack>
             </Section>
+          )}
+          {readiness.environment === 'staging' && application && !loadError && (
+            <IssuerKeys applicationID={application.id} />
           )}
           <OnboardingLifecycle
             applicationID={props.applicationID}

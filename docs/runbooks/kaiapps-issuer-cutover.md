@@ -8,12 +8,19 @@ from the approved policy with the Laravel owner.
 
 ## Prepare the reviewed change
 
-1. Obtain Laravel's two staging **public** keys and the stable subjects of the
-   approved accounts. Confirm the server-side enrollment authorization and
-   match each subject to a reviewed Hello external user ID. Mark
-   `create_user: true` only when the manifest explicitly approves a new
-   staging-only user with that ID.
-2. In a protected workspace, obtain the exact bytes the active server reads
+1. Open the staging application's **Notification setup** in Hello. Under
+   **Mobile issuer keys**, select **Generate issuer keys**, then download the
+   Hello public keys and the Laravel private keys separately. Use a supported
+   browser over HTTPS. The browser generates both pairs, and the public
+   download contains the app UUID and the two verification keys for the plan.
+   Transfer the one-time private download through the approved secret store
+   and delete the local copy after transfer. Generation leaves the current
+   verification keys active until the cutover below.
+2. Obtain the stable subjects of the approved accounts from Laravel. Confirm
+   the server-side enrollment authorization and match each subject to a
+   reviewed Hello external user ID. Mark `create_user: true` only when the
+   manifest explicitly approves a new staging-only user with that ID.
+3. In a protected workspace, obtain the exact bytes the active server reads
    for `server.json` and `mobile-policy.json`. Include the live app UUID, runtime
    generation, and both epochs in the reviewed JSON plan.
 
@@ -31,7 +38,7 @@ from the approved policy with the Laravel owner.
    }
    ```
 
-3. Generate the candidates and transaction scripts. The output directory must
+4. Generate the candidates and transaction scripts. The output directory must
    be new. Keep all output private because the mobile policies contain
    protected values and the SQL contains account mappings.
 
