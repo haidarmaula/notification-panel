@@ -36,7 +36,6 @@ test('Stone is the default and explicit theme and appearance choices persist ind
   await page.reload();
   await page.goto('/apps/settings');
   await expect(page.getByRole('combobox', { name: 'Design theme' })).toContainText('Matcha');
-  await expect(page.getByRole('radio', { name: 'Matcha', exact: true })).toBeChecked();
   await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark');
   await expect(page.getByRole('button', { name: 'Use light mode', exact: true })).toBeVisible();
   expect(await page.evaluate(() => Object.keys(localStorage).sort())).toEqual([
@@ -45,7 +44,7 @@ test('Stone is the default and explicit theme and appearance choices persist ind
   ]);
   await chooseTheme(page, 'Stone');
   await chooseAppearance(page, 'Light');
-  await expect(page.getByRole('radio', { name: 'Stone', exact: true })).toBeChecked();
+  await expect(page.getByRole('combobox', { name: 'Design theme' })).toHaveCount(0);
   await expect(page.getByRole('button', { name: 'Use dark mode', exact: true })).toBeVisible();
 });
 

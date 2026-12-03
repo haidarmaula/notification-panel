@@ -15,15 +15,17 @@ of the design theme. Import the generated theme registry once at the app provide
 Use `defineTheme({ extends: importedTheme, ... })` for future customization. Do not
 eject a theme unless the user asks for an independent source fork.
 
-AppShell owns global navigation. TopNav holds product identity and the real host.
-The TopNav exposes the Stone/Y2K/Matcha design theme selector beside an icon button
-that toggles Light/Dark; system color mode remains available in account settings. The
-SideNav footer owns the desktop collapse toggle and account menu.
+AppShell owns global navigation. TopNav holds product identity and the active
+application link in both the mobile and desktop bar. The link opens the
+application picker and keeps the full application name in its accessible label.
+The mobile drawer repeats the application name and key inside its workspace.
+The desktop bar shows the dashboard host. A quick Light/Dark toggle remains in
+the header, while design theme and system appearance live in My account.
+SideNav groups Operations, Campaign setup, and Application controls within
+the active workspace, with separate Administration and Help sections.
+The SideNav footer owns the desktop collapse toggle and account menu.
 The account trigger shows an avatar, name, and email when expanded, and an avatar
-with a tooltip when collapsed. Account settings and sign-out live in that menu.
-SideNav groups application work,
-management, administration, and account destinations. Header controls hug their
-content and align to the end; do not reserve a fixed-width spacer for them.
+with a tooltip when collapsed. My account and sign-out live in that menu.
 Each route owns region padding and scroll containment through Layout or the shared PageFrame; the shell adds no second inset. Headers, content, and footers share one padding token. Tables fill their region;
 Page headers use the full available width and align to the left content inset.
 Forms and reading content have bounded widths and start at that same inset.
@@ -71,10 +73,8 @@ loading/error and on a first empty page; keep Previous available for an empty
 later page. Cursor and numbered pagination retain their own API contracts.
 
 Use AndroidNotificationPreview in campaign creation, review, and template editing.
-Its context selects the workflow guidance; it never sends or saves data. My
-account is the destination title in both navigation and the page header. The
-sidebar link and footer-menu shortcut intentionally provide two entry points to
-that same destination.
+Its context selects the workflow guidance; it never sends or saves data.
+My account is the destination title in the account menu and page header.
 
 ## React and data behavior
 

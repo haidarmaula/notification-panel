@@ -16,10 +16,11 @@ The UI migration preserves the separate BFF and scoped backend contracts.
 ## UI architecture
 
 All production pages use React hooks, React Router, React Query, and Astryx
-components. Stone is the default design theme. The header theme segmented control and account
-settings allow users to choose Stone, Y2K, or Matcha, independently
-of Light/Dark/System appearance. Only explicit display preferences are persisted;
-account data, tokens, private keys, and campaign content stay out of browser storage.
+components. Stone is the default design theme. My account offers Stone, Y2K,
+and Matcha, independently of Light/Dark/System appearance. In an application
+workspace, the app name in the header links back to the application picker.
+Only explicit display preferences are persisted; account data, tokens, private
+keys, and campaign content stay out of browser storage.
 
 `src/astryx-themes.ts` is CLI-generated; use Astryx theme commands to update it.
 Do not hand-edit it or eject a package theme unless an independent fork is needed.

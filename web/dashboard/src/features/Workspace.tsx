@@ -15,10 +15,13 @@ import { EmptyState } from '@astryxdesign/core/EmptyState';
 import { Banner } from '@astryxdesign/core/Banner';
 import { Divider } from '@astryxdesign/core/Divider';
 import { DropdownMenu } from '@astryxdesign/core/DropdownMenu';
-import { SegmentedControl, SegmentedControlItem } from '@astryxdesign/core/SegmentedControl';
 import { Table, proportional, type TableColumn } from '@astryxdesign/core/Table';
 import {
+  ArrowsRightLeftIcon,
+  ArrowUpTrayIcon,
   BellIcon,
+  BookOpenIcon,
+  ClipboardDocumentListIcon,
   Squares2X2Icon,
   PaperAirplaneIcon,
   ChartBarIcon,
@@ -34,7 +37,7 @@ import {
   ChevronUpDownIcon,
   DevicePhoneMobileIcon,
 } from '@heroicons/react/24/outline';
-import { isThemeSlug, themeLabels, useAppearance } from '../app/appearance-context';
+import { useAppearance } from '../app/appearance-context';
 import { useAuth } from '../app/auth-context';
 import { isLocalTestDevicesPath, localTestDevicesPath } from '../app/local-test-devices';
 import { data, errorMessage } from '../lib/api/client';
@@ -49,6 +52,7 @@ export function Workspace() {
   const location = useLocation();
   const appearance = useAppearance();
   const isMobile = useMediaQuery('(width < 768px)');
+  const isCompact = useMediaQuery('(width < 360px)');
   const systemPrefersDark = useMediaQuery('(prefers-color-scheme: dark)');
   const sidebarCollapsed = appearance.sidebarCollapsed && !isMobile;
   const selectedAppearance =
@@ -96,19 +100,57 @@ export function Workspace() {
   }
   const appBase = `/apps/${params.appId}`;
   const showRealFCMTools = isLocalTestDevicesPath(`${appBase}/test-devices`);
-  const routes = [
-    { label: 'Overview', path: `${appBase}/overview`, icon: ChartBarIcon },
-    { label: 'Campaigns', path: `${appBase}/campaigns`, icon: PaperAirplaneIcon },
-    { label: 'Templates', path: `${appBase}/templates`, icon: DocumentDuplicateIcon },
-    { label: 'Delivery logs', path: `${appBase}/logs`, icon: QueueListIcon },
-    { label: 'Audience & devices', path: `${appBase}/audience`, icon: UsersIcon },
-    { label: 'Segments', path: `${appBase}/segments`, icon: UserGroupIcon },
-    { label: 'Upload history', path: `${appBase}/uploads`, icon: DocumentDuplicateIcon },
-    { label: 'Application settings', path: `${appBase}/settings`, icon: Cog6ToothIcon },
-    ...(showRealFCMTools
-      ? [{ label: 'Test Devices', path: localTestDevicesPath, icon: DevicePhoneMobileIcon }]
-      : []),
+  const canReadAudit =
+    profile.data?.is_active && ['SUPER_ADMIN', 'ADMIN'].includes(profile.data.role_name);
+  const appSections = [
+    {
+      title: 'Operations',
+      items: [
+        { label: 'Overview', path: `${appBase}/overview`, icon: ChartBarIcon },
+        { label: 'Campaigns', path: `${appBase}/campaigns`, icon: PaperAirplaneIcon },
+        { label: 'Delivery logs', path: `${appBase}/logs`, icon: QueueListIcon },
+      ],
+    },
+    {
+      title: 'Campaign setup',
+      items: [
+        { label: 'Templates', path: `${appBase}/templates`, icon: DocumentDuplicateIcon },
+        { label: 'Audience & devices', path: `${appBase}/audience`, icon: UsersIcon },
+        { label: 'Segments', path: `${appBase}/segments`, icon: UserGroupIcon },
+        ...(showRealFCMTools
+          ? [{ label: 'Test Devices', path: localTestDevicesPath, icon: DevicePhoneMobileIcon }]
+          : []),
+      ],
+    },
+    {
+      title: 'Application',
+      items: [
+        { label: 'Upload history', path: `${appBase}/uploads`, icon: ArrowUpTrayIcon },
+        { label: 'Application settings', path: `${appBase}/settings`, icon: Cog6ToothIcon },
+        ...(canReadAudit
+          ? [{ label: 'Activity audit', path: `${appBase}/audit`, icon: ClipboardDocumentListIcon }]
+          : []),
+      ],
+    },
   ];
+  const appName = application.data?.name;
+  const host = ['localhost', '127.0.0.1', '[::1]'].includes(window.location.hostname)
+    ? 'Local workspace'
+    : window.location.host;
+  const applicationLink = params.appId && (
+    <VStack maxWidth={isMobile ? '46vw' : '24rem'}>
+      <Button
+        label={appName ? `Switch application: ${appName}` : 'Choose application'}
+        href="/apps"
+        variant="secondary"
+        width="100%"
+        tooltip={isMobile ? undefined : appName}
+        icon={<Icon icon={ArrowsRightLeftIcon} size="sm" />}
+      >
+        <Text maxLines={1}>{appName ?? 'Applications'}</Text>
+      </Button>
+    </VStack>
+  );
   const nav = (
     <SideNav
       collapsible={{
@@ -116,11 +158,10 @@ export function Workspace() {
         onCollapsedChange: appearance.setSidebarCollapsed,
         hasButton: false,
       }}
-      header={
-        <SideNavHeading
-          heading={application.data?.name ?? 'Your applications'}
-          subheading={application.data?.key ?? 'Notification workspace'}
-        />
+      topContent={
+        isMobile && appName ? (
+          <SideNavHeading heading={appName} subheading={application.data?.key} />
+        ) : undefined
       }
       footer={
         <VStack gap={2} padding={2}>
@@ -189,41 +230,33 @@ export function Workspace() {
         </VStack>
       }
     >
-      <SideNavItem
-        label="Applications"
-        icon={Squares2X2Icon}
-        isSelected={location.pathname === '/apps'}
-        href={'/apps'}
-        onClick={() => setMobileOpen(false)}
-      />
-      {params.appId && (
-        <SideNavSection title="Workspace">
-          {params.appId &&
-            routes.map((item) => (
+      {!params.appId && (
+        <SideNavItem
+          label="Applications"
+          icon={Squares2X2Icon}
+          isSelected={location.pathname === '/apps'}
+          href="/apps"
+          onClick={() => setMobileOpen(false)}
+        />
+      )}
+      {params.appId &&
+        appSections.map(({ title, items }) => (
+          <SideNavSection key={title} title={title}>
+            {items.map((item) => (
               <SideNavItem
                 key={item.path}
                 label={item.label}
                 icon={item.icon}
-                isSelected={location.pathname.startsWith(item.path)}
+                isSelected={
+                  location.pathname === item.path || location.pathname.startsWith(`${item.path}/`)
+                }
                 isDisabled={application.data ? application.data.status !== 'ACTIVE' : false}
                 href={item.path}
                 onClick={() => setMobileOpen(false)}
               />
             ))}
-          {params.appId &&
-            profile.data?.is_active &&
-            ['SUPER_ADMIN', 'ADMIN'].includes(profile.data.role_name) && (
-              <SideNavItem
-                label="Activity audit"
-                icon={QueueListIcon}
-                isSelected={location.pathname === `${appBase}/audit`}
-                isDisabled={application.data ? application.data.status !== 'ACTIVE' : false}
-                href={`${appBase}/audit`}
-                onClick={() => setMobileOpen(false)}
-              />
-            )}
-        </SideNavSection>
-      )}
+          </SideNavSection>
+        ))}
       {profile.data?.is_active && profile.data.role_name === 'SUPER_ADMIN' && (
         <SideNavSection title="Administration">
           <SideNavItem
@@ -242,15 +275,8 @@ export function Workspace() {
           />
         </SideNavSection>
       )}
-      <SideNavSection title="Account">
-        <SideNavItem
-          label="My account"
-          icon={Cog6ToothIcon}
-          isSelected={location.pathname === '/apps/settings'}
-          href={'/apps/settings'}
-          onClick={() => setMobileOpen(false)}
-        />
-        <SideNavItem label="API reference" icon={DocumentDuplicateIcon} href="/docs/" />
+      <SideNavSection title="Help">
+        <SideNavItem label="API reference" icon={BookOpenIcon} href="/docs/" />
       </SideNavSection>
     </SideNav>
   );
@@ -262,35 +288,22 @@ export function Workspace() {
         <TopNav
           heading={
             <TopNavHeading
-              heading="hello."
+              heading={isCompact && params.appId ? undefined : 'hello.'}
               headingHref="/apps"
+              logoLabel="hello."
               logo={<Icon icon={BellIcon} size="lg" />}
             />
           }
-          startContent={
-            !isMobile && (
-              <Text type="supporting" color="secondary">
-                {['localhost', '127.0.0.1', '[::1]'].includes(window.location.hostname)
-                  ? 'Local workspace'
-                  : window.location.host}
-              </Text>
-            )
-          }
+          startContent={!isMobile ? applicationLink : undefined}
           endContent={
-            <HStack gap={2}>
+            <HStack gap={2} vAlign="center">
+              {isMobile && applicationLink}
               {!isMobile && (
-                <SegmentedControl
-                  value={appearance.theme}
-                  label="Design theme"
-                  size="sm"
-                  onChange={(value) => {
-                    if (isThemeSlug(value)) appearance.setTheme(value);
-                  }}
-                >
-                  {Object.entries(themeLabels).map(([value, label]) => (
-                    <SegmentedControlItem key={value} value={value} label={label} />
-                  ))}
-                </SegmentedControl>
+                <VStack maxWidth="16rem">
+                  <Text type="supporting" color="secondary" maxLines={1}>
+                    {host}
+                  </Text>
+                </VStack>
               )}
               <IconButton
                 label={selectedAppearance === 'dark' ? 'Use light mode' : 'Use dark mode'}
