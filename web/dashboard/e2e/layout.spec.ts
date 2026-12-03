@@ -53,7 +53,14 @@ for (const width of [320, 390]) {
   }) => {
     await page.setViewportSize({ width, height: 844 });
     await login(page);
-    for (const path of ['overview', 'campaigns', 'campaigns/new', 'templates/new', 'settings']) {
+    for (const path of [
+      'overview',
+      'campaigns',
+      'campaigns/new',
+      'templates',
+      'templates/new',
+      'settings',
+    ]) {
       await page.goto(`${app}/${path}`);
       await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
       await page.evaluate(() => document.fonts.ready);

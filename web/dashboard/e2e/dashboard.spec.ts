@@ -186,7 +186,7 @@ test('persists appearance and desktop sidebar preference without storing account
   await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark');
 });
 
-test('creates, replaces and uses a template without sending', async ({ page }) => {
+test('finds a saved template from a new campaign and saves a prefilled draft', async ({ page }) => {
   await login(page);
   await page.goto(`/apps/${app}/templates`);
   await page.getByRole('link', { name: 'Create template', exact: true }).click();
@@ -195,10 +195,22 @@ test('creates, replaces and uses a template without sending', async ({ page }) =
   await page.getByRole('textbox', { name: /^Message/ }).fill('Jadwal layanan diperbarui.');
   await page.getByRole('button', { name: 'Save template', exact: true }).click();
   await page.getByRole('link', { name: 'Template layanan', exact: true }).click();
+  await expect(page.getByRole('heading', { name: 'Edit template' })).toBeVisible();
+  await expect(page.getByRole('link', { name: 'Start campaign draft' })).toBeVisible();
   await page.getByRole('textbox', { name: /^Message/ }).fill('Jadwal layanan terbaru.');
   await page.getByRole('button', { name: 'Save template', exact: true }).click();
+  await page.getByRole('link', { name: 'Campaigns', exact: true }).click();
+  await page.getByRole('link', { name: 'Create campaign', exact: true }).click();
+  const title = page.getByLabel('Notification title');
+  await title.fill('Unsaved title');
+  const browse = page.getByRole('link', { name: 'Browse templates' });
+  await browse.click();
+  await page.getByRole('button', { name: 'Stay', exact: true }).click();
+  await expect(title).toHaveValue('Unsaved title');
+  await browse.click();
+  await page.getByRole('button', { name: 'Leave page', exact: true }).click();
   const row = page.getByRole('row').filter({ hasText: 'Template layanan' });
-  await row.getByRole('link', { name: 'Use', exact: true }).click();
+  await row.getByRole('link', { name: 'Start campaign draft', exact: true }).click();
   await expect(page.getByRole('textbox', { name: /^Message/ })).toHaveValue(
     'Jadwal layanan terbaru.',
   );

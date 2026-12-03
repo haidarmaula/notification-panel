@@ -31,6 +31,12 @@ import { PageFrame } from '../../components/ui/PageFrame';
 import { Status } from '../../components/ui/Feedback';
 type Template = components['schemas']['Template'];
 const byteLength = (value: string) => new TextEncoder().encode(value).length;
+const startDraftLabel = 'Start campaign draft';
+
+function draftFromTemplate(appId: string, templateId: string) {
+  return `/apps/${appId}/campaigns/new?template=${templateId}`;
+}
+
 // Truncate on code point boundaries so a multibyte character is never split.
 function truncateToBytes(value: string, maxBytes: number) {
   if (byteLength(value) <= maxBytes) return value;
@@ -51,7 +57,7 @@ export default function Templates() {
     <PageFrame
       footer={hasPageNavigation(page) ? <Pager page={page} /> : undefined}
       title="Templates"
-      description="Save frequently used messages for future campaigns."
+      description="Start a campaign draft with a saved title and message."
       actions={<CreateAction label="Create template" href={`/apps/${appId}/templates/new`} />}
     >
       <QueryState query={page.query}>
@@ -81,7 +87,7 @@ export default function Templates() {
                     </TableCell>
                     <TableCell>
                       {item.is_active && (
-                        <Link href={`/apps/${appId}/campaigns/new?template=${item.id}`}>Use</Link>
+                        <Link href={draftFromTemplate(appId, item.id)}>{startDraftLabel}</Link>
                       )}
                     </TableCell>
                   </TableRow>
@@ -158,6 +164,11 @@ export function TemplateEditor() {
     <PageFrame
       title={templateId ? 'Edit template' : 'Create template'}
       back={{ label: 'Back to templates', href: `/apps/${appId}/templates` }}
+      actions={
+        templateId && query.data?.is_active ? (
+          <CreateAction label={startDraftLabel} href={draftFromTemplate(appId, templateId)} />
+        ) : undefined
+      }
       contentWidth={1120}
     >
       <QueryState query={formQuery} loadingVariant="form">

@@ -255,7 +255,7 @@ export default function Editor() {
             </HStack>
             <VStack gap={1}>
               <Heading level={1}>{editing ? 'Edit draft' : 'Create campaign'}</Heading>
-              <Text color="secondary">Save as a draft. Sending happens in a separate step.</Text>
+              <Text color="secondary">Review your audience and message, then save the draft.</Text>
             </VStack>
           </VStack>
         </LayoutHeader>
@@ -282,9 +282,7 @@ export default function Editor() {
             <Failure error={template.error} retry={() => void template.refetch()} />
           )}
           {selectedTemplate && templateData && !templateData.is_active && (
-            <Text role="alert">
-              This template is inactive. Choose another template or create a draft without one.
-            </Text>
+            <Text role="alert">This template is inactive. Choose an active template.</Text>
           )}
           {selectedTemplate && templateData?.is_active && (
             <Text>
@@ -307,7 +305,11 @@ export default function Editor() {
                   <Section padding={6}>
                     <VStack gap={4}>
                       <Heading level={2}>Message</Heading>
-                      <Text color="secondary">Write a concise title and a clear message.</Text>
+                      {!editing && (
+                        <Link href={`/apps/${appId}/templates`} isStandalone>
+                          {selectedTemplate ? 'Choose another template' : 'Browse templates'}
+                        </Link>
+                      )}
                       <FormLayout>
                         <TextInput
                           ref={titleRef}
