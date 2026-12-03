@@ -4,8 +4,14 @@ import { useQuery } from '@tanstack/react-query';
 import { useMediaQuery } from '@astryxdesign/core/hooks';
 import { AppShell } from '@astryxdesign/core/AppShell';
 import { TopNav, TopNavHeading } from '@astryxdesign/core/TopNav';
-import { SideNav, SideNavHeading, SideNavItem, SideNavSection } from '@astryxdesign/core/SideNav';
-import { VStack, HStack } from '@astryxdesign/core/Stack';
+import {
+  SideNav,
+  SideNavCollapseButton,
+  SideNavHeading,
+  SideNavItem,
+  SideNavSection,
+} from '@astryxdesign/core/SideNav';
+import { VStack, HStack, StackItem } from '@astryxdesign/core/Stack';
 import { Text } from '@astryxdesign/core/Text';
 import { Button } from '@astryxdesign/core/Button';
 import { IconButton } from '@astryxdesign/core/IconButton';
@@ -13,6 +19,7 @@ import { Icon } from '@astryxdesign/core/Icon';
 import { Avatar } from '@astryxdesign/core/Avatar';
 import { EmptyState } from '@astryxdesign/core/EmptyState';
 import { Banner } from '@astryxdesign/core/Banner';
+import { Tooltip } from '@astryxdesign/core/Tooltip';
 import { Divider } from '@astryxdesign/core/Divider';
 import { DropdownMenu } from '@astryxdesign/core/DropdownMenu';
 import { Table, proportional, type TableColumn } from '@astryxdesign/core/Table';
@@ -33,8 +40,7 @@ import {
   ArrowRightOnRectangleIcon,
   MoonIcon,
   SunIcon,
-  ViewColumnsIcon,
-  ChevronUpDownIcon,
+  ChevronUpIcon,
   DevicePhoneMobileIcon,
 } from '@heroicons/react/24/outline';
 import { useAppearance } from '../app/appearance-context';
@@ -46,6 +52,7 @@ import { Failure, Loading, Status } from '../components/ui/Feedback';
 import { PageFrame } from '../components/ui/PageFrame';
 import { Link } from '@astryxdesign/core/Link';
 
+import styles from './Workspace.module.css';
 export function Workspace() {
   const auth = useAuth();
   const params = useParams();
@@ -151,6 +158,7 @@ export function Workspace() {
       </Button>
     </VStack>
   );
+  const collapseLabel = sidebarCollapsed ? 'Expand sidebar' : 'Collapse sidebar';
   const nav = (
     <SideNav
       collapsible={{
@@ -159,20 +167,23 @@ export function Workspace() {
         hasButton: false,
       }}
       topContent={
-        isMobile && appName ? (
-          <SideNavHeading heading={appName} subheading={application.data?.key} />
-        ) : undefined
+        isMobile ? (
+          appName && <SideNavHeading heading={appName} subheading={application.data?.key} />
+        ) : (
+          <HStack
+            hAlign={sidebarCollapsed ? 'center' : 'end'}
+            paddingInline={2}
+            paddingBlockStart={2}
+          >
+            <Tooltip content={collapseLabel} placement="below">
+              <SideNavCollapseButton aria-label={collapseLabel} />
+            </Tooltip>
+          </HStack>
+        )
       }
       footer={
-        <VStack gap={2} padding={2}>
-          {!isMobile && (
-            <SideNavItem
-              label={sidebarCollapsed ? 'Expand Sidebar' : 'Collapse Sidebar'}
-              icon={ViewColumnsIcon}
-              onClick={() => appearance.setSidebarCollapsed(!appearance.sidebarCollapsed)}
-            />
-          )}
-          {!isMobile && <Divider />}
+        <VStack gap={1} paddingBlock={2} paddingInline={sidebarCollapsed ? 2 : 0}>
+          <Divider />
           <DropdownMenu
             placement="above"
             presentation="adaptive"
@@ -190,22 +201,30 @@ export function Workspace() {
                 tooltip={sidebarCollapsed ? (profile.data?.name ?? 'My account') : undefined}
                 variant="ghost"
                 width="100%"
+                className={sidebarCollapsed ? undefined : styles.accountTrigger}
                 isIconOnly={sidebarCollapsed}
                 isDisabled={leaving}
-                icon={<Avatar name={profile.data?.name ?? 'Staff'} size="sm" />}
-                endContent={
-                  sidebarCollapsed ? undefined : <Icon icon={ChevronUpDownIcon} size="sm" />
+                icon={
+                  sidebarCollapsed ? (
+                    <Avatar name={profile.data?.name ?? 'Staff'} size="sm" />
+                  ) : undefined
                 }
               >
                 {!sidebarCollapsed && (
-                  <VStack gap={0}>
-                    <Text weight="semibold" maxLines={1}>
-                      {profile.data?.name ?? 'Staff account'}
-                    </Text>
-                    <Text type="supporting" color="secondary" maxLines={1}>
-                      {profile.data?.email ?? 'Account settings'}
-                    </Text>
-                  </VStack>
+                  <HStack width="100cqw" gap={2} vAlign="center">
+                    <Avatar name={profile.data?.name ?? 'Staff'} size="sm" />
+                    <StackItem size="fill">
+                      <VStack gap={0} hAlign="start">
+                        <Text weight="semibold" maxLines={1}>
+                          {profile.data?.name ?? 'Staff account'}
+                        </Text>
+                        <Text type="supporting" color="secondary" maxLines={1}>
+                          {profile.data?.email ?? 'Account settings'}
+                        </Text>
+                      </VStack>
+                    </StackItem>
+                    <Icon icon={ChevronUpIcon} size="sm" />
+                  </HStack>
                 )}
               </Button>
             )}

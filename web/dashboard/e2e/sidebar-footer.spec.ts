@@ -20,8 +20,20 @@ for (const width of [1440, 390]) {
     await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark');
     await expect(page.getByRole('button', { name: 'Use light mode', exact: true })).toBeVisible();
     if (width >= 768) {
-      await sidebar.getByRole('button', { name: 'Collapse Sidebar' }).click();
+      const collapse = sidebar.getByRole('button', { name: 'Collapse sidebar', exact: true });
+      const railBounds = (await sidebar.boundingBox())!;
+      const toggleBounds = (await collapse.boundingBox())!;
+      const accountBounds = (await account.boundingBox())!;
+      expect(toggleBounds.y - railBounds.y).toBeLessThan(24);
+      expect(
+        railBounds.x + railBounds.width - toggleBounds.x - toggleBounds.width,
+      ).toBeLessThanOrEqual(16);
+      expect((await account.getByRole('img').boundingBox())!.x - accountBounds.x).toBeLessThan(24);
+      await collapse.click();
       expect((await sidebar.boundingBox())!.width).toBeLessThan(100);
+      await expect(
+        sidebar.getByRole('button', { name: 'Expand sidebar', exact: true }),
+      ).toBeFocused();
       await expect(account).toBeVisible();
       await expect(page.getByRole('button', { name: 'Use light mode', exact: true })).toBeVisible();
       await sidebar.getByRole('button', { name: 'Expand Sidebar' }).click();

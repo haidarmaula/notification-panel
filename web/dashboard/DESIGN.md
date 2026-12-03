@@ -23,7 +23,8 @@ The desktop bar shows the dashboard host. A quick Light/Dark toggle remains in
 the header, while design theme and system appearance live in My account.
 SideNav groups Operations, Campaign setup, and Application controls within
 the active workspace, with separate Administration and Help sections.
-The SideNav footer owns the desktop collapse toggle and account menu.
+The SideNav places the directional desktop collapse toggle at the top.
+The account menu sits below a divider at the bottom.
 The account trigger shows an avatar, name, and email when expanded, and an avatar
 with a tooltip when collapsed. My account and sign-out live in that menu.
 Each route owns region padding and scroll containment through Layout or the shared PageFrame; the shell adds no second inset. Headers, content, and footers share one padding token. Tables fill their region;
