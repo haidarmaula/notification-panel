@@ -7,15 +7,43 @@ import json
 import os
 from pathlib import Path
 import re
+import shlex
+import shutil
 import subprocess
 import sys
 import tarfile
+import tempfile
 import time
 from ops_common import ROOT, ROLES, SEED, atomic, lock, run, save, state, enter_maintenance, leave_maintenance, refresh_inventory, scoped_delivery
 from ops_backup import backup, validate_restore
 from ops_health import health
 from ops_release import capture, deploy, recover, rollback, ready
 from ops_setup import diagnostics, schedule
+
+
+def check_release_images(source, directory):
+    docker = shutil.which('docker')
+    if not docker:
+        raise RuntimeError('Docker is required for the staging image gate.')
+    docker = shlex.quote(str(Path(docker).resolve()))
+    # The daemon starts build steps independently of the Docker CLI process.
+    with tempfile.TemporaryDirectory(dir=directory) as tools:
+        wrapper = Path(tools)/'docker'
+        wrapper.write_text(
+            '#!/bin/sh\n'
+            'if [ "${1:-}" = build ]; then\n'
+            '  shift\n'
+            f'  DOCKER_BUILDKIT=0 exec {docker} build --cpu-period=100000 --cpu-quota=200000 "$@"\n'
+            'fi\n'
+            f'exec {docker} "$@"\n'
+        )
+        wrapper.chmod(0o700)
+        env = {**os.environ, 'PATH': tools+os.pathsep+os.environ.get('PATH', os.defpath)}
+        log_path = directory/'image-check.log'
+        with log_path.open('wb') as log:
+            result=subprocess.run([sys.executable,'scripts/check-images.py'],cwd=source,env=env,
+                                  stdout=log,stderr=subprocess.STDOUT,timeout=1800)
+        if result.returncode:raise RuntimeError('Image gate failed; inspect '+str(log_path))
 
 
 def prepare(name,revision,schema,archive=None):
@@ -31,9 +59,7 @@ def prepare(name,revision,schema,archive=None):
             if not (member.isfile() or member.isdir()) or member.name.startswith('/') or '..' in Path(member.name).parts:raise RuntimeError('Unsafe source archive member.')
         tar.extractall(source,filter='data')
     # The image gate checks active roles plus the separately staged provisioner candidate.
-    with (directory/'image-check.log').open('wb') as log:
-        r=subprocess.run([sys.executable,'scripts/check-images.py'],cwd=source,stdout=log,stderr=subprocess.STDOUT,timeout=1800)
-    if r.returncode:raise RuntimeError('Image gate failed; inspect '+str(directory/'image-check.log'))
+    check_release_images(source,directory)
     current=state()
     if current['schema']!={'version':schema,'dirty':False}:raise RuntimeError('Reviewed schema compatibility does not match live database.')
     images={}

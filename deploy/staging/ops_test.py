@@ -57,6 +57,31 @@ class OperationsTests(unittest.TestCase):
         metrics={'hello_provider_results_total{disposition="permanent",reason="auth"}':2}
         self.assertEqual(evaluate(metrics,metrics),[])
 
+    def test_staging_image_gate_limits_build_containers_only(self):
+        import tempfile
+        from pathlib import Path
+        from unittest.mock import patch
+        from ops import check_release_images
+
+        with tempfile.TemporaryDirectory() as directory:
+            root=Path(directory)
+            docker=root/'real docker'
+            docker.write_text('#!/bin/sh\nprintf "%s\\n" "${DOCKER_BUILDKIT:-unset}" "$@"\n')
+            docker.chmod(0o700)
+            scripts=root/'scripts'
+            scripts.mkdir()
+            (scripts/'check-images.py').write_text(
+                "import subprocess\n"
+                "subprocess.run(['docker','build','--target','worker','.'],check=True)\n"
+                "subprocess.run(['docker','run','--rm','example'],check=True)\n"
+            )
+            with patch('ops.shutil.which',return_value=str(docker)),patch.dict('os.environ',{'DOCKER_BUILDKIT':'1'}):
+                check_release_images(root,root)
+            self.assertEqual((root/'image-check.log').read_text().splitlines(),[
+                '0','build','--cpu-period=100000','--cpu-quota=200000','--target','worker','.',
+                '1','run','--rm','example',
+            ])
+
 
 
 

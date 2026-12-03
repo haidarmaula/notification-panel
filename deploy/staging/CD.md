@@ -48,6 +48,9 @@ Schema 62 keeps the earlier requirement that dispatch policies be held.
 Changing an approved delivery image requires a separate runtime upgrade.
 
 The image build uses its own lock; health checks continue while it runs.
+On the staging VM, the Docker build steps have a two-CPU quota so compilation
+leaves CPU time for PostgreSQL and runtime leases. This uses the classic
+Docker builder's cgroup flags and leaves runtime limits and hosted CI intact.
 Deployments serialize independently of GitHub workflow cancellation. A repeated
 poll does not redeploy an already committed SHA; crash recovery can adopt a
 matching committed deployment without replacing it again. Failed CD attempts

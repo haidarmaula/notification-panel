@@ -816,10 +816,15 @@ delivery container. CD now retains the approved delivery container and its
 image, checks its leases after maintenance, and uses the same inventory on
 rollback. Shared roles retain their protected policy overrides.
 
-**CD5 — fixed locally, pending schema 63 on staging.** Scoped CD previously
+**CD5 — deployed on staging with dispatch held.** Scoped CD previously
 required an app dispatch hold. A deployment-owned database gate now pauses
 campaign acceptance while accepted work drains. CD preserves the `FULL`
 approval and verifies fresh runtime leases before reopening acceptance.
+
+**CD6 — mitigated locally, staging verification pending.** During two image
+builds, the approved delivery worker stopped and its lease expired while
+PostgreSQL reported canceled queries. Staging now bounds Docker build steps
+to two CPUs. The current worker, capacity profile, and hosted CI stay intact.
 
 ## Dashboard operational UX review — 2026-11-13
 
