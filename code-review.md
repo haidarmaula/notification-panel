@@ -810,6 +810,12 @@ Backup cron now waits up to five minutes for that lock, while health/CD polling
 retains skip-if-busy behavior. A file-lock contention regression verifies that
 a short health check cannot silently suppress the backup.
 
+**CD4 — fixed in the operations code, pending staging deployment.** With an
+active application reservation, the old release path targeted the legacy
+delivery container. CD now retains the approved delivery container and its
+image, checks its leases after maintenance, and uses the same inventory on
+rollback. Shared roles retain their protected policy overrides.
+
 ## Dashboard operational UX review — 2026-11-13
 
 **FE1 — P2, fixed locally.** The root passed `makeQueryClient()` directly into

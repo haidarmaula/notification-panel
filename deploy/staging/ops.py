@@ -11,7 +11,7 @@ import subprocess
 import sys
 import tarfile
 import time
-from ops_common import ROOT, ROLES, SEED, atomic, lock, run, save, state, enter_maintenance, leave_maintenance, refresh_inventory
+from ops_common import ROOT, ROLES, SEED, atomic, lock, run, save, state, enter_maintenance, leave_maintenance, refresh_inventory, scoped_delivery
 from ops_backup import backup, validate_restore
 from ops_health import health
 from ops_release import capture, deploy, recover, rollback, ready
@@ -103,9 +103,12 @@ def main():
                 from ops_onboarding_verifier import start_verifier
                 _, manifest=release()
                 result=start_verifier(args.application,args.setup_revision,manifest['candidate_images']['controlplane'],args.configuration)
-            elif args.command=='diagnostics':result=diagnostics()
+            elif args.command=='diagnostics':
+                if scoped_delivery():raise RuntimeError('Legacy diagnostics setup cannot restart approved delivery.')
+                result=diagnostics()
             elif args.command=='schedule':result=schedule()
             elif args.command=='health-drill':
+                if scoped_delivery():raise RuntimeError('Legacy health drill cannot restart approved delivery.')
                 before=enter_maintenance()
                 try:
                     run(['docker','stop','--time','30','hello-staging-server'])

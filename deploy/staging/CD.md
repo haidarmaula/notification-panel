@@ -27,10 +27,20 @@ the VM makes outbound, read-only HTTPS Git fetches.
 5. The existing image gate builds/checks that exact committed source. Immediately
    before replacement, the agent checks remote main again under the deployment
    lock. Superseded images are not deployed.
-6. It takes an encrypted backup, uses the existing guarded maintenance fence,
-   replaces the four roles, verifies mTLS readiness and restores prior hold state.
-   Failed readiness uses the existing rollback path. Consumer groups, credentials,
-   keys, protected policy volumes and one-device pilot scope are retained.
+6. It takes an encrypted backup, drains pending work, checks the maintenance
+   fence, replaces release-managed roles, and restores the prior hold state.
+   Failed readiness uses the rollback path. Consumer groups, credentials,
+   keys, policy mounts, and dispatch scope are retained.
+
+With active application reservations, CD replaces the server, scheduler,
+admission worker, and dashboard when enabled. Application delivery remains on
+the approved image and container. The legacy delivery container stays stopped.
+CD requires every dispatch policy to be held for this path. Under maintenance
+it stops the approved workers and waits for their old leases to expire.
+It probes the shared services, clears its maintenance hold, restarts the
+approved workers by immutable container ID, and waits for fresh leases for all
+four components. Rollback and recovery use the same approved worker inventory.
+Changing an approved delivery image requires a separate runtime upgrade.
 
 The image build uses its own lock; health checks continue while it runs.
 Deployments serialize independently of GitHub workflow cancellation. A repeated

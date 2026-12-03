@@ -6,10 +6,10 @@ import re
 import subprocess
 import time
 from cd_protocol import REPOSITORY, STAGING_SCHEMA_VERSION, verify_message, checked_schema
-from ops_common import ROOT, ROLES, atomic, lock, run, save, state, inspect, db
+from ops_common import ROOT, ROLES, atomic, lock, run, save, state, db
 from ops_backup import backup
 from ops_health import health
-from ops_release import deploy, rollback
+from ops_release import deploy, deployment_matches, rollback
 
 
 def git(*args):
@@ -105,7 +105,7 @@ def poll():
             if state()['schema']!={'version':config['schema'],'dirty':False}:raise RuntimeError('Schema drift; no automatic migrations.')
             record['phase']='deploying';save(status_file,record)
             journal=json.loads((ROOT/'deployment.json').read_text()) if (ROOT/'deployment.json').exists() else {}
-            already_committed=journal.get('phase')=='committed' and journal.get('release')==release and all(inspect('hello-staging-'+role)['Image']==image for role,image in checked['images'].items())
+            already_committed=journal.get('phase')=='committed' and journal.get('release')==release and deployment_matches(journal,checked['images'])
             if not already_committed:
                 backup()
                 deploy(release)

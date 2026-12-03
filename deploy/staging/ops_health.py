@@ -8,7 +8,7 @@ import shutil
 import ssl
 import time
 import urllib.request
-from ops_common import ROOT, ROLES, inspect, run, save
+from ops_common import ROOT, ROLES, inspect, run, save, scoped_delivery, scoped_delivery_ready
 
 
 def parse_metrics(text):
@@ -56,8 +56,16 @@ def health(persist=True):
             obj=inspect('hello-staging-'+name)
             if not obj['State']['Running']:report['alerts'].append(name+' container stopped')
         except RuntimeError:report['alerts'].append(name+' container unavailable')
+    try:
+        workers=scoped_delivery()
+    except Exception:
+        workers=None
     for role in ROLES:
         try:
+            if role=='delivery' and workers!=[]:
+                if workers is None or not scoped_delivery_ready(workers):raise RuntimeError('Scoped delivery lease unavailable.')
+                report['roles'][role]='ready'
+                continue
             obj=inspect('hello-staging-'+role)
             if not obj['State']['Running']:raise RuntimeError('stopped')
             probe(role);metrics=probe(role,True)

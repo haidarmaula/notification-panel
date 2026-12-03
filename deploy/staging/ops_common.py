@@ -72,18 +72,116 @@ def write_policy(role,data):
          '--security-opt','no-new-privileges','--mount',f'type=volume,src={volume},dst=/policy','--entrypoint','tar',SEED,'-xpf','-','-C','/policy'],out.getvalue())
 
 
+STATE_SQL = """SELECT json_build_object('sealed',r.sealed,'migration_hold',r.migration_hold,
+    'origin_epoch',r.origin_epoch,'source_epoch',r.source_epoch,
+    'policies',(SELECT json_agg(row_to_json(p) ORDER BY application_id) FROM application_dispatch_policy p),
+    'schema',(SELECT json_build_object('version',version,'dirty',dirty) FROM schema_migrations))
+    FROM notification_runtime r"""
+
+
 def state():
-    return json.loads(db("SELECT json_build_object('sealed',r.sealed,'migration_hold',r.migration_hold,'origin_epoch',r.origin_epoch,'source_epoch',r.source_epoch,'policies',(SELECT json_agg(row_to_json(p) ORDER BY application_id) FROM application_dispatch_policy p),'schema',(SELECT json_build_object('version',version,'dirty',dirty) FROM schema_migrations)) FROM notification_runtime r;"))
+    return json.loads(db(STATE_SQL))
 
 
 def maintenance_matches(before,after):return after=={**before,'migration_hold':True}
 
 
-def enter_maintenance():
+def scoped_delivery():
+    """Resolve each active reservation to its existing approved Docker allocation."""
+    inventory = json.loads(db("""SELECT json_build_object(
+      'open', (SELECT count(*) FROM application_runtime_reservations WHERE released_at IS NULL),
+      'active', (SELECT count(*) FROM applications a JOIN application_onboarding o ON o.application_id=a.id
+                 WHERE a.status='ACTIVE' AND o.runtime_generation>0),
+      'workers', coalesce(json_agg(json_build_object(
+        'reservation',r.id,'application',a.public_id,'configuration',r.configuration_id,
+        'generation',r.generation,'profile',r.profile_revision,
+        'policy-sha256',encode(p.delivery_policy_sha256,'hex')) ORDER BY r.id),'[]'::json))
+    FROM application_runtime_reservations r
+    JOIN applications a ON a.id=r.application_id AND a.status='ACTIVE'
+    JOIN application_onboarding o ON o.application_id=a.id
+      AND (o.runtime_generation,o.current_configuration_id)=(r.generation,r.configuration_id)
+    JOIN application_worker_preflight_scopes p
+      ON (p.application_id,p.generation,p.configuration_id,p.profile_revision,p.environment)
+       = (r.application_id,r.generation,r.configuration_id,r.profile_revision,r.environment)
+    JOIN notification_runtime n ON n.singleton AND (n.origin_epoch,n.source_epoch)=(r.origin_epoch,r.source_epoch)
+    WHERE r.released_at IS NULL AND r.environment='staging';"""))
+    workers = inventory['workers']
+    if len(workers) != inventory['open'] or len(workers) != inventory['active']:
+        raise RuntimeError('Runtime reservation is incomplete or changing; refuse deployment.')
+    if workers and inspect('hello-staging-delivery')['State']['Running']:
+        raise RuntimeError('Legacy delivery must remain stopped while scoped delivery is active.')
+    for worker in workers:
+        labels = {key: str(worker[key]) for key in (
+            'application', 'configuration', 'generation', 'profile', 'policy-sha256')}
+        labels.update(environment='staging', state='delivery-live')
+        filters = ['docker', 'ps', '-aq', '--no-trunc',
+                   '--filter', 'label=hello.onboarding.application='+labels['application'],
+                   '--filter', 'label=hello.onboarding.generation='+labels['generation']]
+        candidates = run(filters).decode().split()
+        if len(candidates) != 1:
+            raise RuntimeError('Expected exactly one approved delivery allocation per active reservation.')
+        spec = inspect(candidates[0])
+        config, host = spec['Config'], spec['HostConfig']
+        runtime = f"{labels['application']}/staging/{labels['configuration']}"
+        mounts = {(m['Type'],m['Source'],m['Destination'],m['RW']) for m in spec['Mounts']}
+        expected_mounts = {
+            ('bind',f"/var/lib/hello/runtime/{runtime}/{labels['generation']}/worker.json",'/etc/hello/worker.json',False),
+            ('bind',f'/var/lib/hello/credentials/{runtime}/service-account.json','/etc/hello/fcm/service-account.json',False),
+            ('bind','/etc/hello/runtime-preparation-postgres-ca.crt','/etc/hello/postgres-ca.crt',False),
+        }
+        if (spec['Id'] != candidates[0] or not re.fullmatch(r'[0-9a-f]{64}', spec['Id'])
+                or not re.fullmatch(r'sha256:[0-9a-f]{64}', spec['Image'])
+                or config.get('Entrypoint') != ['/worker'] or config.get('Cmd') != ['--run-approved-delivery']
+                or config.get('User') != '65532:65532'
+                or any((config.get('Labels') or {}).get('hello.onboarding.'+key) != value
+                       for key,value in labels.items())
+                or host['RestartPolicy']['Name'] != 'no' or not host['ReadonlyRootfs']
+                or host['Privileged'] or host.get('CapAdd') or host.get('CapDrop') != ['ALL']
+                or host.get('SecurityOpt') != ['no-new-privileges']
+                or host['NetworkMode'] != 'hello-staging-delivery'
+                or mounts != expected_mounts or len(spec['Mounts']) != len(mounts)):
+            raise RuntimeError('Approved delivery allocation does not match its runtime reservation.')
+        worker.update(container=spec['Id'], image=spec['Image'])
+    return workers
+
+
+def scoped_leases():
+    """Return live components for each current reservation, including its exact lineage."""
+    return json.loads(db("""SELECT coalesce(json_object_agg(id,components),'{}'::json) FROM (
+      SELECT r.id, coalesce(json_agg(a.component ORDER BY a.component)
+                             FILTER (WHERE a.component IS NOT NULL),'[]'::json) AS components
+      FROM application_runtime_reservations r
+      JOIN application_worker_preflight_scopes p
+        ON (p.application_id,p.generation)=(r.application_id,r.generation)
+      LEFT JOIN application_runtime_acknowledgements a
+        ON (a.application_id,a.generation,a.configuration_id,a.profile_revision,a.origin_epoch,a.source_epoch)
+         = (r.application_id,r.generation,r.configuration_id,r.profile_revision,r.origin_epoch,r.source_epoch)
+        AND a.lease_expires_at>clock_timestamp()
+        AND (a.component<>'DELIVERY' OR a.policy_sha256=p.delivery_policy_sha256)
+      WHERE r.released_at IS NULL GROUP BY r.id
+    ) live;"""))
+
+
+def scoped_delivery_ready(workers, shared=False):
+    leases = scoped_leases()
+    required = {'DELIVERY','SERVER','SCHEDULER','ADMISSION'} if shared else {'DELIVERY'}
+    return all(required <= set(leases.get(w['reservation'], []))
+               and inspect(w['container'])['State']['Running'] for w in workers)
+
+
+def enter_maintenance(expected_state=None):
     before=state()
+    if expected_state is not None and before!=expected_state:
+        raise RuntimeError('Runtime changed before maintenance.')
     if before.get('schema',{}).get('dirty'):raise RuntimeError('Dirty migration state; refuse maintenance mutation.')
-    if db("SELECT count(*) FROM notification_delivery_intents WHERE status='PENDING';")!='0':raise RuntimeError('Pending deliveries must drain before deployment.')
-    db('BEGIN; SET LOCAL lock_timeout=\'3s\'; SELECT singleton FROM notification_runtime FOR UPDATE; UPDATE notification_runtime SET migration_hold=true; COMMIT;')
+    expected=json.dumps(before).replace("'","''")
+    db(f"""BEGIN; SET LOCAL lock_timeout='3s'; SELECT singleton FROM notification_runtime FOR UPDATE;
+      DO $guard$ BEGIN
+        IF ({STATE_SQL})::jsonb IS DISTINCT FROM '{expected}'::jsonb THEN
+          RAISE EXCEPTION 'Runtime changed before maintenance'; END IF;
+        IF EXISTS (SELECT FROM notification_delivery_intents WHERE status='PENDING')
+        THEN RAISE EXCEPTION 'Pending deliveries must drain before deployment'; END IF; END $guard$;
+      UPDATE notification_runtime SET migration_hold=true; COMMIT;""")
     if not maintenance_matches(before,state()):raise RuntimeError('Dispatch state changed; leave maintenance held and inspect.')
     return before
 
@@ -93,7 +191,10 @@ def leave_maintenance(before):
     if not before['migration_hold']:
         # Recheck under the same lock used for the write, including all current policies.
         expected=json.dumps({**before,'migration_hold':True}).replace("'","''")
-        db("BEGIN; SET LOCAL lock_timeout='3s'; SELECT singleton FROM notification_runtime FOR UPDATE; DO $guard$ BEGIN IF (SELECT json_build_object('sealed',r.sealed,'migration_hold',r.migration_hold,'origin_epoch',r.origin_epoch,'source_epoch',r.source_epoch,'policies',(SELECT json_agg(row_to_json(p) ORDER BY application_id) FROM application_dispatch_policy p),'schema',(SELECT json_build_object('version',version,'dirty',dirty) FROM schema_migrations))::jsonb FROM notification_runtime r) <> '"+expected+"'::jsonb THEN RAISE EXCEPTION 'Unrelated state changed'; END IF; END $guard$; UPDATE notification_runtime SET migration_hold=false; COMMIT;")
+        db(f"""BEGIN; SET LOCAL lock_timeout='3s'; SELECT singleton FROM notification_runtime FOR UPDATE;
+          DO $guard$ BEGIN IF ({STATE_SQL})::jsonb IS DISTINCT FROM '{expected}'::jsonb
+            THEN RAISE EXCEPTION 'Unrelated state changed'; END IF; END $guard$;
+          UPDATE notification_runtime SET migration_hold=false; COMMIT;""")
 
 
 def clone_args(role,image,spec):
@@ -101,12 +202,25 @@ def clone_args(role,image,spec):
     if not re.fullmatch(r'sha256:[0-9a-f]{64}',image):raise RuntimeError('Immutable image ID required.')
     if h['Privileged'] or h['NetworkMode']!='host' or not h['ReadonlyRootfs'] or h.get('CapAdd') or h.get('CapDrop')!=['ALL'] or 'no-new-privileges' not in h.get('SecurityOpt',[]) or spec['Config'].get('Cmd'):
         raise RuntimeError('Unexpected runtime security/command configuration.')
-    if len(mounts)!=1 or mounts[0].get('Name')!=volume or mounts[0]['Type']!='volume' or mounts[0]['Destination']!='/etc/hello' or mounts[0]['RW']:
+    protected=[m for m in mounts if m['Type']=='volume' and m.get('Name')==volume
+               and m['Destination']=='/etc/hello' and not m['RW']]
+    if len(protected)!=1:
         raise RuntimeError('Unexpected active protected policy mount.')
+    overrides=[m for m in mounts if m not in protected]
+    filename={'server':'mobile-policy.json','scheduler':'scheduler.json','admission':'worker.json'}.get(role)
+    extra=[]
+    if overrides:
+        if len(overrides)!=1 or not filename:raise RuntimeError('Unexpected staging policy override.')
+        mount=overrides[0]
+        source=mount['Source']
+        if (mount['Type']!='bind' or mount['RW'] or mount['Destination']!='/etc/hello/'+filename
+                or not re.fullmatch(r'/etc/hello/[a-z0-9-]+-generation-[1-9][0-9]*/'+re.escape(filename),source)):
+            raise RuntimeError('Unexpected staging policy override.')
+        extra=['--mount',f"type=bind,src={source},dst={mount['Destination']},readonly"]
     return ['docker','create','--name','hello-staging-'+role,'--restart','unless-stopped','--network','host','--read-only',
         '--cap-drop','ALL','--security-opt','no-new-privileges','--pids-limit',str(h['PidsLimit']),
         '--memory',str(h['Memory']),'--cpus',str(h['NanoCpus']/1e9),'--log-opt','max-size=10m','--log-opt','max-file=3',
-        '--mount',f'type=volume,src={volume},dst=/etc/hello,readonly',image]
+        '--mount',f'type=volume,src={volume},dst=/etc/hello,readonly',*extra,image]
 
 
 @contextlib.contextmanager

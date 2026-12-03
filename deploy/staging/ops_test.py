@@ -27,6 +27,17 @@ class OperationsTests(unittest.TestCase):
             if kind=='network':s['HostConfig']['NetworkMode']='bridge'
             with self.assertRaises(RuntimeError):clone_args('server','sha256:'+'a'*64,s)
 
+    def test_replacement_keeps_only_the_expected_readonly_override(self):
+        spec=self.spec()
+        override={'Type':'bind','Source':'/etc/hello/pilot-generation-3/mobile-policy.json',
+                  'Destination':'/etc/hello/mobile-policy.json','RW':False}
+        spec['Mounts'].append(override)
+        image='sha256:'+'a'*64
+        self.assertIn('type=bind,src='+override['Source']+',dst='+override['Destination']+',readonly',
+                      clone_args('server',image,spec))
+        override['Source']='/tmp/mobile-policy.json'
+        with self.assertRaises(RuntimeError):clone_args('server',image,spec)
+
     def test_never_clears_an_unrelated_incident_hold(self):
         before={'sealed':False,'migration_hold':False,'origin_epoch':'a','source_epoch':'b','policies':[{'revision':6,'hold':False}]}
         expected={**before,'migration_hold':True}
@@ -50,25 +61,40 @@ class OperationsTests(unittest.TestCase):
 
 
 class DeploymentFailureTests(unittest.TestCase):
-    def exercise(self,failure):
+    def exercise(self,failure,scoped=False):
         import json
         import tempfile
         from pathlib import Path
         from unittest.mock import patch
         import ops_release as release
         before={'sealed':False,'migration_hold':False,'schema':{'version':41,'dirty':False},'policies':[]}
-        current=dict(before);events=[];once=set()
-        def enter():
+        workers=[{'container':'approved-id','reservation':'reservation'}] if scoped else []
+        if scoped:before['policies']=[{'dispatch_mode':'HELD','hold_new':True}]
+        current=dict(before);events=[];once=set();worker_running=scoped
+        def enter(_expected):
             events.append('fence');current['migration_hold']=True;return dict(before)
         def leave(_):
             events.append('reopen')
             if failure=='reopen' and failure not in once:once.add(failure);raise RuntimeError('injected reopen failure')
             current['migration_hold']=False
         def run(args,**kwargs):
+            nonlocal worker_running
+            if scoped:
+                self.assertNotIn('hello-staging-delivery',args)
+                if args[:2]==['docker','stop'] and args[-1]=='approved-id':
+                    self.assertTrue(current['migration_hold'])
+                    worker_running=False;events.append('stop-approved')
+                if args==['docker','start','approved-id']:
+                    self.assertFalse(current['migration_hold'])
+                    if failure=='approved-start' and failure not in once:
+                        once.add(failure)
+                        raise RuntimeError('injected approved worker start failure')
+                    worker_running=True;events.append('start-approved')
             if args[:2]==['docker','rename'] and failure=='rename' and failure not in once:
                 once.add(failure);raise RuntimeError('injected rename failure')
             return b''
-        def ready():
+        def ready(_roles):
+            if scoped:self.assertNotIn('delivery',_roles)
             if failure=='ready' and failure not in once:once.add(failure);raise RuntimeError('injected readiness failure')
         documentation={'current':None}
         def docs_verify(value):
@@ -76,7 +102,8 @@ class DeploymentFailureTests(unittest.TestCase):
         from types import SimpleNamespace
         docs=SimpleNamespace(current=lambda:documentation['current'],publish=lambda *_:'candidate',switch=lambda value:documentation.update(current=value),verify=docs_verify)
         if failure=='docs':documentation['current']='previous'
-        def stop():
+        def stop(_roles):
+            if scoped:self.assertNotIn('delivery',_roles)
             self.assertTrue(current['migration_hold'],'services must never stop unfenced');events.append('stop')
         def save(path,journal):
             if failure=='commit-write' and journal['phase']=='committed' and failure not in once:
@@ -86,17 +113,26 @@ class DeploymentFailureTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as directory:
             root=Path(directory);(root/'releases/r').mkdir(parents=True)
             (root/'releases/r/release.json').write_text(json.dumps({'release':'r','schema':before['schema'],'images':{r:image for r in release.ROLES},**({'docs_sha256':'digest'} if failure=='docs' else {})}))
-            with patch.multiple(release,ROOT=root,state=lambda:dict(current),inspect=lambda _: {'Image':image},image_check=lambda *_:None,
+            with patch.multiple(release,ROOT=root,state=lambda:dict(current),inspect=lambda _: {'Image':image,'State':{'Running':worker_running}},image_check=lambda *_:None,
                 clone_args=lambda *_:['docker','create'],enter_maintenance=enter,leave_maintenance=leave,run=run,ready=ready,
-                stop_roles=stop,exists=lambda _:True,save=save,docs=docs):
-                with self.assertRaises((RuntimeError,OSError)):release.deploy('r')
+                stop_roles=stop,exists=lambda _:True,save=save,docs=docs,scoped_delivery=lambda:workers,
+                scoped_leases=lambda:{},scoped_delivery_ready=lambda _,shared:worker_running):
+                if failure:
+                    with self.assertRaises((RuntimeError,OSError)):release.deploy('r')
+                else:self.assertEqual(release.deploy('r')['scoped_delivery_preserved'],1)
                 journal=json.loads((root/'deployment.json').read_text())
                 if failure=='commit-write':
                     self.assertEqual(journal['phase'],'reopening')
                     self.assertEqual(events.count('stop'),1,'no rollback while dispatch is open')
                     self.assertEqual(release.recover()['phase'],'committed')
-                else:self.assertEqual(journal['phase'],'rolled-back')
+                else:self.assertEqual(journal['phase'],'rolled-back' if failure else 'committed')
                 if failure=='docs':self.assertEqual(documentation['current'],'previous')
+                if scoped:
+                    self.assertEqual(journal['scoped_delivery'],workers)
+                    self.assertNotIn('delivery',journal['old_names'])
+                    self.assertTrue(worker_running)
+                    self.assertIn('stop-approved',events)
+                    self.assertIn('start-approved',events)
         self.assertFalse(current['migration_hold'])
 
     def test_docs_failure_restores_both_backend_and_previous_docs(self):self.exercise('docs')
@@ -104,6 +140,9 @@ class DeploymentFailureTests(unittest.TestCase):
     def test_readiness_failure_rolls_back_before_reopening(self):self.exercise('ready')
     def test_reopen_failure_rechecks_fence_before_rollback(self):self.exercise('reopen')
     def test_crash_after_reopen_finalizes_without_stopping_open_services(self):self.exercise('commit-write')
+    def test_scoped_release_reuses_approved_container(self):self.exercise(None,scoped=True)
+    def test_scoped_restart_failure_rolls_back_while_fenced(self):self.exercise('approved-start',scoped=True)
+    def test_scoped_recovery_after_reopen_preserves_worker(self):self.exercise('commit-write',scoped=True)
 
 
 
