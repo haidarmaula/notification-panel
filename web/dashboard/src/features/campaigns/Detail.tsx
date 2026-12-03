@@ -1,3 +1,4 @@
+import { describeAudience } from './audience';
 import { AndroidNotificationPreview } from './AndroidNotificationPreview';
 import { useEffect, useRef, useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
@@ -129,6 +130,17 @@ export default function Detail() {
   }
 
   const campaign = query.data;
+  const applicationName = application.data?.name ?? `Application ID ${appId}`;
+  const broadcast = campaign?.targets.some((target) => target.type === 'BROADCAST');
+  const scheduledTime = Date.parse(scheduled);
+  const timeZone = Intl.DateTimeFormat().resolvedOptions().timeZone;
+  const scheduledSummary = Number.isFinite(scheduledTime)
+    ? new Intl.DateTimeFormat('en-GB', {
+        dateStyle: 'medium',
+        timeStyle: 'short',
+        timeZone,
+      }).format(scheduledTime)
+    : undefined;
   return (
     <PageFrame
       title={campaign?.title ?? 'Campaign details'}
@@ -271,24 +283,40 @@ export default function Detail() {
                   : 'Review before sending'
             }
           />
-          <Text>
-            {action === 'delete'
-              ? 'A deleted draft cannot be restored from the dashboard.'
-              : 'This action processes a real campaign in the selected application.'}
-          </Text>
+          {action === 'delete' ? (
+            <Text>A deleted draft cannot be restored from the dashboard.</Text>
+          ) : (
+            <VStack gap={1}>
+              <Text>
+                <strong>Application</strong> · {applicationName}
+              </Text>
+              <Text>
+                <strong>Audience</strong> ·{' '}
+                {broadcast
+                  ? 'All recipients in this application'
+                  : describeAudience(campaign?.targets ?? [])}
+              </Text>
+              {action === 'send' && (
+                <Text>
+                  <strong>Timing</strong> · Send now
+                </Text>
+              )}
+            </VStack>
+          )}
           <Card>
             <VStack gap={2}>
               <Text>
                 <strong>{campaign?.title}</strong>
               </Text>
               <Text>{campaign?.body}</Text>
-              {campaign?.targets.map((target, index) => (
-                <RecipientLabel
-                  key={`${target.type}:${target.id ?? index}`}
-                  appId={appId}
-                  target={target}
-                />
-              ))}
+              {(action === 'delete' || !broadcast) &&
+                campaign?.targets.map((target, index) => (
+                  <RecipientLabel
+                    key={`${target.type}:${target.id ?? index}`}
+                    appId={appId}
+                    target={target}
+                  />
+                ))}
             </VStack>
           </Card>
           {action === 'schedule' && (
@@ -306,7 +334,9 @@ export default function Detail() {
           )}
           {action === 'schedule' && (
             <Text color="secondary">
-              Device time zone: {Intl.DateTimeFormat().resolvedOptions().timeZone}
+              {scheduledSummary
+                ? `Scheduled for ${scheduledSummary} (${timeZone})`
+                : `Device time zone: ${timeZone}`}
             </Text>
           )}
           {action === 'send' && (

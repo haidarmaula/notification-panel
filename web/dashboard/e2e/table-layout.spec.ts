@@ -98,6 +98,17 @@ for (const width of [320, 1440]) {
       ]) {
         await page.goto(route);
         await expectFullHeaders(page);
+        if (route === `${app}/logs`) {
+          const completed = page
+            .getByRole('row')
+            .filter({ hasText: 'Pembaruan aplikasi' })
+            .getByText('Completed', { exact: true });
+          await expect(completed).toBeInViewport({ ratio: 1 });
+          expect(
+            await completed.evaluate((label) => label.scrollWidth - label.clientWidth),
+            theme,
+          ).toBeLessThanOrEqual(1);
+        }
       }
       await page.getByRole('radio', { name: 'Opens', exact: true }).click();
       await expectFullHeaders(page);

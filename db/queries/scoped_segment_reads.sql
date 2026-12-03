@@ -9,6 +9,9 @@ SELECT id, name, description, created_at, updated_at
 FROM segments
 WHERE application_id = sqlc.arg(application_id)::bigint
   AND id > sqlc.arg(after_id)::bigint
+  AND (sqlc.arg(search)::text = ''
+       OR strpos(lower(name), lower(sqlc.arg(search)::text)) > 0
+       OR strpos(lower(id::text), lower(sqlc.arg(search)::text)) > 0)
 ORDER BY id
 LIMIT greatest(0, least(sqlc.arg(page_size)::integer, 101));
 

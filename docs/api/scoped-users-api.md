@@ -28,3 +28,7 @@ Missing and foreign users both return 404, including on the device endpoint.
 A visible user with no devices returns an empty page. Unknown or ungranted
 projects return 404. Invalid credentials, insufficient authority and
 database failures follow the existing staff API error envelope.
+
+The users collection accepts `q` for a case-insensitive substring of the name,
+external ID, or user ID. The term is limited to 120 characters and applies before
+pagination. Keep it the same when following a cursor.

@@ -29,10 +29,17 @@ rolls back the draft and any targets already inserted.
 
 ## Read, replace and delete
 
-GET on the collection uses the same cursor contract as project user reads.
+GET on the collection accepts `q` for a case-insensitive title substring
+(up to 120 characters) and `status` for an exact campaign status. Omit both
+for the unfiltered list. Filters apply before pagination. The default cursor
+order is ascending campaign ID. With `delivery_only=true`, the collection
+shows queued, processing, completed and failed campaigns in descending campaign
+ID order. In either view, pass the returned `next_after_id` as `after_id`
+with the same filters.
 GET on /campaigns/{campaign_id} returns a campaign and its scoped targets.
 Both reads require notifications.read, an explicit grant and an ACTIVE
-project. The collection exposes id, title and status. The detail adds body,
+project. The collection exposes id, title, status and updated_at. The timestamp is the
+last campaign record update. The detail adds body,
 template_id, template_name and targets. IDs are decimal strings. Existing
 UPLOAD targets may appear in detail as stored references.
 

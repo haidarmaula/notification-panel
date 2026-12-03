@@ -50,8 +50,8 @@ explicitly destructive and retains confirmation.
 
 All page headers start at the main left inset. Bound only the body to 720 for
 single-column forms or 1120 for form-and-preview compositions. The long campaign
-editor retains its sticky action footer and a repeated parent-navigation action.
-Use the same Back to <destination> label and ghost treatment in both positions.
+editor keeps parent navigation in the header and pins the audience summary
+beside Save draft.
 
 Use gap 1 for title/description pairs, gap 2 for related actions, gap 4 for
 section-heading/content groups, and gap 6 between independent sections. Use

@@ -2,15 +2,17 @@ import { CreateAction } from '../../components/ui/Actions';
 import { useState, type FormEvent } from 'react';
 import { useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
-import { ArrowRightIcon, MegaphoneIcon } from '@heroicons/react/24/outline';
+import { MegaphoneIcon } from '@heroicons/react/24/outline';
 import { Button } from '@astryxdesign/core/Button';
 import { Collapsible } from '@astryxdesign/core/Collapsible';
 import { EmptyState } from '@astryxdesign/core/EmptyState';
+import { Grid } from '@astryxdesign/core/Grid';
 import { Heading } from '@astryxdesign/core/Heading';
 import { Icon } from '@astryxdesign/core/Icon';
 import { Link } from '@astryxdesign/core/Link';
 import { Layout, LayoutContent, LayoutFooter, LayoutHeader } from '@astryxdesign/core/Layout';
 import { HStack, VStack } from '@astryxdesign/core/Stack';
+import { Selector } from '@astryxdesign/core/Selector';
 import { Table, proportional, pixel } from '@astryxdesign/core/Table';
 import { Text } from '@astryxdesign/core/Text';
 import { TextInput } from '@astryxdesign/core/TextInput';
@@ -18,13 +20,38 @@ import { data } from '../../lib/api/client';
 import type { CampaignSummary, Page } from '../../lib/api/types';
 import { Failure, Loading, Status } from '../../components/ui/Feedback';
 
+import { usePageFocus } from '../../components/ui/usePageFocus';
+import { limitSearchTerm, useSearchTerm } from '../../components/ui/useSearchTerm';
+
+const deliveryStatuses = [
+  { value: 'QUEUED', label: 'Queued' },
+  { value: 'PROCESSING', label: 'Processing' },
+  { value: 'COMPLETED', label: 'Completed' },
+  { value: 'FAILED', label: 'Failed' },
+];
+const campaignStatuses = [
+  { value: 'DRAFT', label: 'Draft' },
+  { value: 'SCHEDULED', label: 'Scheduled' },
+  ...deliveryStatuses,
+  { value: 'CANCELLED', label: 'Cancelled' },
+];
+const lastUpdated = new Intl.DateTimeFormat('en-GB', { dateStyle: 'medium', timeStyle: 'short' });
+
 const campaignIdPattern = /^[1-9][0-9]{0,18}$/;
 const maxCampaignId = 9223372036854775807n;
 
 export default function Campaigns({ results = false }: { results?: boolean }) {
+  usePageFocus();
   const { appId = '' } = useParams();
   const navigate = useNavigate();
   const [search, setSearch] = useSearchParams();
+  const options = [
+    { value: 'all', label: 'All statuses' },
+    ...(results ? deliveryStatuses : campaignStatuses),
+  ];
+  const keyword = limitSearchTerm(search.get('q') ?? '');
+  const { term, isSettling } = useSearchTerm(keyword);
+  const status = options.find((option) => option.value === search.get('status'))?.value ?? 'all';
   const [lookup, setLookup] = useState('');
   const [lookupError, setLookupError] = useState('');
   const cursors =
@@ -40,16 +67,36 @@ export default function Campaigns({ results = false }: { results?: boolean }) {
       else next.delete('pages');
       return next;
     });
+  function updateFilter(key: 'q' | 'status', value: string) {
+    setSearch(
+      (current) => {
+        const next = new URLSearchParams(current);
+        if (value && (key !== 'status' || value !== 'all')) next.set(key, value);
+        else next.delete(key);
+        next.delete('pages');
+        return next;
+      },
+      { replace: true },
+    );
+  }
+  const after = cursors.at(-1);
+  const params = new URLSearchParams({ limit: '20' });
+  if (after) params.set('after_id', after);
+  if (term) params.set('q', term);
+  if (status !== 'all') params.set('status', status);
+  if (results) params.set('delivery_only', 'true');
   const query = useQuery({
-    queryKey: ['campaigns', appId, cursors.at(-1) ?? ''],
+    queryKey: ['campaigns', appId, params.toString()],
+    enabled: !isSettling,
     queryFn: ({ signal }) =>
-      data<Page<CampaignSummary>>(
-        `/apps/${appId}/campaigns?limit=20${cursors.length ? `&after_id=${encodeURIComponent(cursors.at(-1)!)}` : ''}`,
-        signal,
-      ),
+      data<Page<CampaignSummary>>(`/apps/${appId}/campaigns?${params}`, signal),
   });
   const destination = (id: string) => `/apps/${appId}/campaigns/${id}${results ? '/results' : ''}`;
   const rows = (query.data?.items ?? []) as (CampaignSummary & Record<string, unknown>)[];
+
+  const filtered = !!term || status !== 'all';
+  const loading = isSettling || query.isPending;
+  const hasPagination = !loading && !query.isError && (rows.length > 0 || cursors.length > 0);
 
   function openCampaign(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -80,50 +127,67 @@ export default function Campaigns({ results = false }: { results?: boolean }) {
               <Heading level={1}>{results ? 'Delivery logs' : 'Campaigns'}</Heading>
               <Text color="secondary">
                 {results
-                  ? 'Choose a campaign to review provider, device, and open records.'
+                  ? 'Review delivery status and open records for campaigns submitted for sending.'
                   : 'Manage campaign drafts, schedules, and delivery results.'}
               </Text>
             </VStack>
-            <CreateAction label="Create campaign" href={`/apps/${appId}/campaigns/new`} />
+            {!results && (
+              <CreateAction label="Create campaign" href={`/apps/${appId}/campaigns/new`} />
+            )}
           </HStack>
         </LayoutHeader>
       }
       footer={
-        <LayoutFooter hasDivider role="region" label="Page footer">
-          <HStack gap={4} wrap="wrap" hAlign="between" vAlign="center">
-            <Text>Messages are sent only after you review and confirm the campaign.</Text>
-            {!query.isPending &&
-              !query.isError &&
-              (!!query.data?.items.length || cursors.length > 0) && (
-                <HStack gap={3} wrap="wrap" hAlign="between" vAlign="center">
-                  <Text>Page {cursors.length + 1}</Text>
-                  <HStack gap={2}>
-                    <Button
-                      label="Previous"
-                      variant="secondary"
-                      size="sm"
-                      isDisabled={!cursors.length || query.isFetching}
-                      onClick={() => setCursors(cursors.slice(0, -1))}
-                    />
-                    <Button
-                      label="Next"
-                      variant="secondary"
-                      size="sm"
-                      isDisabled={!query.data?.next_after_id || query.isFetching}
-                      onClick={() => {
-                        const cursor = query.data?.next_after_id;
-                        if (cursor) setCursors([...cursors, cursor]);
-                      }}
-                    />
-                  </HStack>
-                </HStack>
-              )}
-          </HStack>
-        </LayoutFooter>
+        hasPagination ? (
+          <LayoutFooter hasDivider role="region" label="Page footer">
+            <HStack gap={3} wrap="wrap" hAlign="between" vAlign="center">
+              <Text>Page {cursors.length + 1}</Text>
+              <HStack gap={2}>
+                <Button
+                  label="Previous"
+                  variant="secondary"
+                  size="sm"
+                  isDisabled={!cursors.length || query.isFetching}
+                  onClick={() => setCursors(cursors.slice(0, -1))}
+                />
+                <Button
+                  label="Next"
+                  variant="secondary"
+                  size="sm"
+                  isDisabled={!query.data?.next_after_id || query.isFetching}
+                  onClick={() => {
+                    const cursor = query.data?.next_after_id;
+                    if (cursor) setCursors([...cursors, cursor]);
+                  }}
+                />
+              </HStack>
+            </HStack>
+          </LayoutFooter>
+        ) : undefined
       }
     >
       <LayoutContent>
         <VStack gap={4}>
+          <VStack width="100%" maxWidth={420}>
+            <Grid columns={{ minWidth: 150, max: 2 }} columnGap={3} rowGap={3}>
+              <TextInput
+                label="Search campaigns"
+                type="search"
+                value={keyword}
+                onChange={(value) => updateFilter('q', limitSearchTerm(value))}
+                placeholder="Search by title"
+                width="100%"
+                hasClear
+              />
+              <Selector
+                label="Status"
+                options={options}
+                width="100%"
+                value={status}
+                onChange={(value) => updateFilter('status', value)}
+              />
+            </Grid>
+          </VStack>
           <HStack gap={4} wrap="wrap" hAlign="start" vAlign="center">
             <Collapsible
               trigger={
@@ -154,20 +218,34 @@ export default function Campaigns({ results = false }: { results?: boolean }) {
               </form>
             </Collapsible>
           </HStack>
-          {query.isPending ? (
+          {loading ? (
             <Loading rows={5} />
           ) : query.isError ? (
             <Failure error={query.error} retry={() => void query.refetch()} />
           ) : rows.length === 0 ? (
             <EmptyState
               icon={<Icon icon={MegaphoneIcon} size="md" />}
-              title="Start with your first message"
-              description="Create a draft, choose recipients, then review before sending."
+              title={
+                filtered
+                  ? 'No matching campaigns'
+                  : results
+                    ? 'No delivery activity yet'
+                    : 'Start with your first message'
+              }
+              description={
+                filtered
+                  ? 'Try a different title or status.'
+                  : results
+                    ? 'Campaigns appear here after they are submitted for delivery.'
+                    : 'Create a draft, choose recipients, then review before sending.'
+              }
               actions={
-                <CreateAction
-                  label="Create your first campaign"
-                  href={`/apps/${appId}/campaigns/new`}
-                />
+                !results && !filtered ? (
+                  <CreateAction
+                    label="Create your first campaign"
+                    href={`/apps/${appId}/campaigns/new`}
+                  />
+                ) : undefined
               }
             />
           ) : (
@@ -180,32 +258,27 @@ export default function Campaigns({ results = false }: { results?: boolean }) {
               columns={[
                 {
                   key: 'title',
-                  width: proportional(3, { minWidth: 220 }),
-                  header: 'Campaign name',
+                  width: proportional(3, { minWidth: 160 }),
+                  header: 'Campaign',
                   renderCell: (item) => (
-                    <Link href={destination(item.id)}>
-                      <VStack gap={0}>
-                        <Text>{item.title}</Text>
-                        <Text color="secondary">Campaign #{item.id}</Text>
-                      </VStack>
-                    </Link>
+                    <VStack gap={1}>
+                      <Link href={destination(item.id)}>{item.title}</Link>
+                      <Text type="supporting" color="secondary">
+                        Campaign #{item.id}
+                      </Text>
+                      {results && item.updated_at && (
+                        <Text type="supporting" color="secondary">
+                          Updated {lastUpdated.format(new Date(item.updated_at))}
+                        </Text>
+                      )}
+                    </VStack>
                   ),
                 },
                 {
                   key: 'status',
-                  width: pixel(150),
+                  width: pixel(154),
                   header: 'Status',
                   renderCell: (item) => <Status value={item.status} />,
-                },
-                {
-                  key: 'action',
-                  width: pixel(112),
-                  header: 'Open',
-                  renderCell: (item) => (
-                    <Link href={destination(item.id)} label={`Open ${item.title}`}>
-                      <Icon icon={ArrowRightIcon} size="lg" />
-                    </Link>
-                  ),
                 },
               ]}
             />

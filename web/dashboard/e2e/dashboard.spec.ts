@@ -56,7 +56,7 @@ test('creates and edits a draft using scoped recipients without sending', async 
   await page.getByRole('link', { name: 'Create campaign', exact: true }).click();
   await page.getByLabel('Notification title').fill('Draft dari pengujian');
   await page.getByLabel('Message').fill('Isi pesan fixture tanpa provider.');
-  await page.getByRole('button', { name: 'Penerima Uji #42' }).click();
+  await page.getByRole('button', { name: 'Add Penerima Uji #42' }).click();
   await page.getByRole('button', { name: 'Save draft' }).click();
   await expect(
     page.getByRole('heading', { name: 'Draft dari pengujian', exact: true }),
@@ -70,6 +70,8 @@ test('shows held acceptance and preserves the draft results state', async ({ pag
   await login(page);
   await page.goto(`/apps/${app}/campaigns/9007199254740993`);
   await page.getByRole('button', { name: 'Review send' }).click();
+  await expect(page.getByRole('dialog')).toContainText('Aplikasi Uji');
+  await expect(page.getByRole('dialog')).toContainText('Send now');
   await expect(page.getByRole('dialog')).toContainText('Penerima Uji');
   await expect(page.getByRole('dialog')).toContainText('User #42');
   await page.getByRole('button', { name: 'Confirm send' }).click();
@@ -214,7 +216,7 @@ test('finds a saved template from a new campaign and saves a prefilled draft', a
   await expect(page.getByRole('textbox', { name: /^Message/ })).toHaveValue(
     'Jadwal layanan terbaru.',
   );
-  await page.getByRole('button', { name: 'Penerima Uji #42' }).click();
+  await page.getByRole('button', { name: 'Add Penerima Uji #42' }).click();
   await page.getByRole('button', { name: 'Save draft', exact: true }).click();
   await expect(page.getByRole('heading', { name: 'Informasi layanan', exact: true })).toBeVisible();
   await expect(page.getByText('Draft', { exact: true })).toBeVisible();
@@ -298,7 +300,7 @@ test('accepted fixture campaign immediately removes draft actions and refreshes 
   await page.goto(`/apps/${app}/campaigns/new`);
   await page.getByLabel('Notification title').fill('Fixture acceptance');
   await page.getByLabel('Message').fill('Isolated fixture, never sent to a provider.');
-  await page.getByRole('button', { name: 'Penerima Uji #42' }).click();
+  await page.getByRole('button', { name: 'Add Penerima Uji #42' }).click();
   await page.getByRole('button', { name: 'Save draft', exact: true }).click();
   await page.getByRole('button', { name: 'Review send', exact: true }).click();
   await page.getByRole('button', { name: 'Confirm send', exact: true }).click();
@@ -461,7 +463,7 @@ test('dark editor keeps readable enabled recipients and notification content', a
   await page.getByRole('combobox', { name: 'Appearance' }).click();
   await page.getByRole('option', { name: 'Dark', exact: true }).click();
   await page.goto(`/apps/${app}/campaigns/new`);
-  await expect(page.getByRole('button', { name: 'Penerima Uji #42' })).toBeEnabled();
+  await expect(page.getByRole('button', { name: 'Add Penerima Uji #42' })).toBeEnabled();
   const contrast = await page.evaluate(() => {
     const rgb = (value: string) =>
       value
@@ -478,8 +480,8 @@ test('dark editor keeps readable enabled recipients and notification content', a
     const elements = [
       {
         selector: 'recipient option',
-        element: Array.from(document.querySelectorAll<HTMLElement>('button')).find((item) =>
-          item.textContent?.includes('Penerima Uji #42'),
+        element: Array.from(document.querySelectorAll<HTMLElement>('button')).find(
+          (item) => item.getAttribute('aria-label') === 'Add Penerima Uji #42',
         ),
       },
       {
@@ -535,11 +537,11 @@ test('draft validation identifies fields, restores focus, and preserves field ge
   await title.fill('Judul valid');
   await body.fill('Pesan valid');
   await page.getByRole('button', { name: 'Save draft', exact: true }).click();
-  const broadcast = page.getByLabel('All recipients in this application');
-  await expect(broadcast).toBeFocused();
-  await expect(broadcast).toHaveAccessibleDescription('Select at least one recipient.');
-  await page.getByRole('button', { name: 'Penerima Uji #42' }).click();
-  await expect(broadcast).not.toHaveAttribute('aria-invalid', 'true');
+  const recipientSearch = page.getByRole('searchbox', { name: 'Search users' });
+  await expect(recipientSearch).toBeFocused();
+  await expect(recipientSearch).toHaveAccessibleDescription('Select at least one recipient.');
+  await page.getByRole('button', { name: 'Add Penerima Uji #42' }).click();
+  await expect(recipientSearch).not.toHaveAttribute('aria-invalid', 'true');
   await title.fill('é'.repeat(128));
   await page.getByRole('button', { name: 'Save draft', exact: true }).click();
   await expect(title).toBeFocused();
@@ -553,15 +555,18 @@ test('recipient names survive broadcast toggles, draft editing, and send review'
   await page.goto(`/apps/${app}/campaigns/new`);
   await page.getByLabel('Notification title').fill('Named recipients');
   await page.getByLabel('Message').fill('Isolated draft with named recipients.');
-  await page.getByRole('button', { name: 'Penerima Uji #42' }).click();
+  await page.getByRole('button', { name: 'Add Penerima Uji #42' }).click();
   await page.getByRole('main').getByRole('button', { name: 'Segments', exact: true }).click();
-  await page.getByRole('button', { name: 'Segmen Uji #7' }).click();
+  await page.getByRole('button', { name: 'Add Segmen Uji #7' }).click();
+  const selectionToggle = page.getByRole('button', { name: 'Selected recipients (2)' });
+  await selectionToggle.click();
   const selected = page.getByRole('group', { name: 'Selected recipients' });
   await expect(selected).toContainText('Penerima Uji');
   await expect(selected).toContainText('Segmen Uji');
   const broadcast = page.getByLabel('All recipients in this application');
   await broadcast.check();
   await broadcast.uncheck();
+  await selectionToggle.click();
   await expect(selected).toContainText('Penerima Uji');
   await expect(selected).toContainText('Segmen Uji');
   await page.getByRole('button', { name: 'Save draft', exact: true }).click();
@@ -569,6 +574,7 @@ test('recipient names survive broadcast toggles, draft editing, and send review'
   await expect(recipients).toContainText('Penerima Uji');
   await expect(recipients).toContainText('Segmen Uji');
   await page.getByRole('link', { name: 'Edit draft', exact: true }).click();
+  await selectionToggle.click();
   await expect(selected).toContainText('Penerima Uji');
   await expect(selected).toContainText('Segmen Uji');
   await page.getByRole('button', { name: 'Save draft', exact: true }).click();
@@ -606,7 +612,7 @@ test('mobile editor starts with fields and keeps save reachable with a collapsib
   await page.screenshot({ path: 'test-results/dashboard-editor-mobile.png', fullPage: true });
 });
 
-test('campaign loading and empty states keep the footer stable and ID lookup secondary', async ({
+test('campaign loading and empty states hide pagination and keep ID lookup secondary', async ({
   page,
 }) => {
   await login(page);
@@ -624,15 +630,11 @@ test('campaign loading and empty states keep the footer stable and ID lookup sec
   });
   await page.goto(`/apps/${app}/campaigns`);
   await expect(page.getByRole('status')).toContainText('Loading data');
-  const before = await page
-    .getByText('Messages are sent only after you review and confirm the campaign.', { exact: true })
-    .boundingBox();
+  const footer = page.getByRole('region', { name: 'Page footer' });
+  await expect(footer).toHaveCount(0);
   release();
   await expect(page.getByRole('heading', { name: 'Start with your first message' })).toBeVisible();
-  const after = await page
-    .getByText('Messages are sent only after you review and confirm the campaign.', { exact: true })
-    .boundingBox();
-  expect(Math.abs(after!.y - before!.y)).toBeLessThanOrEqual(1);
+  await expect(footer).toHaveCount(0);
   await expect(page.getByLabel('Open by campaign ID')).not.toBeVisible();
   await page.getByRole('button', { name: 'Open by campaign ID' }).click();
   const campaignId = page.getByLabel('Open by campaign ID');
@@ -653,4 +655,60 @@ test('campaign loading and empty states keep the footer stable and ID lookup sec
   await expect(
     page.getByRole('heading', { name: 'Pengingat jadwal layanan', level: 1, exact: true }),
   ).toBeVisible();
+});
+
+test('finds campaigns by title and status and keeps delivery logs focused on dispatch', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 320, height: 740 });
+  await login(page);
+  await page.goto(`/apps/${app}/campaigns`);
+  await expect(page.getByRole('heading', { name: 'Campaigns', exact: true })).toBeFocused();
+  const search = page.getByRole('searchbox', { name: 'Search campaigns' });
+  await search.fill('jadwal');
+  await expect(
+    page.getByRole('link', { name: 'Pengingat jadwal layanan', exact: true }),
+  ).toHaveCount(1);
+  await expect(page.getByRole('link', { name: 'Pembaruan aplikasi', exact: true })).toHaveCount(0);
+  await page.getByRole('combobox', { name: 'Status' }).click();
+  await page.getByRole('option', { name: 'Completed', exact: true }).click();
+  await expect(page.getByRole('heading', { name: 'No matching campaigns' })).toBeVisible();
+  await page.goto(`/apps/${app}/logs`);
+  await expect(page.getByRole('heading', { name: 'Delivery logs', exact: true })).toBeFocused();
+  await expect(page.getByRole('link', { name: 'Create campaign' })).toHaveCount(0);
+  await expect(page.getByRole('link', { name: 'Pembaruan aplikasi', exact: true })).toBeVisible();
+  await expect(
+    page.getByRole('link', { name: 'Pengingat jadwal layanan', exact: true }),
+  ).toHaveCount(0);
+  await expect(page.getByText(/^Updated /).first()).toBeVisible();
+  const record = page.getByRole('row').filter({ hasText: 'Pembaruan aplikasi' });
+  const completed = record.getByText('Completed', { exact: true });
+  await expect(completed).toBeInViewport({ ratio: 1 });
+  expect(
+    await completed.evaluate((label) => label.scrollWidth - label.clientWidth),
+  ).toBeLessThanOrEqual(1);
+});
+
+test('searches within recipient type without losing selections or submitting the draft', async ({
+  page,
+}) => {
+  await login(page);
+  await page.goto(`/apps/${app}/campaigns/new`);
+  await expect(page.getByRole('heading', { name: 'Create campaign', exact: true })).toBeFocused();
+  const search = page.getByRole('searchbox', { name: 'Search users' });
+  await search.fill('does not exist');
+  await search.press('Enter');
+  await expect(page.getByText('No matches. Try a different name or ID.')).toBeVisible();
+  await search.fill('fixture-recipient');
+  await page.getByRole('button', { name: 'Add Penerima Uji #42', exact: true }).click();
+  await expect(page.getByText('Audience: 1 user', { exact: true })).toBeVisible();
+  await page.getByRole('main').getByRole('button', { name: 'Segments', exact: true }).click();
+  await page.getByRole('searchbox', { name: 'Search segments' }).fill('segmen');
+  await page.getByRole('button', { name: 'Add Segmen Uji #7', exact: true }).click();
+  await expect(page.getByText('Audience: 1 user, 1 segment', { exact: true })).toBeVisible();
+  await page.getByRole('button', { name: 'Selected recipients (2)' }).click();
+  await expect(page.getByRole('group', { name: 'Selected recipients' })).toContainText(
+    'Penerima Uji',
+  );
+  await expect(page.getByLabel('Notification title')).not.toHaveAttribute('aria-invalid', 'true');
 });

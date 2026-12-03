@@ -26,11 +26,16 @@ var (
 
 type campaignSummary struct {
 	campaignDraftResult
-	Title string `json:"title"`
+	Title     string             `json:"title"`
+	UpdatedAt pgtype.Timestamptz `json:"updated_at"`
 }
 
-func campaignSummaryFor(id int64, status, title string) campaignSummary {
-	return campaignSummary{campaignDraftResult{ID: strconv.FormatInt(id, 10), Status: status}, title}
+func campaignSummaryFor(id int64, status, title string, updatedAt pgtype.Timestamptz) campaignSummary {
+	return campaignSummary{
+		campaignDraftResult: campaignDraftResult{ID: strconv.FormatInt(id, 10), Status: status},
+		Title:               title,
+		UpdatedAt:           updatedAt,
+	}
 }
 
 func campaignLookupError(err error) error {
@@ -40,12 +45,15 @@ func campaignLookupError(err error) error {
 	return err
 }
 
-func (s *Service) listCampaigns(ctx context.Context, id pgtype.UUID, page userReadPage) ([]sqlc.ListScopedCampaignsRow, error) {
+func (s *Service) listCampaigns(ctx context.Context, id pgtype.UUID, page userReadPage, search, status string, deliveryOnly bool) ([]sqlc.ListScopedCampaignsRow, error) {
 	scope, err := authz.NewApplicationAuthorizer(s.q).RequireApplication(ctx, id, authz.NotificationsRead)
 	if err != nil {
 		return nil, err
 	}
-	return s.q.ListScopedCampaigns(ctx, sqlc.ListScopedCampaignsParams{ApplicationID: scope.ApplicationID, AfterID: page.after, PageSize: page.limit + 1})
+	return s.q.ListScopedCampaigns(ctx, sqlc.ListScopedCampaignsParams{
+		ApplicationID: scope.ApplicationID, AfterID: page.after, PageSize: page.limit + 1,
+		Search: search, Status: status, DeliveryOnly: deliveryOnly,
+	})
 }
 
 func (s *Service) getCampaign(ctx context.Context, id pgtype.UUID, campaignID int64) (sqlc.GetScopedCampaignRow, error) {
@@ -135,18 +143,30 @@ func (h *Handler) ListCampaigns(w http.ResponseWriter, r *http.Request) {
 		writeError(w, err)
 		return
 	}
-	page, err := readPagination(r)
+	page, search, filters, err := readSearchPage(r, "status", "delivery_only")
 	if err != nil {
 		writeError(w, err)
 		return
 	}
-	rows, err := h.service.listCampaigns(r.Context(), id, page)
+	status := filters.Get("status")
+	switch status {
+	case "", "DRAFT", "SCHEDULED", "QUEUED", "PROCESSING", "COMPLETED", "FAILED", "CANCELLED":
+	default:
+		writeError(w, errQuery)
+		return
+	}
+	deliveryOnly := filters.Get("delivery_only")
+	if deliveryOnly != "" && deliveryOnly != "true" && deliveryOnly != "false" {
+		writeError(w, errQuery)
+		return
+	}
+	rows, err := h.service.listCampaigns(r.Context(), id, page, search, status, deliveryOnly == "true")
 	if err != nil {
 		writeError(w, err)
 		return
 	}
 	result := makeReadPage(rows, page.limit, func(row sqlc.ListScopedCampaignsRow) (campaignSummary, string) {
-		item := campaignSummaryFor(row.ID, row.Status, row.Title)
+		item := campaignSummaryFor(row.ID, row.Status, row.Title, row.UpdatedAt)
 		return item, item.ID
 	})
 	response.JSON(w, http.StatusOK, result, "success")
@@ -175,7 +195,7 @@ func (h *Handler) GetCampaign(w http.ResponseWriter, r *http.Request) {
 		TemplateID   *string         `json:"template_id"`
 		TemplateName pgtype.Text     `json:"template_name"`
 		Targets      json.RawMessage `json:"targets"`
-	}{campaignSummaryFor(row.ID, row.Status, row.Title), row.Body, templateID, row.TemplateName, row.Targets}, "success")
+	}{campaignSummaryFor(row.ID, row.Status, row.Title, row.UpdatedAt), row.Body, templateID, row.TemplateName, row.Targets}, "success")
 }
 
 // MutateCampaign serves PUT and DELETE /api/v1/apps/{app_id}/campaigns/{campaign_id}.

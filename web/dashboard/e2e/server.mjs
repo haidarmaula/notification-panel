@@ -17,17 +17,29 @@ const app = {
   created_at: '2026-01-01T00:00:00Z',
   updated_at: '2026-01-01T00:00:00Z',
 };
+const fixtureUpdatedAt = '2026-01-01T00:00:00Z';
 const campaigns = [
   {
     id: '9007199254740993',
     title: 'Pengingat jadwal layanan',
     body: 'Layanan tersedia kembali besok pukul 09.00.',
     status: 'DRAFT',
+    updated_at: fixtureUpdatedAt,
     template_id: null,
     template_name: null,
     targets: [{ type: 'INDIVIDUAL', id: '42' }],
   },
 ];
+campaigns.push({
+  id: '9007199254740994',
+  title: 'Pembaruan aplikasi',
+  body: 'Pembaruan telah tersedia.',
+  status: 'COMPLETED',
+  updated_at: fixtureUpdatedAt,
+  template_id: null,
+  template_name: null,
+  targets: [{ type: 'INDIVIDUAL', id: '42' }],
+});
 const templates = [
   {
     id: '3',
@@ -50,6 +62,10 @@ const users = [
 ];
 const sessions = new Set();
 let sequence = 0;
+function matchesSearch(url, ...values) {
+  const term = url.searchParams.get('q')?.trim().toLowerCase() ?? '';
+  return !term || values.some((value) => value?.toLowerCase().includes(term));
+}
 function send(response, status, data) {
   response.writeHead(status, { 'Content-Type': 'application/json' });
   response.end(
@@ -136,7 +152,10 @@ const api = createServer(
     }
     const base = `/api/v1/apps/${appId}`;
     if (url.pathname === `${base}/users`) {
-      send(response, 200, { items: users, next_after_id: null });
+      send(response, 200, {
+        items: users.filter((item) => matchesSearch(url, item.name, item.external_id, item.id)),
+        next_after_id: null,
+      });
       return;
     }
     if (url.pathname === `${base}/users/42`) {
@@ -197,7 +216,16 @@ const api = createServer(
         send(response, 204);
         return;
       }
-      send(response, 200, id ? item : { items: collection, next_after_id: null });
+      send(
+        response,
+        200,
+        id
+          ? item
+          : {
+              items: collection.filter((entry) => matchesSearch(url, entry.name, entry.id)),
+              next_after_id: null,
+            },
+      );
       return;
     }
     if (url.pathname === `${base}/campaigns`) {
@@ -206,14 +234,30 @@ const api = createServer(
           ...body,
           id: String(100 + campaigns.length),
           status: 'DRAFT',
+          updated_at: fixtureUpdatedAt,
           template_name: null,
         };
         campaigns.push(campaign);
         send(response, 201, { id: campaign.id, status: campaign.status });
         return;
       }
+      const statusFilter = url.searchParams.get('status');
+      const deliveryOnly = url.searchParams.get('delivery_only') === 'true';
+      const statuses = ['QUEUED', 'PROCESSING', 'COMPLETED', 'FAILED'];
+      const matches = campaigns.filter(
+        ({ title, status }) =>
+          matchesSearch(url, title) &&
+          (!statusFilter || status === statusFilter) &&
+          (!deliveryOnly || statuses.includes(status)),
+      );
+      if (deliveryOnly) matches.sort((a, b) => (BigInt(a.id) > BigInt(b.id) ? -1 : 1));
       send(response, 200, {
-        items: campaigns.map(({ id, title, status }) => ({ id, title, status })),
+        items: matches.map(({ id, title, status, updated_at }) => ({
+          id,
+          title,
+          status,
+          updated_at,
+        })),
         next_after_id: null,
       });
       return;

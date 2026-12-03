@@ -2,7 +2,7 @@ import { BackAction, SubmitAction } from '../../components/ui/Actions';
 import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
 import { useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { PlusIcon, XMarkIcon } from '@heroicons/react/24/outline';
+import { XMarkIcon } from '@heroicons/react/24/outline';
 import { Button } from '@astryxdesign/core/Button';
 import { Card } from '@astryxdesign/core/Card';
 import { CheckboxInput } from '@astryxdesign/core/CheckboxInput';
@@ -21,8 +21,11 @@ import { TextInput } from '@astryxdesign/core/TextInput';
 import { useUnsaved } from '../../app/unsaved';
 import { useAuth } from '../../app/auth-context';
 import { ApiError, data, errorMessage, request } from '../../lib/api/client';
+import { usePageFocus } from '../../components/ui/usePageFocus';
+import { limitSearchTerm, useSearchTerm } from '../../components/ui/useSearchTerm';
 import { Failure, Loading, RecipientLabel } from '../../components/ui/Feedback';
 import type { Application, Campaign, Page } from '../../lib/api/types';
+import { describeAudience } from './audience';
 import { draftSchema } from './validation';
 import { AndroidNotificationPreview } from './AndroidNotificationPreview';
 
@@ -35,6 +38,7 @@ type DirectoryItem = {
 };
 
 export default function Editor() {
+  usePageFocus();
   const { appId = '', campaignId } = useParams();
   const [search] = useSearchParams();
   const auth = useAuth();
@@ -52,7 +56,9 @@ export default function Editor() {
   const [individualTargets, setIndividualTargets] = useState<Target[]>([]);
   const [targetNames, setTargetNames] = useState<Record<string, string>>({});
   const [kind, setKind] = useState<'INDIVIDUAL' | 'SEGMENT'>('INDIVIDUAL');
-  const [cursor, setCursor] = useState('');
+  const [cursors, setCursors] = useState<string[]>([]);
+  const [recipientSearch, setRecipientSearch] = useState('');
+  const { term, isSettling } = useSearchTerm(recipientSearch);
   const [loaded, setLoaded] = useState('');
   const [templateLoaded, setTemplateLoaded] = useState(false);
   const [fieldErrors, setFieldErrors] = useState<
@@ -94,11 +100,17 @@ export default function Editor() {
     queryFn: ({ signal }) => data<Campaign>(`/apps/${appId}/campaigns/${campaignId}`, signal),
     enabled: editing,
   });
+  const isBroadcast = targets.some((target) => target.type === 'BROADCAST');
+  const cursor = cursors.at(-1) ?? '';
+  const audienceParams = new URLSearchParams({ limit: '20' });
+  if (cursor) audienceParams.set('after_id', cursor);
+  if (term) audienceParams.set('q', term);
   const choices = useQuery({
-    queryKey: ['audience', appId, kind, cursor],
+    queryKey: ['audience', appId, kind, cursor, term],
+    enabled: Boolean(appId) && !isBroadcast && !isSettling,
     queryFn: ({ signal }) =>
       data<Page<DirectoryItem>>(
-        `/apps/${appId}/${kind === 'INDIVIDUAL' ? 'users' : 'segments'}?limit=20${cursor ? `&after_id=${encodeURIComponent(cursor)}` : ''}`,
+        `/apps/${appId}/${kind === 'INDIVIDUAL' ? 'users' : 'segments'}?${audienceParams}`,
         signal,
       ),
   });
@@ -165,7 +177,6 @@ export default function Editor() {
     !editing ||
     (draft.data?.status === 'DRAFT' &&
       !draft.data.targets.some((target) => target.type === 'UPLOAD'));
-  const isBroadcast = targets.some((target) => target.type === 'BROADCAST');
   const titleBytes = useMemo(() => new TextEncoder().encode(title).length, [title]);
   const bodyBytes = useMemo(() => new TextEncoder().encode(body).length, [body]);
 
@@ -263,8 +274,10 @@ export default function Editor() {
       footer={
         editable && !(editing && draft.isPending) ? (
           <LayoutFooter hasDivider>
-            <HStack gap={2} wrap="wrap" hAlign="start">
-              <BackAction label="Back to campaigns" href={`/apps/${appId}/campaigns`} />
+            <HStack gap={3} wrap="wrap" hAlign="between" vAlign="center">
+              <Text role="status" type="supporting">
+                Audience: {describeAudience(targets)}
+              </Text>
               <SubmitAction
                 label={mutation.isPending ? 'Saving…' : 'Save draft'}
                 isLoading={mutation.isPending}
@@ -358,10 +371,9 @@ export default function Editor() {
                   <Section padding={6}>
                     <VStack gap={4}>
                       <Heading level={2}>Recipients</Heading>
-                      <Text color="secondary">Choose users or segments in this application.</Text>
                       <CheckboxInput
-                        ref={targetsRef}
                         label="All recipients in this application"
+                        description="Leave unchecked to choose specific users or segments."
                         value={isBroadcast}
                         onChange={(checked) => {
                           if (checked) {
@@ -372,14 +384,54 @@ export default function Editor() {
                           setDirty(true);
                         }}
                         isDisabled={mutation.isPending || uncertain || templateDisabled}
-                        status={
-                          fieldErrors.targets
-                            ? { type: 'error', message: fieldErrors.targets }
-                            : undefined
-                        }
                       />
                       {!isBroadcast && (
                         <>
+                          {targets.length > 0 && (
+                            <Collapsible
+                              trigger={`Selected recipients (${targets.length})`}
+                              defaultIsOpen={false}
+                            >
+                              <VStack gap={2} role="group" aria-label="Selected recipients">
+                                {targets.map((target, index) => (
+                                  <HStack
+                                    key={`${target.type}:${'id' in target ? target.id : index}`}
+                                    gap={2}
+                                    wrap="wrap"
+                                    hAlign="between"
+                                    vAlign="center"
+                                  >
+                                    <RecipientLabel
+                                      appId={appId}
+                                      target={target}
+                                      name={
+                                        'id' in target
+                                          ? targetNames[`${target.type}:${target.id}`]
+                                          : undefined
+                                      }
+                                    />
+                                    <Button
+                                      label={`Remove target ${'id' in target ? target.id : ''}`}
+                                      variant="ghost"
+                                      size="sm"
+                                      icon={<Icon icon={XMarkIcon} size="sm" />}
+                                      isDisabled={
+                                        mutation.isPending || uncertain || templateDisabled
+                                      }
+                                      onClick={() => {
+                                        setTargets((current) =>
+                                          current.filter((_, itemIndex) => itemIndex !== index),
+                                        );
+                                        setDirty(true);
+                                      }}
+                                    >
+                                      Remove
+                                    </Button>
+                                  </HStack>
+                                ))}
+                              </VStack>
+                            </Collapsible>
+                          )}
                           <HStack gap={2}>
                             <Button
                               label="Users"
@@ -387,7 +439,8 @@ export default function Editor() {
                               variant={kind === 'INDIVIDUAL' ? 'primary' : 'secondary'}
                               onClick={() => {
                                 setKind('INDIVIDUAL');
-                                setCursor('');
+                                setCursors([]);
+                                setRecipientSearch('');
                               }}
                             />
                             <Button
@@ -396,101 +449,109 @@ export default function Editor() {
                               variant={kind === 'SEGMENT' ? 'primary' : 'secondary'}
                               onClick={() => {
                                 setKind('SEGMENT');
-                                setCursor('');
+                                setCursors([]);
+                                setRecipientSearch('');
                               }}
                             />
                           </HStack>
-                          {choices.isPending ? (
+                          <TextInput
+                            label={kind === 'INDIVIDUAL' ? 'Search users' : 'Search segments'}
+                            type="search"
+                            ref={targetsRef}
+                            status={
+                              fieldErrors.targets
+                                ? { type: 'error', message: fieldErrors.targets }
+                                : undefined
+                            }
+                            value={recipientSearch}
+                            onChange={(value) => {
+                              setRecipientSearch(limitSearchTerm(value));
+                              setCursors([]);
+                            }}
+                            placeholder={
+                              kind === 'INDIVIDUAL'
+                                ? 'Name, external ID, or user ID'
+                                : 'Name or segment ID'
+                            }
+                            hasClear
+                            onKeyDown={(event) => {
+                              if (event.key === 'Enter' && !event.nativeEvent.isComposing)
+                                event.preventDefault();
+                            }}
+                          />
+                          {isSettling || choices.isPending ? (
                             <Loading label="Loading recipients…" />
                           ) : choices.isError ? (
                             <Failure error={choices.error} retry={() => void choices.refetch()} />
                           ) : (
                             <VStack gap={2}>
-                              {choices.data?.items.map((item) => (
-                                <HStack
-                                  key={item.id}
-                                  gap={3}
-                                  wrap="wrap"
-                                  hAlign="between"
-                                  vAlign="center"
-                                >
-                                  <Text>
-                                    {item.name || item.external_id || `#${item.id}`}{' '}
-                                    <Text color="secondary">#{item.id}</Text>
-                                  </Text>
+                              {choices.data?.items.map((item) => {
+                                const name = item.name || item.external_id;
+                                const selected = targets.some(
+                                  (target) =>
+                                    target.type === kind && 'id' in target && target.id === item.id,
+                                );
+                                return (
+                                  <HStack
+                                    key={item.id}
+                                    gap={3}
+                                    wrap="wrap"
+                                    hAlign="between"
+                                    vAlign="center"
+                                  >
+                                    <Text>
+                                      {name && `${name} `}
+                                      <Text color="secondary">#{item.id}</Text>
+                                    </Text>
+                                    <Button
+                                      label={`Add ${name ? `${name} ` : ''}#${item.id}`}
+                                      type="button"
+                                      variant="secondary"
+                                      size="sm"
+                                      isDisabled={
+                                        mutation.isPending ||
+                                        uncertain ||
+                                        templateDisabled ||
+                                        targets.length >= 100 ||
+                                        selected
+                                      }
+                                      onClick={() => add(item)}
+                                    >
+                                      {selected ? 'Added' : 'Add'}
+                                    </Button>
+                                  </HStack>
+                                );
+                              })}
+                              {!choices.data?.items.length && (
+                                <Text color="secondary">
+                                  {term
+                                    ? 'No matches. Try a different name or ID.'
+                                    : 'No recipients on this page.'}
+                                </Text>
+                              )}
+                              {(cursors.length > 0 || choices.data?.next_after_id) && (
+                                <HStack gap={2}>
                                   <Button
-                                    label={`${item.name || item.external_id || `#${item.id}`} #${item.id}`}
+                                    label="Previous page"
                                     variant="secondary"
                                     size="sm"
-                                    icon={<Icon icon={PlusIcon} size="sm" />}
-                                    isDisabled={
-                                      mutation.isPending ||
-                                      uncertain ||
-                                      targets.length >= 100 ||
-                                      targets.some(
-                                        (target) =>
-                                          target.type === kind &&
-                                          'id' in target &&
-                                          target.id === item.id,
-                                      )
-                                    }
-                                    onClick={() => add(item)}
+                                    isDisabled={!cursor}
+                                    onClick={() => setCursors(cursors.slice(0, -1))}
+                                  />
+                                  <Button
+                                    label="Next page"
+                                    variant="secondary"
+                                    size="sm"
+                                    isDisabled={!choices.data?.next_after_id}
+                                    onClick={() => {
+                                      const next = choices.data?.next_after_id;
+                                      if (next) setCursors([...cursors, next]);
+                                    }}
                                   />
                                 </HStack>
-                              ))}
-                              {!choices.data?.items.length && (
-                                <Text>No recipients on this page.</Text>
                               )}
-                              <HStack gap={2}>
-                                <Button
-                                  label="First page"
-                                  variant="secondary"
-                                  size="sm"
-                                  isDisabled={!cursor}
-                                  onClick={() => setCursor('')}
-                                />
-                                <Button
-                                  label="Next page"
-                                  variant="secondary"
-                                  size="sm"
-                                  isDisabled={!choices.data?.next_after_id}
-                                  onClick={() => setCursor(choices.data?.next_after_id ?? '')}
-                                />
-                              </HStack>
                             </VStack>
                           )}
-                          <VStack gap={2} role="group" aria-label="Selected recipients">
-                            {targets.map((target, index) => (
-                              <HStack
-                                key={`${target.type}:${'id' in target ? target.id : index}`}
-                                gap={2}
-                                vAlign="center"
-                              >
-                                <RecipientLabel
-                                  appId={appId}
-                                  target={target}
-                                  name={
-                                    'id' in target
-                                      ? targetNames[`${target.type}:${target.id}`]
-                                      : undefined
-                                  }
-                                />
-                                <Button
-                                  label={`Remove target ${'id' in target ? target.id : ''}`}
-                                  variant="ghost"
-                                  size="sm"
-                                  icon={<Icon icon={XMarkIcon} size="sm" />}
-                                  isDisabled={mutation.isPending || uncertain || templateDisabled}
-                                  onClick={() => {
-                                    setTargets((current) =>
-                                      current.filter((_, itemIndex) => itemIndex !== index),
-                                    );
-                                    setDirty(true);
-                                  }}
-                                />
-                              </HStack>
-                            ))}
-                          </VStack>
                         </>
                       )}
                     </VStack>

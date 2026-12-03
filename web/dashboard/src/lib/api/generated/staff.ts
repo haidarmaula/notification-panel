@@ -598,6 +598,11 @@ export interface components {
         CampaignSummary: {
             id: components["schemas"]["BusinessId"];
             title: string;
+            /**
+             * Format: date-time
+             * @description Last campaign record update, which may differ from delivery time.
+             */
+            updated_at: string;
             status: string;
         };
         CampaignDraft: {
@@ -624,6 +629,11 @@ export interface components {
         Campaign: {
             id: components["schemas"]["BusinessId"];
             title: string;
+            /**
+             * Format: date-time
+             * @description Last campaign record update, which may differ from delivery time.
+             */
+            updated_at: string;
             status: string;
             body: string;
             template_id: string | null;
@@ -1637,6 +1647,8 @@ export interface operations {
                 after_id?: components["parameters"]["After"];
                 /** @description Maximum items per page. */
                 limit?: components["parameters"]["Limit"];
+                /** @description Case-insensitive substring of name, external ID, or user ID. */
+                q?: string;
             };
             header?: never;
             path: {
@@ -1792,6 +1804,8 @@ export interface operations {
                 after_id?: components["parameters"]["After"];
                 /** @description Maximum items per page. */
                 limit?: components["parameters"]["Limit"];
+                /** @description Case-insensitive substring of name or segment ID. */
+                q?: string;
             };
             header?: never;
             path: {
@@ -2102,6 +2116,11 @@ export interface operations {
                 after_id?: components["parameters"]["After"];
                 /** @description Maximum items per page. */
                 limit?: components["parameters"]["Limit"];
+                /** @description Case-insensitive substring of the campaign title. */
+                q?: string;
+                status?: "DRAFT" | "SCHEDULED" | "QUEUED" | "PROCESSING" | "COMPLETED" | "FAILED" | "CANCELLED";
+                /** @description Include only queued, processing, completed, or failed campaigns. Order by descending campaign ID and continue with the returned next_after_id. */
+                delivery_only?: boolean;
             };
             header?: never;
             path: {
@@ -2128,6 +2147,7 @@ export interface operations {
                      *           {
                      *             "id": "9007199254740993",
                      *             "title": "Reminder",
+                     *             "updated_at": "2026-01-01T00:00:00Z",
                      *             "status": "DRAFT"
                      *           }
                      *         ],
@@ -2237,6 +2257,7 @@ export interface operations {
                      *       "data": {
                      *         "id": "42",
                      *         "title": "Reminder",
+                     *         "updated_at": "2026-01-01T00:00:00Z",
                      *         "status": "DRAFT",
                      *         "body": "Open the app.",
                      *         "template_id": null,

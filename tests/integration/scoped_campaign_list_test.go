@@ -1,0 +1,75 @@
+//go:build integration
+
+package integration
+
+import (
+	"context"
+	"testing"
+	"time"
+
+	"hello/internal/database"
+	"hello/internal/database/sqlc"
+
+	"github.com/stretchr/testify/require"
+)
+
+func TestScopedCampaignListFilters(t *testing.T) {
+	ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
+	defer cancel()
+	pool, err := database.New(ctx, databaseURL)
+	require.NoError(t, err)
+	defer pool.Close()
+	tx, err := pool.Begin(ctx)
+	require.NoError(t, err)
+	defer func() { _ = tx.Rollback(context.Background()) }()
+
+	insert := func(query string, args ...any) int64 {
+		t.Helper()
+		var id int64
+		require.NoError(t, tx.QueryRow(ctx, query, args...).Scan(&id))
+		return id
+	}
+	app := insert("INSERT INTO applications(key,name) VALUES('campaign-list-a','Campaign List A') RETURNING id")
+	otherApp := insert("INSERT INTO applications(key,name) VALUES('campaign-list-b','Campaign List B') RETURNING id")
+	staff := insert(`INSERT INTO staff_users(role_id,name,email,password_hash)
+		SELECT id,'Campaign list','campaign-list@example.invalid','fixture' FROM roles
+		WHERE name='SUPER_ADMIN' RETURNING id`)
+	add := func(appID int64, title, status string) int64 {
+		return insert(`INSERT INTO notifications(application_id,title,body,created_by,status)
+			VALUES($1,$2,'Fixture',$3,$4) RETURNING id`, appID, title, staff, status)
+	}
+	draft := add(app, "Service reminder", "DRAFT")
+	older := add(app, "Service reminder", "COMPLETED")
+	newer := add(app, "Service outage", "FAILED")
+	add(otherApp, "Service reminder", "COMPLETED")
+	add(app, "Later draft", "DRAFT")
+
+	q := sqlc.New(tx)
+	filter := sqlc.ListScopedCampaignsParams{ApplicationID: app, PageSize: 1, Search: "REMINDER", Status: "COMPLETED"}
+	rows, err := q.ListScopedCampaigns(ctx, filter)
+	require.NoError(t, err)
+	require.Len(t, rows, 1)
+	require.Equal(t, older, rows[0].ID)
+	require.True(t, rows[0].UpdatedAt.Valid)
+
+	filter = sqlc.ListScopedCampaignsParams{ApplicationID: app, PageSize: 1}
+	rows, err = q.ListScopedCampaigns(ctx, filter)
+	require.NoError(t, err)
+	require.Len(t, rows, 1)
+	require.Equal(t, draft, rows[0].ID, "the unfiltered cursor remains ascending")
+
+	filter.DeliveryOnly = true
+	rows, err = q.ListScopedCampaigns(ctx, filter)
+	require.NoError(t, err)
+	require.Len(t, rows, 1)
+	require.Equal(t, newer, rows[0].ID)
+	filter.AfterID = newer
+	rows, err = q.ListScopedCampaigns(ctx, filter)
+	require.NoError(t, err)
+	require.Len(t, rows, 1)
+	require.Equal(t, older, rows[0].ID)
+	filter.AfterID = older
+	rows, err = q.ListScopedCampaigns(ctx, filter)
+	require.NoError(t, err)
+	require.Empty(t, rows)
+}

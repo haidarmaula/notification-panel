@@ -64,6 +64,17 @@ func TestScopedUserReads(t *testing.T) {
 	require.NoError(t, err)
 	require.Len(t, users, 1)
 	require.Equal(t, a2, users[0].ID)
+	users, err = q.ListScopedUsers(ctx, sqlc.ListScopedUsersParams{
+		ApplicationID: appA, PageSize: 1, Search: "READS-A2",
+	})
+	require.NoError(t, err)
+	require.Len(t, users, 1)
+	require.Equal(t, a2, users[0].ID, "search applies before the limit")
+	users, err = q.ListScopedUsers(ctx, sqlc.ListScopedUsersParams{
+		ApplicationID: appA, PageSize: 1, Search: "READS-B1",
+	})
+	require.NoError(t, err)
+	require.Empty(t, users, "a search cannot match another application's users")
 	for _, params := range []sqlc.ListScopedUsersParams{
 		{PageSize: 10}, {ApplicationID: appA, AfterID: -1, PageSize: 10},
 		{ApplicationID: appA, PageSize: -1}, {ApplicationID: appA, PageSize: 102},
@@ -95,6 +106,17 @@ func TestScopedUserReads(t *testing.T) {
 	require.NoError(t, err)
 	require.Len(t, segments, 1)
 	require.Equal(t, segmentA, segments[0].ID)
+	segments, err = q.ListScopedSegments(ctx, sqlc.ListScopedSegmentsParams{
+		ApplicationID: appA, PageSize: 1, Search: "SEGMENT A",
+	})
+	require.NoError(t, err)
+	require.Len(t, segments, 1)
+	require.Equal(t, segmentA, segments[0].ID)
+	segments, err = q.ListScopedSegments(ctx, sqlc.ListScopedSegmentsParams{
+		ApplicationID: appA, PageSize: 1, Search: "SEGMENT B",
+	})
+	require.NoError(t, err)
+	require.Empty(t, segments)
 	_, err = q.GetScopedSegment(ctx, sqlc.GetScopedSegmentParams{ApplicationID: appA, SegmentID: segmentB})
 	require.ErrorIs(t, err, pgx.ErrNoRows)
 	members, err := q.ListScopedSegmentMembers(ctx, sqlc.ListScopedSegmentMembersParams{ApplicationID: appA, SegmentID: segmentA, PageSize: 20})

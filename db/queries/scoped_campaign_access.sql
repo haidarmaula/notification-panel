@@ -1,13 +1,18 @@
 -- name: ListScopedCampaigns :many
-SELECT id, title, status
+SELECT id, title, status, updated_at
 FROM notifications
 WHERE application_id = sqlc.arg(application_id)::bigint
-  AND id > sqlc.arg(after_id)::bigint
-ORDER BY id
+  AND (sqlc.arg(search)::text = '' OR strpos(lower(title), lower(sqlc.arg(search)::text)) > 0)
+  AND (sqlc.arg(status)::text = '' OR status = sqlc.arg(status)::text)
+  AND (NOT sqlc.arg(delivery_only)::boolean OR status IN ('QUEUED', 'PROCESSING', 'COMPLETED', 'FAILED'))
+  AND CASE WHEN sqlc.arg(delivery_only)::boolean
+        THEN sqlc.arg(after_id)::bigint = 0 OR id < sqlc.arg(after_id)::bigint
+        ELSE id > sqlc.arg(after_id)::bigint END
+ORDER BY CASE WHEN sqlc.arg(delivery_only)::boolean THEN id END DESC, id
 LIMIT greatest(0, least(sqlc.arg(page_size)::integer, 101));
 
 -- name: GetScopedCampaign :one
-SELECT n.id, n.title, n.body, n.status, n.template_id, n.template_name,
+SELECT n.id, n.title, n.body, n.status, n.updated_at, n.template_id, n.template_name,
        coalesce((
            SELECT jsonb_agg(jsonb_build_object(
                'type', t.target_type,

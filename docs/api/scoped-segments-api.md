@@ -20,6 +20,9 @@ Missing and foreign segments return 404. A visible segment with no members
 returns an empty page. Authorized members of a PROVISIONING project receive
 409. Responses carry Cache-Control: no-store.
 
+The segments collection accepts `q` for a case-insensitive substring of the name
+or segment ID. The term is limited to 120 characters and applies before pagination.
+
 ## Writes
 
 The same authentication, project grant and ACTIVE gate apply to writes.

@@ -107,14 +107,18 @@ SELECT id, name, description, created_at, updated_at
 FROM segments
 WHERE application_id = $1::bigint
   AND id > $2::bigint
+  AND ($3::text = ''
+       OR strpos(lower(name), lower($3::text)) > 0
+       OR strpos(lower(id::text), lower($3::text)) > 0)
 ORDER BY id
-LIMIT greatest(0, least($3::integer, 101))
+LIMIT greatest(0, least($4::integer, 101))
 `
 
 type ListScopedSegmentsParams struct {
-	ApplicationID int64 `db:"application_id"`
-	AfterID       int64 `db:"after_id"`
-	PageSize      int32 `db:"page_size"`
+	ApplicationID int64  `db:"application_id"`
+	AfterID       int64  `db:"after_id"`
+	Search        string `db:"search"`
+	PageSize      int32  `db:"page_size"`
 }
 
 type ListScopedSegmentsRow struct {
@@ -126,7 +130,12 @@ type ListScopedSegmentsRow struct {
 }
 
 func (q *Queries) ListScopedSegments(ctx context.Context, arg ListScopedSegmentsParams) ([]ListScopedSegmentsRow, error) {
-	rows, err := q.db.Query(ctx, listScopedSegments, arg.ApplicationID, arg.AfterID, arg.PageSize)
+	rows, err := q.db.Query(ctx, listScopedSegments,
+		arg.ApplicationID,
+		arg.AfterID,
+		arg.Search,
+		arg.PageSize,
+	)
 	if err != nil {
 		return nil, err
 	}

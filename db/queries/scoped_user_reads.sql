@@ -12,6 +12,10 @@ FROM users
 WHERE application_id = sqlc.arg(application_id)::bigint
   AND sqlc.arg(application_id)::bigint > 0
   AND id > sqlc.arg(after_id)::bigint
+  AND (sqlc.arg(search)::text = ''
+       OR strpos(lower(name), lower(sqlc.arg(search)::text)) > 0
+       OR strpos(lower(external_id), lower(sqlc.arg(search)::text)) > 0
+       OR strpos(lower(id::text), lower(sqlc.arg(search)::text)) > 0)
   AND sqlc.arg(after_id)::bigint >= 0
   AND sqlc.arg(page_size)::integer BETWEEN 1 AND 101
 ORDER BY id

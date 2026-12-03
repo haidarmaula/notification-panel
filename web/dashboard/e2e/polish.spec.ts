@@ -196,7 +196,7 @@ for (const theme of ['light', 'dark']) {
       await expect(page.getByLabel('Notification title')).toBeVisible();
       const save = page.getByRole('button', { name: 'Save draft', exact: true });
       await expect(save).toBeInViewport({ ratio: 1 });
-      await page.getByRole('button', { name: 'Penerima Uji #42', exact: true }).click();
+      await page.getByRole('button', { name: 'Add Penerima Uji #42', exact: true }).click();
       await expect(save).toBeInViewport({ ratio: 1 });
       expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(
         true,

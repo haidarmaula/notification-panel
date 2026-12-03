@@ -62,7 +62,7 @@ func (s *Service) getSegment(ctx context.Context, id pgtype.UUID, segmentID int6
 	return s.scopedSegment(ctx, scope.ApplicationID, segmentID)
 }
 
-func (s *Service) listSegments(ctx context.Context, id pgtype.UUID, page userReadPage) ([]sqlc.ListScopedSegmentsRow, error) {
+func (s *Service) listSegments(ctx context.Context, id pgtype.UUID, page userReadPage, search string) ([]sqlc.ListScopedSegmentsRow, error) {
 	scope, err := s.requireSegmentRead(ctx, id, authz.SegmentsRead)
 	if err != nil {
 		return nil, err
@@ -70,7 +70,9 @@ func (s *Service) listSegments(ctx context.Context, id pgtype.UUID, page userRea
 	if !page.valid() {
 		return nil, ErrInvalidPagination
 	}
-	return s.q.ListScopedSegments(ctx, sqlc.ListScopedSegmentsParams{ApplicationID: scope.ApplicationID, AfterID: page.after, PageSize: page.limit + 1})
+	return s.q.ListScopedSegments(ctx, sqlc.ListScopedSegmentsParams{
+		ApplicationID: scope.ApplicationID, AfterID: page.after, PageSize: page.limit + 1, Search: search,
+	})
 }
 
 func (s *Service) listSegmentMembers(ctx context.Context, id pgtype.UUID, segmentID int64, page userReadPage) ([]sqlc.ListScopedSegmentMembersRow, error) {
@@ -103,12 +105,12 @@ func (h *Handler) ListSegments(w http.ResponseWriter, r *http.Request) {
 		writeError(w, err)
 		return
 	}
-	page, err := readPagination(r)
+	page, search, _, err := readSearchPage(r)
 	if err != nil {
 		writeError(w, err)
 		return
 	}
-	rows, err := h.service.listSegments(r.Context(), id, page)
+	rows, err := h.service.listSegments(r.Context(), id, page, search)
 	if err != nil {
 		writeError(w, err)
 		return

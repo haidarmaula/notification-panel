@@ -624,7 +624,8 @@
         "parameters": [
           { "$ref": "#/components/parameters/AppId" },
           { "$ref": "#/components/parameters/After" },
-          { "$ref": "#/components/parameters/Limit" }
+          { "$ref": "#/components/parameters/Limit" },
+          { "name": "q", "in": "query", "description": "Case-insensitive substring of name, external ID, or user ID.", "schema": { "type": "string", "maxLength": 120 } }
         ],
         "responses": {
           "200": {
@@ -786,7 +787,8 @@
         "parameters": [
           { "$ref": "#/components/parameters/AppId" },
           { "$ref": "#/components/parameters/After" },
-          { "$ref": "#/components/parameters/Limit" }
+          { "$ref": "#/components/parameters/Limit" },
+          { "name": "q", "in": "query", "description": "Case-insensitive substring of name or segment ID.", "schema": { "type": "string", "maxLength": 120 } }
         ],
         "responses": {
           "200": {
@@ -1117,7 +1119,10 @@
         "parameters": [
           { "$ref": "#/components/parameters/AppId" },
           { "$ref": "#/components/parameters/After" },
-          { "$ref": "#/components/parameters/Limit" }
+          { "$ref": "#/components/parameters/Limit" },
+          { "name": "q", "in": "query", "description": "Case-insensitive substring of the campaign title.", "schema": { "type": "string", "maxLength": 120 } },
+          { "name": "status", "in": "query", "schema": { "type": "string", "enum": ["DRAFT", "SCHEDULED", "QUEUED", "PROCESSING", "COMPLETED", "FAILED", "CANCELLED"] } },
+          { "name": "delivery_only", "in": "query", "description": "Include only queued, processing, completed, or failed campaigns. Order by descending campaign ID and continue with the returned next_after_id.", "schema": { "type": "boolean", "default": false } }
         ],
         "responses": {
           "200": {
@@ -1141,6 +1146,7 @@
                       {
                         "id": "9007199254740993",
                         "title": "Reminder",
+                        "updated_at": "2026-01-01T00:00:00Z",
                         "status": "DRAFT"
                       }
                     ],
@@ -1260,6 +1266,7 @@
                   "data": {
                     "id": "42",
                     "title": "Reminder",
+                    "updated_at": "2026-01-01T00:00:00Z",
                     "status": "DRAFT",
                     "body": "Open the app.",
                     "template_id": null,
@@ -2614,6 +2621,11 @@
           "title": {
             "type": "string"
           },
+          "updated_at": {
+            "type": "string",
+            "format": "date-time",
+            "description": "Last campaign record update, which may differ from delivery time."
+          },
           "status": {
             "type": "string"
           }
@@ -2621,6 +2633,7 @@
         "required": [
           "id",
           "title",
+          "updated_at",
           "status"
         ],
         "additionalProperties": false
@@ -2718,6 +2731,11 @@
           "title": {
             "type": "string"
           },
+          "updated_at": {
+            "type": "string",
+            "format": "date-time",
+            "description": "Last campaign record update, which may differ from delivery time."
+          },
           "status": {
             "type": "string"
           },
@@ -2769,6 +2787,7 @@
         "required": [
           "id",
           "title",
+          "updated_at",
           "status",
           "body",
           "template_id",

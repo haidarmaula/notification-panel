@@ -4,7 +4,10 @@ import (
 	"context"
 	"errors"
 	"net/http"
+	"net/url"
 	"strconv"
+	"strings"
+	"unicode/utf8"
 
 	"hello/internal/authz"
 	"hello/internal/database/sqlc"
@@ -91,7 +94,7 @@ func (s *Service) getUser(ctx context.Context, id pgtype.UUID, userID int64) (sq
 	return s.scopedUser(ctx, scope.ApplicationID, userID)
 }
 
-func (s *Service) listUsers(ctx context.Context, id pgtype.UUID, page userReadPage) ([]sqlc.ListScopedUsersRow, error) {
+func (s *Service) listUsers(ctx context.Context, id pgtype.UUID, page userReadPage, search string) ([]sqlc.ListScopedUsersRow, error) {
 	scope, err := s.requireUserRead(ctx, id)
 	if err != nil {
 		return nil, err
@@ -99,7 +102,9 @@ func (s *Service) listUsers(ctx context.Context, id pgtype.UUID, page userReadPa
 	if !page.valid() {
 		return nil, ErrInvalidPagination
 	}
-	return s.q.ListScopedUsers(ctx, sqlc.ListScopedUsersParams{ApplicationID: scope.ApplicationID, AfterID: page.after, PageSize: page.limit + 1})
+	return s.q.ListScopedUsers(ctx, sqlc.ListScopedUsersParams{
+		ApplicationID: scope.ApplicationID, AfterID: page.after, PageSize: page.limit + 1, Search: search,
+	})
 }
 
 func (s *Service) listUserDevices(ctx context.Context, id pgtype.UUID, userID int64, page userReadPage) ([]sqlc.ListScopedUserDevicesRow, error) {
@@ -125,6 +130,24 @@ func readPagination(r *http.Request) (userReadPage, error) {
 	if err != nil {
 		return userReadPage{}, err
 	}
+	return parseReadPagination(v)
+}
+
+func readSearchPage(r *http.Request, filters ...string) (userReadPage, string, url.Values, error) {
+	values, err := query(r, append([]string{"after_id", "limit", "q"}, filters...)...)
+	if err != nil {
+		return userReadPage{}, "", nil, err
+	}
+	search := strings.TrimSpace(values.Get("q"))
+	if !utf8.ValidString(search) || utf8.RuneCountInString(search) > 120 || strings.ContainsRune(search, 0) {
+		return userReadPage{}, "", nil, errQuery
+	}
+	page, err := parseReadPagination(values)
+	return page, search, values, err
+}
+
+func parseReadPagination(v url.Values) (userReadPage, error) {
+	var err error
 	p := userReadPage{limit: 20}
 	if v.Has("after_id") {
 		value := v.Get("after_id")
@@ -163,12 +186,12 @@ func (h *Handler) ListUsers(w http.ResponseWriter, r *http.Request) {
 		writeError(w, err)
 		return
 	}
-	page, err := readPagination(r)
+	page, search, _, err := readSearchPage(r)
 	if err != nil {
 		writeError(w, err)
 		return
 	}
-	rows, err := h.service.listUsers(r.Context(), id, page)
+	rows, err := h.service.listUsers(r.Context(), id, page, search)
 	if err != nil {
 		writeError(w, err)
 		return
