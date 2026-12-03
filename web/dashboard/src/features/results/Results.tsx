@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { useParams } from 'react-router-dom';
+import { useParams, useSearchParams } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
 import { ArrowRightIcon, ArrowPathIcon } from '@heroicons/react/24/outline';
 import { Button } from '@astryxdesign/core/Button';
@@ -18,6 +18,8 @@ import { data } from '../../lib/api/client';
 import type { Campaign, Page } from '../../lib/api/types';
 import { Failure, Loading, Status } from '../../components/ui/Feedback';
 import { PageFrame } from '../../components/ui/PageFrame';
+
+import { campaignNavigation } from '../campaigns/navigation';
 
 type Statistics = {
   schema_version: number;
@@ -55,9 +57,12 @@ function count(value: number | undefined) {
 
 export default function Results() {
   const { appId = '', campaignId = '' } = useParams();
+  const path = `/apps/${appId}/campaigns/${campaignId}`;
+  const [search] = useSearchParams();
+  const navigation = campaignNavigation(appId, search);
+  const detailHref = navigation.withContext(path);
   const [tab, setTab] = useState<'deliveries' | 'reads'>('deliveries');
   const [cursors, setCursors] = useState<string[]>([]);
-  const path = `/apps/${appId}/campaigns/${campaignId}`;
   const campaign = useQuery({
     queryKey: ['campaign', appId, campaignId],
     queryFn: ({ signal }) => data<Campaign>(path, signal),
@@ -128,7 +133,11 @@ export default function Results() {
           ? campaign.data.title
           : 'Provider acceptance, device reports, and opens are recorded separately.'
       }
-      back={{ label: 'Back to campaign details', href: path }}
+      back={
+        navigation.fromLogs
+          ? navigation.back
+          : { label: 'Back to campaign details', href: detailHref }
+      }
       footer={historyFooter}
       actions={
         <Button
@@ -147,6 +156,7 @@ export default function Results() {
       }
     >
       <HStack gap={2} wrap="wrap" vAlign="center">
+        {navigation.fromLogs && <Link href={detailHref}>Campaign details</Link>}
         <Text type="supporting" color="secondary">
           Campaign #{campaignId}
         </Text>
@@ -161,7 +171,7 @@ export default function Results() {
           title="Campaign has not been sent"
           description="Send or schedule this campaign from its detail page."
           actions={
-            <Link href={path}>
+            <Link href={detailHref}>
               Review campaign <Icon icon={ArrowRightIcon} size="sm" />
             </Link>
           }

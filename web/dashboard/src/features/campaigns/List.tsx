@@ -22,6 +22,7 @@ import { Failure, Loading, Status } from '../../components/ui/Feedback';
 
 import { usePageFocus } from '../../components/ui/usePageFocus';
 import { limitSearchTerm, useSearchTerm } from '../../components/ui/useSearchTerm';
+import { campaignNavigation } from './navigation';
 
 const deliveryStatuses = [
   { value: 'QUEUED', label: 'Queued' },
@@ -45,6 +46,7 @@ export default function Campaigns({ results = false }: { results?: boolean }) {
   const { appId = '' } = useParams();
   const navigate = useNavigate();
   const [search, setSearch] = useSearchParams();
+  const navigation = campaignNavigation(appId, search, results);
   const options = [
     { value: 'all', label: 'All statuses' },
     ...(results ? deliveryStatuses : campaignStatuses),
@@ -91,7 +93,8 @@ export default function Campaigns({ results = false }: { results?: boolean }) {
     queryFn: ({ signal }) =>
       data<Page<CampaignSummary>>(`/apps/${appId}/campaigns?${params}`, signal),
   });
-  const destination = (id: string) => `/apps/${appId}/campaigns/${id}${results ? '/results' : ''}`;
+  const destination = (id: string) =>
+    navigation.withContext(`/apps/${appId}/campaigns/${id}${results ? '/results' : ''}`);
   const rows = (query.data?.items ?? []) as (CampaignSummary & Record<string, unknown>)[];
 
   const filtered = !!term || status !== 'all';
@@ -132,7 +135,10 @@ export default function Campaigns({ results = false }: { results?: boolean }) {
               </Text>
             </VStack>
             {!results && (
-              <CreateAction label="Create campaign" href={`/apps/${appId}/campaigns/new`} />
+              <CreateAction
+                label="Create campaign"
+                href={navigation.withContext(`/apps/${appId}/campaigns/new`)}
+              />
             )}
           </HStack>
         </LayoutHeader>
@@ -240,10 +246,16 @@ export default function Campaigns({ results = false }: { results?: boolean }) {
                     : 'Create a draft, choose recipients, then review before sending.'
               }
               actions={
-                !results && !filtered ? (
+                filtered ? (
+                  <Button
+                    label="Clear filters"
+                    variant="secondary"
+                    onClick={() => setSearch({}, { replace: true })}
+                  />
+                ) : !results ? (
                   <CreateAction
                     label="Create your first campaign"
-                    href={`/apps/${appId}/campaigns/new`}
+                    href={navigation.withContext(`/apps/${appId}/campaigns/new`)}
                   />
                 ) : undefined
               }

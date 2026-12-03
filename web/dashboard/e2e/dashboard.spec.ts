@@ -712,3 +712,27 @@ test('searches within recipient type without losing selections or submitting the
   );
   await expect(page.getByLabel('Notification title')).not.toHaveAttribute('aria-invalid', 'true');
 });
+
+test('returns to the same filtered campaign and delivery lists', async ({ page }) => {
+  await login(page);
+  const campaigns = `/apps/${app}/campaigns?q=jadwal&status=DRAFT&pages=42`;
+  await page.goto(campaigns);
+  await page.getByRole('link', { name: 'Pengingat jadwal layanan', exact: true }).click();
+  await page.getByRole('link', { name: 'Edit draft', exact: true }).click();
+  await page.getByRole('link', { name: 'Back to campaigns' }).click();
+  await expect(page).toHaveURL(campaigns);
+  await expect(page.getByRole('searchbox', { name: 'Search campaigns' })).toHaveValue('jadwal');
+  await expect(page.getByText('Page 2', { exact: true })).toBeVisible();
+
+  await page.getByRole('searchbox', { name: 'Search campaigns' }).fill('no match');
+  await page.getByRole('button', { name: 'Clear filters' }).click();
+  await expect(page).toHaveURL(`/apps/${app}/campaigns`);
+  await expect(page.getByRole('searchbox', { name: 'Search campaigns' })).toHaveValue('');
+
+  const logs = `/apps/${app}/logs?q=Pembaruan&status=COMPLETED`;
+  await page.goto(logs);
+  await page.getByRole('link', { name: 'Pembaruan aplikasi', exact: true }).click();
+  await expect(page.getByRole('link', { name: 'Campaign details', exact: true })).toBeVisible();
+  await page.getByRole('link', { name: 'Back to delivery logs' }).click();
+  await expect(page).toHaveURL(logs);
+});

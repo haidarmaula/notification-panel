@@ -25,6 +25,7 @@ import { usePageFocus } from '../../components/ui/usePageFocus';
 import { limitSearchTerm, useSearchTerm } from '../../components/ui/useSearchTerm';
 import { Failure, Loading, RecipientLabel } from '../../components/ui/Feedback';
 import type { Application, Campaign, Page } from '../../lib/api/types';
+import { campaignNavigation } from './navigation';
 import { describeAudience } from './audience';
 import { draftSchema } from './validation';
 import { AndroidNotificationPreview } from './AndroidNotificationPreview';
@@ -41,6 +42,7 @@ export default function Editor() {
   usePageFocus();
   const { appId = '', campaignId } = useParams();
   const [search] = useSearchParams();
+  const navigation = campaignNavigation(appId, search);
   const auth = useAuth();
   const navigate = useNavigate();
   const client = useQueryClient();
@@ -242,7 +244,7 @@ export default function Editor() {
         currentIdentity.current.appId === currentAppId &&
         currentIdentity.current.campaignId === currentCampaignId
       )
-        navigate(`/apps/${currentAppId}/campaigns/${result.data.id}`);
+        navigate(navigation.withContext(`/apps/${currentAppId}/campaigns/${result.data.id}`));
     } catch (cause) {
       if (cause instanceof ApiError && cause.status === 401)
         window.dispatchEvent(new Event('hello:session-expired'));
@@ -262,7 +264,7 @@ export default function Editor() {
         <LayoutHeader role="region" label="Page header">
           <VStack gap={4}>
             <HStack>
-              <BackAction label="Back to campaigns" href={`/apps/${appId}/campaigns`} />
+              <BackAction {...navigation.back} />
             </HStack>
             <VStack gap={1}>
               <Heading level={1}>{editing ? 'Edit draft' : 'Create campaign'}</Heading>
@@ -564,7 +566,7 @@ export default function Editor() {
                           The save result is uncertain for “{savedTitle}”. Check the campaign list
                           before creating or saving again.
                         </Text>
-                        <Link href={`/apps/${appId}/campaigns`}>Check campaign list</Link>
+                        <Link href={navigation.back.href}>Check campaign list</Link>
                       </VStack>
                     </Card>
                   )}

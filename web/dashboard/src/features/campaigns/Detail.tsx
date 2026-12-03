@@ -1,7 +1,7 @@
 import { describeAudience } from './audience';
 import { AndroidNotificationPreview } from './AndroidNotificationPreview';
 import { useEffect, useRef, useState } from 'react';
-import { useNavigate, useParams } from 'react-router-dom';
+import { useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import {
   ArrowTopRightOnSquareIcon,
@@ -27,6 +27,8 @@ import type { Application, Campaign } from '../../lib/api/types';
 import { Failure, Loading, RecipientLabel, Status } from '../../components/ui/Feedback';
 import { PageFrame } from '../../components/ui/PageFrame';
 
+import { campaignNavigation } from './navigation';
+
 type Operation = 'send' | 'schedule' | 'delete';
 
 export default function Detail() {
@@ -39,6 +41,8 @@ export default function Detail() {
   const auth = useAuth();
   const client = useQueryClient();
   const navigate = useNavigate();
+  const [search] = useSearchParams();
+  const navigation = campaignNavigation(appId, search);
   const [action, setAction] = useState<Operation | null>(null);
   const [scheduled, setScheduled] = useState('');
   const [pending, setPending] = useState(false);
@@ -99,7 +103,7 @@ export default function Detail() {
       )
         return;
       setAction(null);
-      if (operation === 'delete') navigate(`/apps/${currentAppId}/campaigns`);
+      if (operation === 'delete') navigate(navigation.back.href);
       else
         setSuccess(
           operation === 'send'
@@ -151,7 +155,7 @@ export default function Detail() {
           </>
         ) : undefined
       }
-      back={{ label: 'Back to campaigns', href: `/apps/${appId}/campaigns` }}
+      back={navigation.back}
       contentWidth={1120}
       actions={
         campaign ? (
@@ -161,7 +165,7 @@ export default function Detail() {
                 label="Edit draft"
                 variant="secondary"
                 icon={<Icon icon={PencilSquareIcon} size="sm" />}
-                href={`${path}/edit`}
+                href={navigation.withContext(`${path}/edit`)}
               />
               <Button
                 label="Schedule delivery"
@@ -181,7 +185,7 @@ export default function Detail() {
               label="View results"
               variant="primary"
               icon={<Icon icon={ArrowTopRightOnSquareIcon} size="sm" />}
-              href={`${path}/results`}
+              href={navigation.withContext(`${path}/results`)}
             />
           )
         ) : undefined
@@ -252,7 +256,7 @@ export default function Detail() {
             </Section>
           </Grid>
           <HStack gap={2} wrap="wrap" hAlign="between">
-            <Link href={`${path}/results`}>
+            <Link href={navigation.withContext(`${path}/results`)}>
               Campaign history and results <Icon icon={ArrowTopRightOnSquareIcon} size="sm" />
             </Link>
             {campaign.status === 'DRAFT' && !accepted && !uncertain && (
