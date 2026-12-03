@@ -71,7 +71,8 @@ export default function Editor() {
   );
   const [error, setError] = useState('');
   const [uncertain, setUncertain] = useState(false);
-  const [savedTitle, setSavedTitle] = useState<string | null>(null);
+  const [copyState, setCopyState] = useState<'copied' | 'manual' | null>(null);
+  const copyRef = useRef<HTMLButtonElement>(null);
   const titleRef = useRef<HTMLInputElement>(null);
   const bodyRef = useRef<HTMLTextAreaElement>(null);
   const targetsRef = useRef<HTMLInputElement>(null);
@@ -179,6 +180,23 @@ export default function Editor() {
     !editing ||
     (draft.data?.status === 'DRAFT' &&
       !draft.data.targets.some((target) => target.type === 'UPLOAD'));
+  const showRecovery =
+    Boolean(title || body) &&
+    (uncertain || (editing && loaded === `${appId}:${campaignId}` && (!editable || draft.isError)));
+  const messageText = [title, body].filter(Boolean).join('\n\n');
+  useEffect(() => {
+    if (showRecovery && document.activeElement === document.body) copyRef.current?.focus();
+  }, [showRecovery]);
+
+  async function copyMessage() {
+    try {
+      await navigator.clipboard.writeText(messageText);
+      setCopyState('copied');
+    } catch {
+      setCopyState('manual');
+    }
+  }
+
   const titleBytes = useMemo(() => new TextEncoder().encode(title).length, [title]);
   const bodyBytes = useMemo(() => new TextEncoder().encode(body).length, [body]);
 
@@ -250,7 +268,8 @@ export default function Editor() {
         window.dispatchEvent(new Event('hello:session-expired'));
       if (cause instanceof ApiError && (cause.status === 0 || cause.status >= 500)) {
         setUncertain(true);
-        setSavedTitle(title);
+      } else if (editing && cause instanceof ApiError && cause.status === 409) {
+        void draft.refetch();
       }
       setError(errorMessage(cause));
     }
@@ -304,15 +323,50 @@ export default function Editor() {
               From template: {templateData.name}. Review and adjust the message before saving.
             </Text>
           )}
+          {showRecovery && (
+            <Card>
+              <VStack gap={3}>
+                <Heading level={2}>Keep your message</Heading>
+                <Text role="alert">
+                  {uncertain
+                    ? 'The save result is uncertain. Check what was saved before trying again.'
+                    : draft.isError
+                      ? 'The latest draft could not be loaded. You can still copy the title and message you had open.'
+                      : 'This draft is no longer editable. You can still copy the title and message you had open.'}
+                </Text>
+                <HStack gap={3} wrap="wrap" vAlign="center">
+                  <Button
+                    ref={copyRef}
+                    label="Copy title and message"
+                    variant="secondary"
+                    onClick={() => void copyMessage()}
+                  />
+                  {editing && !draft.isError ? (
+                    <Link href={navigation.withContext(`/apps/${appId}/campaigns/${campaignId}`)}>
+                      Open current campaign
+                    </Link>
+                  ) : (
+                    <Link href={navigation.back.href}>Check campaign list</Link>
+                  )}
+                </HStack>
+                {copyState === 'copied' && <Text role="status">Title and message copied.</Text>}
+                {copyState === 'manual' && (
+                  <>
+                    <Text role="status">Select and copy the text below.</Text>
+                    <TextArea label="Draft text" value={messageText} isReadOnly rows={5} />
+                  </>
+                )}
+              </VStack>
+            </Card>
+          )}
           {editing && draft.isPending ? (
             <Loading variant="form" />
           ) : editing && draft.isError ? (
             <Failure error={draft.error} retry={() => void draft.refetch()} />
           ) : !editable ? (
-            <Text>
-              This campaign cannot be edited with this form. Only drafts with supported targets can
-              be changed.
-            </Text>
+            showRecovery ? null : (
+              <Text>Only drafts with supported targets can be edited.</Text>
+            )
           ) : (
             <form id="campaign-form" noValidate onSubmit={(event) => void save(event)}>
               <Grid columns={{ minWidth: 420, max: 2 }} columnGap={8} rowGap={6} align="start">
@@ -558,18 +612,7 @@ export default function Editor() {
                       )}
                     </VStack>
                   </Section>
-                  {error && <Text role="alert">{error}</Text>}
-                  {uncertain && (
-                    <Card>
-                      <VStack gap={3}>
-                        <Text>
-                          The save result is uncertain for “{savedTitle}”. Check the campaign list
-                          before creating or saving again.
-                        </Text>
-                        <Link href={navigation.back.href}>Check campaign list</Link>
-                      </VStack>
-                    </Card>
-                  )}
+                  {error && !showRecovery && <Text role="alert">{error}</Text>}
                 </VStack>
                 <Section padding={6}>
                   <Collapsible

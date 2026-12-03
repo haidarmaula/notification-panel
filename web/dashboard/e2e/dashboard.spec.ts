@@ -757,3 +757,45 @@ test('returns to the same filtered campaign and delivery lists', async ({ page }
   await page.getByRole('link', { name: 'Back to delivery logs' }).click();
   await expect(page).toHaveURL(logs);
 });
+
+test('keeps edited text available when the campaign stops being a draft', async ({
+  page,
+  context,
+}) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await login(page);
+  await context.grantPermissions(['clipboard-read', 'clipboard-write']);
+  const path = `/apps/${app}/campaigns/9007199254740993`;
+  await page.goto(`${path}/edit`);
+  await page.getByLabel('Notification title').fill('Retain this title');
+  await page.getByLabel('Message').fill('Retain this local edit.');
+  let closed = false;
+  await page.route(`**/bff/api${path}`, async (route) => {
+    if (route.request().method() === 'PUT') {
+      closed = true;
+      await route.fulfill({ status: 409, json: { message: 'campaign is not a draft' } });
+      return;
+    }
+    const response = await route.fetch();
+    const payload = await response.json();
+    if (closed) payload.data.status = 'SCHEDULED';
+    await route.fulfill({ response, json: payload });
+  });
+  await page.getByRole('button', { name: 'Save draft', exact: true }).click();
+  await expect(page.getByRole('heading', { name: 'Keep your message' })).toBeVisible();
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+  await expect(page.getByRole('button', { name: 'Save draft', exact: true })).toHaveCount(0);
+  const copy = page.getByRole('button', { name: 'Copy title and message', exact: true });
+  await copy.click();
+  await expect(page.getByText('Title and message copied.')).toBeVisible();
+  expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(
+    'Retain this title\n\nRetain this local edit.',
+  );
+  await page.evaluate(() => {
+    Object.defineProperty(navigator, 'clipboard', { value: undefined, configurable: true });
+  });
+  await copy.click();
+  await expect(page.getByRole('textbox', { name: 'Draft text' })).toHaveValue(
+    'Retain this title\n\nRetain this local edit.',
+  );
+});
