@@ -382,6 +382,19 @@ type ApplicationRuntimeReservation struct {
 	ReleasedAt          pgtype.Timestamptz `db:"released_at"`
 }
 
+type ApplicationServerPolicyRotation struct {
+	ID                int64              `db:"id"`
+	ApplicationID     int64              `db:"application_id"`
+	Generation        int64              `db:"generation"`
+	ServerLogin       pgtype.Uint32      `db:"server_login"`
+	PreviousSha256    []byte             `db:"previous_sha256"`
+	ReplacementSha256 []byte             `db:"replacement_sha256"`
+	OriginEpoch       pgtype.UUID        `db:"origin_epoch"`
+	SourceEpoch       pgtype.UUID        `db:"source_epoch"`
+	RotatedBy         string             `db:"rotated_by"`
+	RotatedAt         pgtype.Timestamptz `db:"rotated_at"`
+}
+
 type ApplicationStaffGrant struct {
 	ApplicationID int64              `db:"application_id"`
 	StaffID       int64              `db:"staff_id"`

@@ -162,6 +162,9 @@ LIVE_SCOPED_LEASES_SQL = """SELECT r.id, coalesce(json_agg(a.component ORDER BY 
          = (r.application_id,r.generation,r.configuration_id,r.profile_revision,r.origin_epoch,r.source_epoch)
         AND a.lease_expires_at>clock_timestamp()
         AND (a.component<>'DELIVERY' OR a.policy_sha256=p.delivery_policy_sha256)
+        AND EXISTS (SELECT FROM application_runtime_component_scopes scope
+          WHERE (scope.application_id,scope.generation,scope.component,scope.policy_sha256)
+             = (a.application_id,a.generation,a.component,a.policy_sha256))
       WHERE r.released_at IS NULL GROUP BY r.id"""
 
 

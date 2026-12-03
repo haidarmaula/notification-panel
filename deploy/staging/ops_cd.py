@@ -32,7 +32,7 @@ def sync_schema():
     config_path=folder/'config.json'
     config=json.loads(config_path.read_text())
     if (set(config)!={'repository','schema','enabled'} or config['repository']!=REPOSITORY
-            or config['schema'] not in (41,61,62,STAGING_SCHEMA_VERSION) or type(config['enabled']) is not bool
+            or config['schema'] not in (41,61,62,63,STAGING_SCHEMA_VERSION) or type(config['enabled']) is not bool
             or not (folder/'verification.pem').is_file()):
         raise RuntimeError('Expected the existing staging receiver and pinned verification key.')
     expected={'version':STAGING_SCHEMA_VERSION,'dirty':False}

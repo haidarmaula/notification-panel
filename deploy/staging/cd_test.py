@@ -21,7 +21,7 @@ class CDProtocolTests(unittest.TestCase):
         for jobs in [self.jobs()[:-1],[*self.jobs(),self.jobs()[0]],[{**j,'conclusion':'skipped'} if i==0 else j for i,j in enumerate(self.jobs())]]:
             with self.assertRaises(ValueError):checked_run(self.run_info(),jobs,SHA)
     def test_pending_or_missing_migrations_require_explicit_target_review(self):
-        checked_schema(['db/migrations/000001_first.up.sql','db/migrations/000063_notification_deployment_hold.up.sql'],STAGING_SCHEMA_VERSION)
+        checked_schema(['db/migrations/000001_first.up.sql','db/migrations/000064_staging_server_policy_rotation.up.sql'],STAGING_SCHEMA_VERSION)
         for paths,schema in [([],61),(['db/migrations/000060_old.up.sql'],61),(['db/migrations/000061_pilot_routes.up.sql','db/migrations/000062_new.up.sql'],61),(['db/migrations/000061_pilot_routes.up.sql'],60),(['db/migrations/000061_pilot_routes.up.sql'],62)]:
             with self.assertRaises(ValueError):checked_schema(paths,schema)
 
@@ -52,7 +52,7 @@ class CDSchemaSyncTests(unittest.TestCase):
             folder=root/'cd'
             folder.mkdir()
             config=folder/'config.json'
-            config.write_text(json.dumps({'repository':REPOSITORY,'schema':62,'enabled':False}))
+            config.write_text(json.dumps({'repository':REPOSITORY,'schema':63,'enabled':False}))
             key=folder/'verification.pem'
             key.write_text('pinned verification key')
             (root/'deployment.json').write_text('{"phase":"committed"}')
@@ -60,11 +60,11 @@ class CDSchemaSyncTests(unittest.TestCase):
             restore={'schema':live,'sealed':True,'migration_hold':True,'network':'none','completed':1000}
             report=root/'last-restore-drill.json'
             with patch.object(ops_cd,'ROOT',root),patch.object(ops_cd,'state',return_value={'schema':live}),patch.object(ops_cd.time,'time',return_value=1100):
-                for change in ({'sealed':False},{'schema':{'version':62,'dirty':False}},{'completed':-86400}):
+                for change in ({'sealed':False},{'schema':{'version':63,'dirty':False}},{'completed':-86400}):
                     report.write_text(json.dumps({**restore,**change}))
                     with self.assertRaisesRegex(RuntimeError,'fresh sealed restore'):
                         ops_cd.sync_schema()
-                    self.assertEqual(json.loads(config.read_text())['schema'],62)
+                    self.assertEqual(json.loads(config.read_text())['schema'],63)
                 report.write_text(json.dumps(restore))
                 ops_cd.sync_schema()
                 ops_cd.sync_schema()
@@ -93,7 +93,7 @@ class CDPollTests(unittest.TestCase):
                 if args[0]=='rev-parse':return SHA.encode()
                 if args[0]=='cat-file':return tag.encode()
                 if args[0]=='archive':return b'archive'
-                if args[0]=='ls-tree':return b'db/migrations/000063_notification_deployment_hold.up.sql\n'
+                if args[0]=='ls-tree':return b'db/migrations/000064_staging_server_policy_rotation.up.sql\n'
                 raise AssertionError(args)
             def prepare(release,sha,schema,archive=None):
                 p=root/'releases'/release;p.mkdir(parents=True)

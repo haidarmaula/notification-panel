@@ -989,6 +989,13 @@ shared runtime leases renew. Operations only releases its own token after the
 readiness check. App dispatch policy and approval evidence stay intact, and
 the down migration refuses to remove an active token.
 
+Migration 000064 permits a guarded rotation of the shared SERVER policy digest
+for one active staging reservation. The schema owner must keep dispatch held
+and the runtime open, drain existing work, and allow the prior SERVER lease to
+expire. The rotation records immutable old and new digests, removes only the
+expired SERVER acknowledgement, and leaves the worker and provider scope
+intact. The down migration refuses to discard retained rotations.
+
 `application_runtime_reservations` records configuration, generation, setup
 revision, runtime epochs, executor and derived DB allocation. Capacity is
 serialized across application LOGINs using the profile row; distinct app slots,

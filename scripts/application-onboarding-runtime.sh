@@ -55,7 +55,7 @@ done
 [[ "$ready" == true ]] || { echo 'PostgreSQL startup deadline exceeded' >&2; exit 1; }
 for migration in db/migrations/*.up.sql; do
     case "$migration" in
-        db/migrations/000062_*|db/migrations/000063_*) ;;
+        db/migrations/000062_*|db/migrations/000063_*|db/migrations/000064_*) ;;
         *) sql postgres < "$migration" ;;
     esac
 done
@@ -319,6 +319,101 @@ assert_query "$reserve_c" runtime_c_revision_2 'replacement profile admits fresh
 sql postgres -c 'CREATE DATABASE runtime_empty'
 empty_sql() { docker_cmd exec -iu postgres "$node" psql -d runtime_empty -XqAt -v ON_ERROR_STOP=1 -v VERBOSITY=verbose "$@"; }
 for migration in db/migrations/*.up.sql; do empty_sql < "$migration"; done
+sql postgres -c 'CREATE DATABASE runtime_issuer TEMPLATE runtime_empty'
+issuer_sql() {
+    local login=$1; shift
+    docker_cmd exec -iu postgres "$node" psql -U "$login" -d runtime_issuer -XqAt -v ON_ERROR_STOP=1 -v VERBOSITY=verbose "$@"
+}
+fixture_app=10000000-0000-4000-8000-000000000011
+fixture_config=20000000-0000-4000-8000-000000000011
+fixture_server="$tmp/server.json"
+fixture_mobile="$tmp/mobile-policy.json"
+printf '%s\n' '{}' > "$fixture_server"
+fixture_public_key() {
+    openssl genpkey -algorithm ED25519 | openssl pkey -pubout -outform DER | tail -c 32 | base64 | tr -d '\n'
+}
+printf '{"projects":[{"app_id":"%s","namespace":"fixture-kai","verification_key":"%s","origin_key":"%s"}]}\n' \
+    "$fixture_app" "$(fixture_public_key)" "$(fixture_public_key)" > "$fixture_mobile"
+old_digest=$(python3 - "$fixture_server" "$fixture_mobile" <<'PY'
+import hashlib
+from pathlib import Path
+import sys
+print(hashlib.sha256(b''.join(hashlib.sha256(Path(p).read_bytes()).digest() for p in sys.argv[1:])).hexdigest())
+PY
+)
+issuer_sql postgres <<SQL
+CREATE TABLE schema_migrations(version bigint PRIMARY KEY,dirty boolean NOT NULL);
+INSERT INTO schema_migrations VALUES(64,false);
+CREATE ROLE fixture_rotation_server LOGIN;
+GRANT EXECUTE ON FUNCTION acknowledge_shared_application_runtime(text,bytea,uuid) TO fixture_rotation_server;
+ALTER TABLE applications DROP CONSTRAINT applications_status_check;
+INSERT INTO applications(public_id,key,name,status) VALUES('$fixture_app','issuer-fixture','Issuer fixture','ACTIVE');
+INSERT INTO application_provider_configurations(id,application_id,version,environment,target_project_id,
+    service_account_email,file_reference,state,created_by)
+SELECT '$fixture_config',id,1,'staging','fixture','fixture@example.invalid','$fixture_config','VERIFIED',1
+FROM applications WHERE public_id='$fixture_app';
+UPDATE application_onboarding SET environment='staging',runtime_generation=1,current_configuration_id='$fixture_config'
+WHERE application_id=(SELECT id FROM applications WHERE public_id='$fixture_app');
+INSERT INTO application_runtime_capacity_profile(environment,revision,max_applications,max_overlap,max_database_connections,
+    delivery_database_connections,policy_sha256) VALUES('staging',1,1,1,4,2,decode(repeat('ab',32),'hex'));
+INSERT INTO application_runtime_executor_scopes(role_id,application_id,environment,profile_revision)
+SELECT 'runtime_a'::regrole::oid,id,'staging',1 FROM applications WHERE public_id='$fixture_app';
+UPDATE notification_runtime SET sealed=false,migration_hold=false WHERE singleton;
+INSERT INTO application_runtime_reservations(id,application_id,configuration_id,environment,generation,profile_revision,
+    setup_revision,origin_epoch,source_epoch,executor_role,database_connections)
+SELECT gen_random_uuid(),a.id,'$fixture_config','staging',1,1,1,n.origin_epoch,n.source_epoch,'runtime_a'::regrole::oid,2
+FROM applications a CROSS JOIN notification_runtime n WHERE a.public_id='$fixture_app';
+INSERT INTO application_runtime_component_scopes(application_id,generation,component,login_role,policy_sha256)
+SELECT id,1,'SERVER','fixture_rotation_server'::regrole::oid,decode('$old_digest','hex')
+FROM applications WHERE public_id='$fixture_app';
+INSERT INTO application_dispatch_policy(application_id,dispatch_mode,hold_new,push_ttl_seconds,key_ttl_seconds)
+SELECT id,'HELD',true,300,300 FROM applications WHERE public_id='$fixture_app';
+SQL
+read -r fixture_origin fixture_source <<< "$(issuer_sql postgres -F ' ' -c 'SELECT origin_epoch,source_epoch FROM notification_runtime')"
+printf '{"app_id":"%s","generation":1,"origin_epoch":"%s","source_epoch":"%s","verification_key":"%s","origin_key":"%s","accounts":[{"subject":"kai-a","external_id":"kai-staging-a","create_user":true},{"subject":"kai-b","external_id":"kai-staging-b","create_user":true}]}\n' \
+    "$fixture_app" "$fixture_origin" "$fixture_source" "$(fixture_public_key)" "$(fixture_public_key)" > "$tmp/issuer-plan.json"
+go run scripts/staging-kaiapps-issuer.go -server-policy "$fixture_server" -mobile-policy "$fixture_mobile" \
+    -plan "$tmp/issuer-plan.json" -out "$tmp/issuer-cutover"
+new_digest=$(sed -n "s/^SET LOCAL hello.cutover_next='\([0-9a-f]*\)';$/\1/p" "$tmp/issuer-cutover/cutover.sql")
+issuer_ack() {
+    issuer_sql fixture_rotation_server -c "SELECT acknowledge_shared_application_runtime('SERVER',decode('$1','hex'),'$2')"
+}
+old_executor=30000000-0000-4000-8000-000000000001
+new_executor=30000000-0000-4000-8000-000000000002
+expire_issuer_lease() {
+    issuer_sql postgres -c "UPDATE application_runtime_acknowledgements SET acknowledged_at=clock_timestamp()-interval '2 seconds',lease_expires_at=clock_timestamp()-interval '1 second'"
+}
+[[ "$(issuer_ack "$old_digest" "$old_executor")" == 1 ]]
+deny 55000 issuer_sql postgres < "$tmp/issuer-cutover/cutover.sql"
+expire_issuer_lease
+issuer_sql postgres <<'SQL'
+INSERT INTO applications(key,name) VALUES('issuer-foreign-fixture','Foreign fixture');
+INSERT INTO users(application_id,external_id)
+SELECT id,'kai-staging-a' FROM applications WHERE key='issuer-foreign-fixture';
+SQL
+deny P0001 issuer_sql postgres < "$tmp/issuer-cutover/cutover.sql"
+[[ "$(issuer_sql postgres -c 'SELECT count(*) FROM application_server_policy_rotations')" == 0 ]]
+issuer_sql postgres -c "DELETE FROM users WHERE external_id='kai-staging-a'"
+issuer_sql postgres < "$tmp/issuer-cutover/cutover.sql"
+[[ "$(issuer_ack "$old_digest" "$old_executor")" == 0 ]]
+[[ "$(issuer_ack "$new_digest" "$new_executor")" == 1 ]]
+[[ "$(issuer_sql postgres -c "SELECT count(*) FROM mobile_identities m JOIN users u ON (u.application_id,u.id)=(m.application_id,m.user_id) WHERE m.identity_namespace='fixture-kai' AND m.subject IN ('kai-a','kai-b') AND u.status='ACTIVE'")" == 2 ]]
+printf '{"app_id":"%s","generation":1,"origin_epoch":"%s","source_epoch":"%s","accounts":[{"subject":"kai-a","external_id":"kai-staging-a","create_user":false},{"subject":"kai-c","external_id":"kai-staging-c","create_user":true}]}\n' \
+    "$fixture_app" "$fixture_origin" "$fixture_source" > "$tmp/mapping-plan.json"
+go run scripts/staging-kaiapps-issuer.go -map-only -server-policy "$fixture_server" \
+    -mobile-policy "$tmp/issuer-cutover/mobile-policy.next.json" -plan "$tmp/mapping-plan.json" -out "$tmp/issuer-mapping"
+[[ "$(issuer_ack "$new_digest" "$new_executor")" == 1 ]]
+issuer_sql postgres < "$tmp/issuer-mapping/map-accounts.sql"
+issuer_sql postgres < "$tmp/issuer-mapping/map-accounts.sql"
+[[ "$(issuer_sql postgres -c "SELECT count(*) FROM mobile_identities WHERE identity_namespace='fixture-kai'")" == 3 ]]
+[[ "$(issuer_sql postgres -c 'SELECT count(*) FROM application_server_policy_rotations')" == 1 ]]
+deny 55000 issuer_sql postgres < "$tmp/issuer-cutover/rollback.sql"
+expire_issuer_lease
+issuer_sql postgres < "$tmp/issuer-cutover/rollback.sql"
+[[ "$(issuer_ack "$old_digest" "$old_executor")" == 1 ]]
+[[ "$(issuer_sql postgres -c 'SELECT count(*) FROM application_server_policy_rotations')" == 2 ]]
+deny P0001 issuer_sql postgres < db/migrations/000064_staging_server_policy_rotation.down.sql
+empty_sql < db/migrations/000064_staging_server_policy_rotation.down.sql
 deployment_down=db/migrations/000063_notification_deployment_hold.down.sql
 empty_sql -c 'UPDATE notification_runtime SET deployment_hold=gen_random_uuid()'
 deny P0001 empty_sql < "$deployment_down"

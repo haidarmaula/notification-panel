@@ -51,7 +51,8 @@ Hello consumes its nonce once. Request fresh enrollment evidence after an
 enrollment failure.
 
 Replacing the active pilot's issuer or keys requires a reviewed Hello trust
-change. Start the staging rollout with two known KAI accounts, verify their
+change. Follow the [Hello staging cutover runbook](../../../docs/runbooks/kaiapps-issuer-cutover.md).
+Start the staging rollout with two known KAI accounts, verify their
 Hello mappings and device registrations, and test logout before approving
 delivery to the new devices.
 

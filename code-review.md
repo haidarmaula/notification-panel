@@ -826,6 +826,11 @@ builds, the approved delivery worker stopped and its lease expired while
 PostgreSQL reported canceled queries. Staging now bounds Docker build steps
 to two CPUs. The current worker, capacity profile, and hosted CI stay intact.
 
+**CD7 — fixed locally, pending schema 64 on staging.** Updating issuer keys
+changes the shared SERVER policy digest and previously prevented its lease
+from renewing. The guarded staging rotation records the old and new digests,
+requires the old lease to expire, and preserves the delivery worker scope.
+
 ## Dashboard operational UX review — 2026-11-13
 
 **FE1 — P2, fixed locally.** The root passed `makeQueryClient()` directly into
