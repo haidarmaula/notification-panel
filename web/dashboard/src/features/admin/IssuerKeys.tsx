@@ -68,7 +68,7 @@ export default function IssuerKeys({ applicationID }: { applicationID: string })
 
   function downloadPrivateKeys() {
     if (!keys?.private) return;
-    downloadJSON(`hello-${applicationID}-laravel-private.json`, keys.private);
+    downloadJSON(`hello-${applicationID}-issuer-private.json`, keys.private);
     setKeys({ public: keys.public });
   }
 
@@ -93,7 +93,7 @@ export default function IssuerKeys({ applicationID }: { applicationID: string })
           {keys ? (
             <>
               <Button
-                label="Download Laravel private keys"
+                label="Download issuer private keys"
                 isDisabled={!keys.private}
                 onClick={downloadPrivateKeys}
               />

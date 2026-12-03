@@ -272,7 +272,7 @@ test('staging issuer downloads separate matching key material without writing to
   const fixture = await openLifecycle(page);
   await page.getByRole('button', { name: 'Generate issuer keys' }).click();
 
-  const privateButton = page.getByRole('button', { name: 'Download Laravel private keys' });
+  const privateButton = page.getByRole('button', { name: 'Download issuer private keys' });
   const [privateDownload] = await Promise.all([
     page.waitForEvent('download'),
     privateButton.click(),
@@ -284,6 +284,7 @@ test('staging issuer downloads separate matching key material without writing to
   ]);
   const privateKeys = JSON.parse(await readFile(await privateDownload.path(), 'utf8'));
   const publicKeys = JSON.parse(await readFile(await publicDownload.path(), 'utf8'));
+  expect(privateDownload.suggestedFilename()).toBe(`hello-${lifecycleIDs.app}-issuer-private.json`);
   await privateDownload.delete();
   await publicDownload.delete();
 

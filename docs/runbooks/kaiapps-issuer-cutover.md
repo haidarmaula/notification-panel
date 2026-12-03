@@ -10,11 +10,13 @@ from the approved policy with the Laravel owner.
 
 1. Open the staging application's **Notification setup** in Hello. Under
    **Mobile issuer keys**, select **Generate issuer keys**, then download the
-   Hello public keys and the Laravel private keys separately. Use a supported
+   Hello public keys and the issuer private keys separately. Use a supported
    browser over HTTPS. The browser generates both pairs, and the public
    download contains the app UUID and the two verification keys for the plan.
    Transfer the one-time private download through the approved secret store
-   and delete the local copy after transfer. Generation leaves the current
+   and delete the local copy after transfer. Its `mobileSeedBase64` and
+   `originSeedBase64` fields each hold a standard Base64-encoded 32-byte
+   Ed25519 seed for the login backend. Generation leaves the current
    verification keys active until the cutover below.
 2. Obtain the stable subjects of the approved accounts from Laravel. Confirm
    the server-side enrollment authorization and match each subject to a
