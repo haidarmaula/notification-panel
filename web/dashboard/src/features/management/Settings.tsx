@@ -59,10 +59,40 @@ export default function Settings() {
   }
   return (
     <PageFrame
-      title="My account"
-      description="Manage display preferences, your profile, and account security."
+      title={appId ? 'Application settings' : 'My account'}
+      description={
+        appId
+          ? 'Review the application identity and environment.'
+          : 'Manage display preferences, your profile, and account security.'
+      }
       contentWidth={720}
     >
+      {appId && (
+        <Section padding={6}>
+          <Stack gap={4}>
+            <Heading level={2}>Application and environment</Heading>
+            <QueryState query={app}>
+              {app.data && (
+                <MetadataList label={{ position: 'start' }}>
+                  <MetadataListItem label="Name">{app.data.name}</MetadataListItem>
+                  <MetadataListItem label="Application key">{app.data.key}</MetadataListItem>
+                  <MetadataListItem label="Application ID">{app.data.id}</MetadataListItem>
+                  <MetadataListItem label="Status">
+                    <Status value={app.data.status} />
+                  </MetadataListItem>
+                  <MetadataListItem label="Dashboard address">
+                    {window.location.origin}
+                  </MetadataListItem>
+                </MetadataList>
+              )}
+            </QueryState>
+            <Text>
+              Provider configuration and delivery policies are managed through protected operational
+              procedures.
+            </Text>
+          </Stack>
+        </Section>
+      )}
       <Section padding={6}>
         <Stack gap={4}>
           <Heading level={2}>Appearance</Heading>
@@ -90,32 +120,6 @@ export default function Settings() {
           </Text>
         </Stack>
       </Section>
-      {appId && (
-        <Section padding={6}>
-          <Stack gap={4}>
-            <Heading level={2}>Application and environment</Heading>
-            <QueryState query={app}>
-              {app.data && (
-                <MetadataList label={{ position: 'start' }}>
-                  <MetadataListItem label="Name">{app.data.name}</MetadataListItem>
-                  <MetadataListItem label="Application key">{app.data.key}</MetadataListItem>
-                  <MetadataListItem label="Application ID">{app.data.id}</MetadataListItem>
-                  <MetadataListItem label="Status">
-                    <Status value={app.data.status} />
-                  </MetadataListItem>
-                  <MetadataListItem label="Dashboard address">
-                    {window.location.origin}
-                  </MetadataListItem>
-                </MetadataList>
-              )}
-            </QueryState>
-            <Text>
-              Provider configuration and delivery policies are managed through protected operational
-              procedures.
-            </Text>
-          </Stack>
-        </Section>
-      )}
       <Section padding={6}>
         <Stack gap={4}>
           <Heading level={2}>My profile</Heading>

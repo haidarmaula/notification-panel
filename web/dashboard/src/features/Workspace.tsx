@@ -44,6 +44,7 @@ import {
   DevicePhoneMobileIcon,
 } from '@heroicons/react/24/outline';
 import { useAppearance } from '../app/appearance-context';
+import { signInDestination } from '../app/sign-in-destination';
 import { useAuth } from '../app/auth-context';
 import { isLocalTestDevicesPath, localTestDevicesPath } from '../app/local-test-devices';
 import { data, errorMessage } from '../lib/api/client';
@@ -100,10 +101,8 @@ export function Workspace() {
   if (auth.session.isError)
     return <Failure error={auth.session.error} retry={() => void auth.session.refetch()} />;
   if (!auth.authenticated()) {
-    const state = isLocalTestDevicesPath(location.pathname)
-      ? { returnTo: location.pathname }
-      : undefined;
-    return <Navigate to="/login" state={state} replace />;
+    const returnTo = signInDestination(`${location.pathname}${location.search}${location.hash}`);
+    return <Navigate to="/login" state={{ returnTo }} replace />;
   }
   const appBase = `/apps/${params.appId}`;
   const showRealFCMTools = isLocalTestDevicesPath(`${appBase}/test-devices`);

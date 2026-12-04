@@ -46,6 +46,7 @@ export default function Detail() {
   const navigation = campaignNavigation(appId, search);
   const [action, setAction] = useState<Operation | null>(null);
   const [scheduled, setScheduled] = useState('');
+  const [scheduleMinimum, setScheduleMinimum] = useState<ISODateTimeString>();
   const [pending, setPending] = useState(false);
   const [error, setError] = useState('');
   const [success, setSuccess] = useState('');
@@ -131,6 +132,11 @@ export default function Detail() {
     if (accepted || uncertain) return;
     setError('');
     setScheduled('');
+    if (value === 'schedule') {
+      const nextMinute = new Date((Math.floor(Date.now() / 60_000) + 1) * 60_000);
+      const localMinute = new Date(nextMinute.getTime() - nextMinute.getTimezoneOffset() * 60_000);
+      setScheduleMinimum(localMinute.toISOString().slice(0, 16) as ISODateTimeString);
+    }
     setAction(value);
   }
 
@@ -168,6 +174,8 @@ export default function Detail() {
   const applicationName = application.data?.name ?? `Application ID ${appId}`;
   const broadcast = campaign?.targets.some((target) => target.type === 'BROADCAST');
   const scheduledTime = Date.parse(scheduled);
+  const canSchedule =
+    Number.isFinite(scheduledTime) && scheduledTime >= Date.parse(scheduleMinimum ?? '');
   const timeZone = Intl.DateTimeFormat().resolvedOptions().timeZone;
   const scheduledSummary = Number.isFinite(scheduledTime)
     ? new Intl.DateTimeFormat('en-GB', {
@@ -358,6 +366,7 @@ export default function Detail() {
               timeLabel="Delivery time"
               aria-label="Delivery date"
               presentation="native"
+              min={scheduleMinimum}
               value={scheduled ? (scheduled as ISODateTimeString) : undefined}
               onChange={(value) => setScheduled(value ?? '')}
               isRequired
@@ -369,7 +378,7 @@ export default function Detail() {
             <Text color="secondary">
               {scheduledSummary
                 ? `Scheduled for ${scheduledSummary} (${timeZone})`
-                : `Device time zone: ${timeZone}`}
+                : `Choose a future date and time in ${timeZone}.`}
             </Text>
           )}
           {action === 'send' && (
@@ -399,7 +408,9 @@ export default function Detail() {
               }
               variant={action === 'delete' ? 'destructive' : 'primary'}
               isLoading={pending}
-              isDisabled={pending || uncertain || accepted}
+              isDisabled={
+                pending || uncertain || accepted || (action === 'schedule' && !canSchedule)
+              }
               onClick={() => void confirm()}
             />
           </HStack>

@@ -75,7 +75,9 @@ later page. Cursor and numbered pagination retain their own API contracts.
 
 Use AndroidNotificationPreview in campaign creation, review, and template editing.
 Its context selects the workflow guidance; it never sends or saves data.
-My account is the destination title in the account menu and page header.
+My account is the destination title in the account menu and its page header.
+Application settings places the app identity and environment before personal
+settings.
 
 ## React and data behavior
 

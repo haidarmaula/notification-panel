@@ -1,5 +1,6 @@
 import { Heading, Text } from '@astryxdesign/core/Text';
 import { Link } from '@astryxdesign/core/Link';
+import { TextInput } from '@astryxdesign/core/TextInput';
 import { EmptyState } from '@astryxdesign/core/EmptyState';
 import { MetadataList, MetadataListItem } from '@astryxdesign/core/MetadataList';
 import { Section } from '@astryxdesign/core/Section';
@@ -18,13 +19,14 @@ import { data } from '../../lib/api/client';
 import type { components } from '../../lib/api/generated/staff';
 import { PageFrame } from '../../components/ui/PageFrame';
 import { Status } from '../../components/ui/Feedback';
-import { date, hasPageNavigation, usePage } from './data-hooks';
+import { date, hasPageNavigation, useDirectoryFilter, usePage } from './data-hooks';
 import { Pager, QueryState } from './shared';
 type User = components['schemas']['User'];
 type Device = components['schemas']['Device'];
 export default function Audience() {
   const { appId = '' } = useParams();
-  const page = usePage<User>(`/apps/${appId}/users`);
+  const filter = useDirectoryFilter();
+  const page = usePage<User>(`/apps/${appId}/users`, { keyword: filter.keyword });
   return (
     <PageFrame
       footer={hasPageNavigation(page) ? <Pager page={page} /> : undefined}
@@ -36,14 +38,23 @@ export default function Audience() {
         </Link>
       }
     >
-      <QueryState query={page.query}>
+      <Stack width="100%" maxWidth={420}>
+        <TextInput
+          label="Search users"
+          type="search"
+          placeholder="Name, external ID, or user ID"
+          value={filter.keyword}
+          onChange={filter.setKeyword}
+          hasClear
+        />
+      </Stack>
+      <QueryState query={{ ...page.query, isPending: page.isSettling || page.query.isPending }}>
         {page.query.data?.items.length ? (
           <Section padding={6}>
             <Table density="balanced" hasHover aria-label="Application users">
               <TableHeader>
                 <TableRow isHeaderRow>
                   <TableHeaderCell>User</TableHeaderCell>
-                  <TableHeaderCell>External ID</TableHeaderCell>
                   <TableHeaderCell>Status</TableHeaderCell>
                 </TableRow>
               </TableHeader>
@@ -51,14 +62,15 @@ export default function Audience() {
                 {page.query.data.items.map((item) => (
                   <TableRow key={item.id}>
                     <TableCell>
-                      <Link href={`/apps/${appId}/audience/${item.id}`}>
-                        {item.name || `User #${item.id}`}
-                      </Link>{' '}
-                      <Text type="supporting" color="secondary">
-                        #{item.id}
-                      </Text>
+                      <Stack gap={1}>
+                        <Link href={`/apps/${appId}/audience/${item.id}${filter.suffix}`}>
+                          {item.name || `User #${item.id}`}
+                        </Link>
+                        <Text type="supporting" color="secondary">
+                          {item.name && `#${item.id} · `}External ID: {item.external_id}
+                        </Text>
+                      </Stack>
                     </TableCell>
-                    <TableCell>{item.external_id}</TableCell>
                     <TableCell>
                       <Status value={item.status} />
                     </TableCell>
@@ -69,8 +81,12 @@ export default function Audience() {
           </Section>
         ) : (
           <EmptyState
-            title="No users available"
-            description="Users appear after syncing through the application integration."
+            title={filter.keyword.trim() ? 'No matching users' : 'No users available'}
+            description={
+              filter.keyword.trim()
+                ? 'Try a different name or ID.'
+                : 'Users appear after syncing through the application integration.'
+            }
           />
         )}
       </QueryState>
@@ -79,6 +95,7 @@ export default function Audience() {
 }
 export function UserDetail() {
   const { appId = '', userId = '' } = useParams();
+  const { suffix } = useDirectoryFilter();
   const user = useQuery({
     queryKey: ['user', appId, userId],
     queryFn: ({ signal }) => data<User>(`/apps/${appId}/users/${userId}`, signal),
@@ -87,7 +104,7 @@ export function UserDetail() {
   return (
     <PageFrame
       title={user.data?.name || user.data?.external_id || 'User details'}
-      back={{ label: 'Back to users', href: `/apps/${appId}/audience` }}
+      back={{ label: 'Back to users', href: `/apps/${appId}/audience${suffix}` }}
     >
       <QueryState query={user}>
         <Section padding={6}>

@@ -782,7 +782,7 @@ export default function Onboarding(props: { applicationID: string }) {
       title="Notification setup"
       description="Set up device enrollment, verify delivery readiness, and request dispatch release."
       back={{
-        label: 'Back to application registry',
+        label: 'Back to application',
         href: `/apps/admin/applications/${props.applicationID}`,
       }}
       actions={

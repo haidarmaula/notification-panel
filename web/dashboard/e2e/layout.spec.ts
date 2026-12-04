@@ -32,7 +32,7 @@ test('settings sections align with their page heading and keep bounded fields', 
   await page.setViewportSize({ width: 1440, height: 1000 });
   await login(page);
   await page.goto(`${app}/settings`);
-  const title = page.getByRole('heading', { name: 'My account', exact: true });
+  const title = page.getByRole('heading', { name: 'Application settings', exact: true });
   await expect(title).toBeVisible();
   await page.evaluate(() => document.fonts.ready);
   const heading = await title.boundingBox();
@@ -40,6 +40,10 @@ test('settings sections align with their page heading and keep bounded fields', 
     .getByRole('heading', { name: 'Appearance', exact: true })
     .boundingBox();
   expect(Math.abs(heading!.x - section!.x)).toBeLessThanOrEqual(1);
+  const context = await page
+    .getByRole('heading', { name: 'Application and environment', exact: true })
+    .boundingBox();
+  expect(context!.y).toBeLessThan(section!.y);
   const input = await page.getByLabel('Name', { exact: false }).boundingBox();
   expect(input!.width).toBeGreaterThanOrEqual(320);
   expect(input!.width).toBeLessThanOrEqual(720);

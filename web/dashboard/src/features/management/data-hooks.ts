@@ -1,24 +1,55 @@
 import { useRef, useState } from 'react';
-import { keepPreviousData, useQuery } from '@tanstack/react-query';
+import { useQuery } from '@tanstack/react-query';
+import { useSearchParams } from 'react-router-dom';
+import { limitSearchTerm, useSearchTerm } from '../../components/ui/useSearchTerm';
 import { useAuth } from '../../app/auth-context';
 import { ApiError, data, errorMessage, request, type WriteConditions } from '../../lib/api/client';
 import type { Page } from '../../lib/api/types';
-export function usePage<T>(path: string, options: { enabled?: boolean } = {}) {
-  const [cursors, setCursors] = useState<string[]>([]);
+export function useDirectoryFilter() {
+  const [params, setParams] = useSearchParams();
+  const keyword = limitSearchTerm(params.get('q') ?? '');
+  return {
+    keyword,
+    suffix: keyword.trim() ? `?${new URLSearchParams({ q: keyword })}` : '',
+    setKeyword(value: string) {
+      const q = limitSearchTerm(value);
+      setParams(q ? { q } : {}, { replace: true });
+    },
+  };
+}
+
+export function usePage<T>(path: string, options: { enabled?: boolean; keyword?: string } = {}) {
+  const { term, isSettling } = useSearchTerm(options.keyword ?? '');
+  const [position, setPosition] = useState({ term, cursors: [] as string[] });
+  const cursors = position.term === term ? position.cursors : [];
+  const params = new URLSearchParams({ limit: '20' });
+  const after = cursors.at(-1);
+  if (after) params.set('after_id', after);
+  if (term) params.set('q', term);
   const query = useQuery({
-    queryKey: ['directory', path, cursors.at(-1) ?? ''],
-    queryFn: ({ signal }) =>
-      data<Page<T>>(
-        `${path}?limit=20${cursors.length ? `&after_id=${encodeURIComponent(cursors.at(-1)!)}` : ''}`,
-        signal,
-      ),
-    enabled: options.enabled ?? true,
-    placeholderData: keepPreviousData,
+    queryKey: ['directory', path, after ?? '', term],
+    queryFn: ({ signal }) => data<Page<T>>(`${path}?${params}`, signal),
+    enabled: (options.enabled ?? true) && !isSettling,
+    placeholderData: (previous, previousQuery) =>
+      previousQuery?.queryKey[1] === path && previousQuery.queryKey[3] === term
+        ? previous
+        : undefined,
   });
-  return { query, cursors: () => cursors, setCursors };
+  return {
+    query,
+    isSettling,
+    cursors: () => cursors,
+    setCursors(update: (current: string[]) => string[]) {
+      setPosition((current) => ({
+        term,
+        cursors: update(current.term === term ? current.cursors : []),
+      }));
+    },
+  };
 }
 export function hasPageNavigation<T>(page: ReturnType<typeof usePage<T>>) {
   return (
+    !page.isSettling &&
     !page.query.isPending &&
     !page.query.isError &&
     (!!page.query.data?.items.length || page.cursors().length > 0)

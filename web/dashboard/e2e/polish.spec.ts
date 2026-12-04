@@ -91,6 +91,8 @@ test('schedule remains locked while pending and unlocks after held acceptance', 
   await page.getByRole('button', { name: 'Schedule delivery', exact: true }).click();
   const date = page.getByRole('textbox', { name: /Delivery date/ });
   const time = page.getByRole('textbox', { name: /Delivery time/ });
+  await expect(page.getByRole('button', { name: 'Confirm schedule' })).toBeDisabled();
+  await expect(date).toHaveAttribute('min', /^\d{4}-\d{2}-\d{2}$/);
   const future = new Date();
   const dateValue = `${future.getFullYear() + 1}-01-15`;
   const timeValue = '10:30';

@@ -1122,7 +1122,8 @@
           { "$ref": "#/components/parameters/Limit" },
           { "name": "q", "in": "query", "description": "Case-insensitive substring of the campaign title.", "schema": { "type": "string", "maxLength": 120 } },
           { "name": "status", "in": "query", "schema": { "type": "string", "enum": ["DRAFT", "SCHEDULED", "QUEUED", "PROCESSING", "COMPLETED", "FAILED", "CANCELLED"] } },
-          { "name": "delivery_only", "in": "query", "description": "Include only queued, processing, completed, or failed campaigns. Order by descending campaign ID and continue with the returned next_after_id.", "schema": { "type": "boolean", "default": false } }
+          { "name": "delivery_only", "in": "query", "description": "Include only queued, processing, completed, or failed campaigns. Order by descending campaign ID and continue with the returned next_after_id.", "schema": { "type": "boolean", "default": false } },
+          { "name": "newest_first", "in": "query", "description": "Order by descending campaign ID without restricting campaign status.", "schema": { "type": "boolean", "default": false } }
         ],
         "responses": {
           "200": {

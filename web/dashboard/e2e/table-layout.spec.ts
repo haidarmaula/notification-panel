@@ -62,7 +62,17 @@ for (const width of [320, 1440]) {
     await page.route(`**/bff/api${campaign}/deliveries?*`, (route) =>
       route.fulfill(
         respond({
-          items: [{ id: '81', user_id: '42', status: 'DELIVERED', sent_at: null, opened_at: null }],
+          items: [
+            {
+              id: '81',
+              user_id: '42',
+              status: 'DELIVERED',
+              installation_id: 'b2cec1e9-2c0b-47ca-a6b8-f9bb36fe30d5',
+              sent_at: '2026-01-01T00:00:00Z',
+              delivered_at: '2026-01-01T01:00:00Z',
+              opened_at: null,
+            },
+          ],
           next_after_id: null,
         }),
       ),
@@ -98,6 +108,11 @@ for (const width of [320, 1440]) {
       ]) {
         await page.goto(route);
         await expectFullHeaders(page);
+        if (route === `${campaign}/results`) {
+          await expect(page.getByText(/^Provider accepted:/)).toBeVisible();
+          await expect(page.getByText(/^Device receipt:/)).not.toHaveText('Device receipt: —');
+          await expect(page.getByText(/^Installation b2cec1e9/)).toBeVisible();
+        }
         if (route === `${app}/logs`) {
           const completed = page
             .getByRole('row')

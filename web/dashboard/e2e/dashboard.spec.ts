@@ -799,3 +799,74 @@ test('keeps edited text available when the campaign stops being a draft', async 
     'Retain this title\n\nRetain this local edit.',
   );
 });
+
+test('sign-in resumes a protected filtered page and rejects external return URLs', async ({
+  page,
+}) => {
+  const destination = `/apps/${app}/campaigns?q=jadwal&status=DRAFT`;
+  async function authenticate() {
+    await expect(page.getByRole('heading', { name: 'Welcome back' })).toBeVisible();
+    await page.getByLabel('Email').fill('staff@example.invalid');
+    await page.locator('input[name="password"]').fill('fixture-only');
+    await page.getByRole('button', { name: 'Sign in' }).click();
+  }
+  await page.goto(destination);
+  await authenticate();
+  await expect(page).toHaveURL(destination);
+  await expect(page.getByRole('searchbox', { name: 'Search campaigns' })).toHaveValue('jadwal');
+
+  await page.route(
+    `**/bff/api/apps/${app}/campaigns?*`,
+    async (route) => {
+      await page.context().clearCookies();
+      await route.fulfill({ status: 401, json: {} });
+    },
+    { times: 1 },
+  );
+  await page.reload();
+  await page.waitForURL(
+    (url) =>
+      url.pathname === '/login' &&
+      new URLSearchParams(url.hash.slice(1)).get('returnTo') === destination,
+  );
+  await authenticate();
+  await expect(page).toHaveURL(destination);
+  await page.goto('/login#returnTo=https%3A%2F%2Fexample.invalid');
+  await expect(page).toHaveURL('/apps');
+});
+
+test('directory search stays application-scoped and returns to the same filter', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 320, height: 844 });
+  await login(page);
+  const base = `/apps/${app}`;
+  await page.goto(`${base}/audience`);
+  const users = page.getByRole('searchbox', { name: 'Search users' });
+  await users.fill('absent-user');
+  await expect(page.getByRole('heading', { name: 'No matching users' })).toBeVisible();
+  await users.fill('fixture-recipient');
+  await expect(page.getByText(/External ID: fixture-recipient/)).toBeVisible();
+  await page.getByRole('link', { name: 'Penerima Uji', exact: true }).click();
+  await page.getByRole('link', { name: 'Back to users' }).click();
+  await expect(users).toHaveValue('fixture-recipient');
+  await page.goto(`${base}/segments`);
+  await page.getByRole('searchbox', { name: 'Search segments' }).fill('Segmen Uji');
+  await page.getByRole('link', { name: 'Segmen Uji', exact: true }).click();
+  await page.getByRole('button', { name: 'Add member', exact: true }).click();
+  await page.getByRole('searchbox', { name: 'Search users to add' }).fill('absent-user');
+  await expect(page.getByText('No matching users.', { exact: true })).toBeVisible();
+  await page.getByRole('searchbox', { name: 'Search users to add' }).fill('fixture-recipient');
+  await expect(page.getByRole('button', { name: 'Add Penerima Uji', exact: true })).toBeVisible();
+  await page.getByRole('link', { name: 'Back to segments' }).click();
+  await expect(page.getByRole('searchbox', { name: 'Search segments' })).toHaveValue('Segmen Uji');
+});
+
+test('overview shows the newest campaigns first without excluding drafts', async ({ page }) => {
+  await login(page);
+  await page.goto(`/apps/${app}/overview`);
+  const recent = page.getByRole('table', { name: 'Recent campaigns' });
+  await expect(recent.getByRole('row').nth(1)).toContainText('Pembaruan aplikasi');
+  await expect(recent.getByRole('row').nth(2)).toContainText('Pengingat jadwal layanan');
+  await expect(recent.getByRole('row').nth(2)).toContainText('Draft');
+});

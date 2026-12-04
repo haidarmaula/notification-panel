@@ -7,6 +7,7 @@ import {
   MutationCache,
 } from '@tanstack/react-query';
 import { sessionSchema, ApiError, request, type Session } from '../lib/api/client';
+import { signInDestination } from './sign-in-destination';
 import { confirmUnsavedChanges, discardUnsavedChanges } from './unsaved';
 function handleSessionError(error: Error) {
   if (error instanceof ApiError && error.status === 401)
@@ -32,7 +33,10 @@ export function useAuthState() {
   useEffect(() => {
     const expire = () => {
       client.clear();
-      window.location.replace('/login');
+      const { pathname, search, hash } = window.location;
+      const returnTo = signInDestination(`${pathname}${search}${hash}`);
+      const login = returnTo === '/apps' ? '/login' : `/login#${new URLSearchParams({ returnTo })}`;
+      window.location.replace(login);
     };
     window.addEventListener('hello:session-expired', expire);
     return () => window.removeEventListener('hello:session-expired', expire);

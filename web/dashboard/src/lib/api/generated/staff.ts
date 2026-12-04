@@ -2121,6 +2121,8 @@ export interface operations {
                 status?: "DRAFT" | "SCHEDULED" | "QUEUED" | "PROCESSING" | "COMPLETED" | "FAILED" | "CANCELLED";
                 /** @description Include only queued, processing, completed, or failed campaigns. Order by descending campaign ID and continue with the returned next_after_id. */
                 delivery_only?: boolean;
+                /** @description Order by descending campaign ID without restricting campaign status. */
+                newest_first?: boolean;
             };
             header?: never;
             path: {

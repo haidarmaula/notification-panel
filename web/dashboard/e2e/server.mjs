@@ -250,14 +250,22 @@ const api = createServer(
           (!statusFilter || status === statusFilter) &&
           (!deliveryOnly || statuses.includes(status)),
       );
-      if (deliveryOnly) matches.sort((a, b) => (BigInt(a.id) > BigInt(b.id) ? -1 : 1));
+      if (deliveryOnly || url.searchParams.get('newest_first') === 'true')
+        matches.sort((a, b) => (BigInt(a.id) > BigInt(b.id) ? -1 : 1));
       send(response, 200, {
-        items: matches.map(({ id, title, status, updated_at }) => ({
-          id,
-          title,
-          status,
-          updated_at,
-        })),
+        items: matches
+          .slice(
+            0,
+            url.searchParams.get('newest_first') === 'true'
+              ? Number(url.searchParams.get('limit'))
+              : undefined,
+          )
+          .map(({ id, title, status, updated_at }) => ({
+            id,
+            title,
+            status,
+            updated_at,
+          })),
         next_after_id: null,
       });
       return;

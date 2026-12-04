@@ -127,11 +127,11 @@ WHERE application_id = $1::bigint
   AND ($2::text = '' OR strpos(lower(title), lower($2::text)) > 0)
   AND ($3::text = '' OR status = $3::text)
   AND (NOT $4::boolean OR status IN ('QUEUED', 'PROCESSING', 'COMPLETED', 'FAILED'))
-  AND CASE WHEN $4::boolean
-        THEN $5::bigint = 0 OR id < $5::bigint
-        ELSE id > $5::bigint END
-ORDER BY CASE WHEN $4::boolean THEN id END DESC, id
-LIMIT greatest(0, least($6::integer, 101))
+  AND CASE WHEN $4::boolean OR $5::boolean
+        THEN $6::bigint = 0 OR id < $6::bigint
+        ELSE id > $6::bigint END
+ORDER BY CASE WHEN $4::boolean OR $5::boolean THEN id END DESC, id
+LIMIT greatest(0, least($7::integer, 101))
 `
 
 type ListScopedCampaignsParams struct {
@@ -139,6 +139,7 @@ type ListScopedCampaignsParams struct {
 	Search        string `db:"search"`
 	Status        string `db:"status"`
 	DeliveryOnly  bool   `db:"delivery_only"`
+	NewestFirst   bool   `db:"newest_first"`
 	AfterID       int64  `db:"after_id"`
 	PageSize      int32  `db:"page_size"`
 }
@@ -156,6 +157,7 @@ func (q *Queries) ListScopedCampaigns(ctx context.Context, arg ListScopedCampaig
 		arg.Search,
 		arg.Status,
 		arg.DeliveryOnly,
+		arg.NewestFirst,
 		arg.AfterID,
 		arg.PageSize,
 	)

@@ -45,14 +45,14 @@ func campaignLookupError(err error) error {
 	return err
 }
 
-func (s *Service) listCampaigns(ctx context.Context, id pgtype.UUID, page userReadPage, search, status string, deliveryOnly bool) ([]sqlc.ListScopedCampaignsRow, error) {
+func (s *Service) listCampaigns(ctx context.Context, id pgtype.UUID, page userReadPage, search, status string, deliveryOnly, newestFirst bool) ([]sqlc.ListScopedCampaignsRow, error) {
 	scope, err := authz.NewApplicationAuthorizer(s.q).RequireApplication(ctx, id, authz.NotificationsRead)
 	if err != nil {
 		return nil, err
 	}
 	return s.q.ListScopedCampaigns(ctx, sqlc.ListScopedCampaignsParams{
 		ApplicationID: scope.ApplicationID, AfterID: page.after, PageSize: page.limit + 1,
-		Search: search, Status: status, DeliveryOnly: deliveryOnly,
+		Search: search, Status: status, DeliveryOnly: deliveryOnly, NewestFirst: newestFirst,
 	})
 }
 
@@ -143,7 +143,7 @@ func (h *Handler) ListCampaigns(w http.ResponseWriter, r *http.Request) {
 		writeError(w, err)
 		return
 	}
-	page, search, filters, err := readSearchPage(r, "status", "delivery_only")
+	page, search, filters, err := readSearchPage(r, "status", "delivery_only", "newest_first")
 	if err != nil {
 		writeError(w, err)
 		return
@@ -160,7 +160,12 @@ func (h *Handler) ListCampaigns(w http.ResponseWriter, r *http.Request) {
 		writeError(w, errQuery)
 		return
 	}
-	rows, err := h.service.listCampaigns(r.Context(), id, page, search, status, deliveryOnly == "true")
+	newestFirst := filters.Get("newest_first")
+	if newestFirst != "" && newestFirst != "true" && newestFirst != "false" {
+		writeError(w, errQuery)
+		return
+	}
+	rows, err := h.service.listCampaigns(r.Context(), id, page, search, status, deliveryOnly == "true", newestFirst == "true")
 	if err != nil {
 		writeError(w, err)
 		return

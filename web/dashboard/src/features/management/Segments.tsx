@@ -22,8 +22,9 @@ import { useNavigate, useParams } from 'react-router-dom';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { data } from '../../lib/api/client';
 import type { components } from '../../lib/api/generated/staff';
-import { hasPageNavigation, usePage, useWrite } from './data-hooks';
+import { hasPageNavigation, useDirectoryFilter, usePage, useWrite } from './data-hooks';
 import { Pager, QueryState, WriteFeedback } from './shared';
+import { limitSearchTerm } from '../../components/ui/useSearchTerm';
 import { useUnsaved } from '../../app/unsaved';
 import { PageFrame } from '../../components/ui/PageFrame';
 type Segment = components['schemas']['Segment'];
@@ -31,7 +32,8 @@ type Member = components['schemas']['Member'];
 type User = components['schemas']['User'];
 export default function Segments() {
   const { appId = '' } = useParams();
-  const page = usePage<Segment>(`/apps/${appId}/segments`);
+  const filter = useDirectoryFilter();
+  const page = usePage<Segment>(`/apps/${appId}/segments`, { keyword: filter.keyword });
   return (
     <PageFrame
       footer={hasPageNavigation(page) ? <Pager page={page} /> : undefined}
@@ -39,7 +41,17 @@ export default function Segments() {
       description="Recipient groups whose members you manage manually."
       actions={<CreateAction label="Create segment" href={`/apps/${appId}/segments/new`} />}
     >
-      <QueryState query={page.query}>
+      <Stack width="100%" maxWidth={420}>
+        <TextInput
+          label="Search segments"
+          type="search"
+          placeholder="Name or segment ID"
+          value={filter.keyword}
+          onChange={filter.setKeyword}
+          hasClear
+        />
+      </Stack>
+      <QueryState query={{ ...page.query, isPending: page.isSettling || page.query.isPending }}>
         {page.query.data?.items.length ? (
           <Section padding={6}>
             <Table density="balanced" hasHover aria-label="Recipient segments">
@@ -54,7 +66,9 @@ export default function Segments() {
                 {page.query.data.items.map((item) => (
                   <TableRow key={item.id}>
                     <TableCell>
-                      <Link href={`/apps/${appId}/segments/${item.id}`}>{item.name}</Link>{' '}
+                      <Link href={`/apps/${appId}/segments/${item.id}${filter.suffix}`}>
+                        {item.name}
+                      </Link>{' '}
                       <Text type="supporting" color="secondary">
                         #{item.id}
                       </Text>
@@ -68,8 +82,12 @@ export default function Segments() {
           </Section>
         ) : (
           <EmptyState
-            title="No segments yet"
-            description="Create a group and add users as members."
+            title={filter.keyword.trim() ? 'No matching segments' : 'No segments yet'}
+            description={
+              filter.keyword.trim()
+                ? 'Try a different name or ID.'
+                : 'Create a group and add users as members.'
+            }
           />
         )}
       </QueryState>
@@ -105,6 +123,7 @@ export function SegmentEditor() {
     }
   }, [query.data]);
   const destination = `/apps/${appId}/segments`;
+  const { suffix } = useDirectoryFilter();
   async function save(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     const origin = window.location.pathname;
@@ -130,13 +149,13 @@ export function SegmentEditor() {
     if (result) {
       setDirty(false);
       await client.invalidateQueries({ queryKey: ['directory', destination] });
-      if (window.location.pathname === origin) navigate(destination);
+      if (window.location.pathname === origin) navigate(`${destination}${suffix}`);
     }
   }
   return (
     <PageFrame
       title={segmentId ? name || 'Segment details' : 'Create segment'}
-      back={{ label: 'Back to segments', href: destination }}
+      back={{ label: 'Back to segments', href: `${destination}${suffix}` }}
       contentWidth={720}
     >
       <QueryState query={formQuery} loadingVariant="form">
@@ -199,10 +218,11 @@ function SegmentMembers() {
   const operation = useWrite();
   const client = useQueryClient();
   const [adding, setAdding] = useState(false);
+  const [memberSearch, setMemberSearch] = useState('');
   const [removing, setRemoving] = useState<Member | null>(null);
   const path = `/apps/${appId}/segments/${segmentId}/members`;
   const members = usePage<Member>(path);
-  const users = usePage<User>(`/apps/${appId}/users`, { enabled: adding });
+  const users = usePage<User>(`/apps/${appId}/users`, { enabled: adding, keyword: memberSearch });
   async function change(id: string, add: boolean) {
     const result = await operation.write<{ success: boolean }>(
       `${path}/${id}`,
@@ -282,7 +302,17 @@ function SegmentMembers() {
           <Section variant="muted" padding={6} id="segment-member-picker">
             <Stack gap={2}>
               <Heading level={3}>Select a user from this application</Heading>
-              <QueryState query={users.query}>
+              <TextInput
+                label="Search users to add"
+                type="search"
+                placeholder="Name, external ID, or user ID"
+                value={memberSearch}
+                onChange={(value) => setMemberSearch(limitSearchTerm(value))}
+                hasClear
+              />
+              <QueryState
+                query={{ ...users.query, isPending: users.isSettling || users.query.isPending }}
+              >
                 {users.query.data?.items.length ? (
                   users.query.data.items.map((user) => {
                     // Intentionally page-local: the server is authoritative for
@@ -315,7 +345,9 @@ function SegmentMembers() {
                     );
                   })
                 ) : (
-                  <Text>No users are available.</Text>
+                  <Text>
+                    {memberSearch.trim() ? 'No matching users.' : 'No users are available.'}
+                  </Text>
                 )}
                 <Pager page={users} />
               </QueryState>

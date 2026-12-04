@@ -33,7 +33,7 @@ export default function Overview() {
   const recent = useQuery({
     queryKey: ['recent-campaigns', appId],
     queryFn: ({ signal }) =>
-      data<Page<CampaignSummary>>(`/apps/${appId}/campaigns?limit=5`, signal),
+      data<Page<CampaignSummary>>(`/apps/${appId}/campaigns?limit=5&newest_first=true`, signal),
   });
   return (
     <PageFrame

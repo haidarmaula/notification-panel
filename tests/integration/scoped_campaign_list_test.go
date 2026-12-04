@@ -42,7 +42,7 @@ func TestScopedCampaignListFilters(t *testing.T) {
 	older := add(app, "Service reminder", "COMPLETED")
 	newer := add(app, "Service outage", "FAILED")
 	add(otherApp, "Service reminder", "COMPLETED")
-	add(app, "Later draft", "DRAFT")
+	newestDraft := add(app, "Later draft", "DRAFT")
 
 	q := sqlc.New(tx)
 	filter := sqlc.ListScopedCampaignsParams{ApplicationID: app, PageSize: 1, Search: "REMINDER", Status: "COMPLETED"}
@@ -58,6 +58,19 @@ func TestScopedCampaignListFilters(t *testing.T) {
 	require.Len(t, rows, 1)
 	require.Equal(t, draft, rows[0].ID, "the unfiltered cursor remains ascending")
 
+	filter.NewestFirst = true
+	rows, err = q.ListScopedCampaigns(ctx, filter)
+	require.NoError(t, err)
+	require.Len(t, rows, 1)
+	require.Equal(t, newestDraft, rows[0].ID)
+	filter.AfterID = newestDraft
+	rows, err = q.ListScopedCampaigns(ctx, filter)
+	require.NoError(t, err)
+	require.Len(t, rows, 1)
+	require.Equal(t, newer, rows[0].ID)
+
+	filter.AfterID = 0
+	filter.NewestFirst = false
 	filter.DeliveryOnly = true
 	rows, err = q.ListScopedCampaigns(ctx, filter)
 	require.NoError(t, err)

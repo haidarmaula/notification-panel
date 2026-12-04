@@ -59,6 +59,33 @@ function StaffLink({ id, children }: { id: string; children: React.ReactNode }) 
   return <Link href={`/apps/admin/staff/${id}`}>{children}</Link>;
 }
 
+function ConfirmDeactivation({
+  staff,
+  onClose,
+  onConfirm,
+}: {
+  staff: StaffMember | null;
+  onClose: () => void;
+  onConfirm: (staff: StaffMember) => void;
+}) {
+  if (!staff) return null;
+  return (
+    <AlertDialog
+      isOpen
+      onOpenChange={(open) => {
+        if (!open) onClose();
+      }}
+      title={`Deactivate ${staff.name} (${staff.email})?`}
+      description="This staff member will lose dashboard access until their account is reactivated."
+      actionLabel="Deactivate account"
+      onAction={() => {
+        onClose();
+        onConfirm(staff);
+      }}
+    />
+  );
+}
+
 export default function Staff() {
   const [params, setParams] = useSearchParams();
   const [term, setTerm] = useState(() => (params.get('search') ?? '').slice(0, 255));
@@ -82,6 +109,7 @@ export default function Staff() {
   const operation = useWrite();
   const client = useQueryClient();
   const [pendingStaffID, setPendingStaffID] = useState<string | null>(null);
+  const [deactivation, setDeactivation] = useState<StaffMember | null>(null);
   const profileKnown = profile.isSuccess && profile.data?.id !== undefined;
   const isCurrentStaff = (staff: StaffMember) =>
     profileKnown && String(profile.data!.id) === String(staff.id);
@@ -148,7 +176,6 @@ export default function Staff() {
     >
       <Section padding={6}>
         <VStack gap={3}>
-          <Text color="secondary">Search by name or email.</Text>
           <form onSubmit={applySearch} role="search">
             <HStack gap={2} wrap="wrap" align="end">
               <TextInput
@@ -175,8 +202,15 @@ export default function Staff() {
                   : 'Create a staff account to provide dashboard access.'
               }
               actions={
-                !search ? (
-                  <Link href="/apps/admin/staff/new">Add the first staff account</Link>
+                search ? (
+                  <Button
+                    label="Clear search"
+                    variant="secondary"
+                    onClick={() => {
+                      setTerm('');
+                      setParams({}, { replace: true });
+                    }}
+                  />
                 ) : undefined
               }
             />
@@ -214,8 +248,18 @@ export default function Staff() {
                       size="sm"
                       isLoading={pendingStaffID === String(staff.id)}
                       isDisabled={operation.blocked() || !profileKnown || isCurrentStaff(staff)}
-                      onClick={() => void toggleActive(staff)}
-                    />
+                      onClick={() =>
+                        staff.is_active ? setDeactivation(staff) : void toggleActive(staff)
+                      }
+                    >
+                      {isCurrentStaff(staff)
+                        ? 'Your account'
+                        : !profileKnown
+                          ? 'Identity unavailable'
+                          : staff.is_active
+                            ? 'Deactivate'
+                            : 'Activate'}
+                    </Button>
                   ),
                 },
               ]}
@@ -225,6 +269,11 @@ export default function Staff() {
           )}
         </VStack>
       </Section>
+      <ConfirmDeactivation
+        staff={deactivation}
+        onClose={() => setDeactivation(null)}
+        onConfirm={(staff) => void toggleActive(staff)}
+      />
     </PageFrame>
   );
 }
@@ -248,6 +297,7 @@ export function StaffEditor() {
   const [passwordValidationError, setPasswordValidationError] = useState('');
   const [pendingAction, setPendingAction] = useState<'profile' | 'status' | 'delete' | null>(null);
   const [confirmingDelete, setConfirmingDelete] = useState(false);
+  const [deactivation, setDeactivation] = useState<StaffMember | null>(null);
   const [resetSuccess, setResetSuccess] = useState(false);
   const loadedId = useRef('');
   const createPasswordRef = useRef<HTMLInputElement>(null);
@@ -385,7 +435,7 @@ export function StaffEditor() {
     }
   }
 
-  async function toggleStatus() {
+  async function setActive(isActive: boolean) {
     if (!staff.data || !profileKnown || self || operation.blocked()) return;
     setPendingAction('status');
     let result: Envelope<StaffMember> | undefined;
@@ -393,7 +443,7 @@ export function StaffEditor() {
       result = await operation.write<Envelope<StaffMember>>(
         `/staff/${params.staffId}/status`,
         'PATCH',
-        { is_active: !staff.data.is_active },
+        { is_active: isActive },
       );
     } finally {
       setPendingAction(null);
@@ -513,7 +563,11 @@ export function StaffEditor() {
                         label={staff.data.is_active ? 'Deactivate account' : 'Activate account'}
                         isLoading={pendingAction === 'status'}
                         isDisabled={operation.blocked() || selfSensitiveBlocked}
-                        onClick={() => void toggleStatus()}
+                        onClick={() => {
+                          if (!staff.data) return;
+                          if (staff.data.is_active) setDeactivation(staff.data);
+                          else void setActive(true);
+                        }}
                       />
                     </HStack>
                     {self && (
@@ -630,6 +684,11 @@ export function StaffEditor() {
           role="alert"
         />
       )}
+      <ConfirmDeactivation
+        staff={deactivation}
+        onClose={() => setDeactivation(null)}
+        onConfirm={() => void setActive(false)}
+      />
       <AlertDialog
         isOpen={confirmingDelete}
         onOpenChange={(open) => {

@@ -22,6 +22,15 @@ test('staff admin creates, edits, changes access, resets a password, and deletes
     `#${largeStaffID}`,
   );
 
+  const largeAccountRow = page.getByRole('row').filter({ has: largeAccount });
+  await largeAccountRow.getByRole('button', { name: 'Deactivate Akun ID besar' }).click();
+  const listConfirmation = page.getByRole('alertdialog');
+  await expect(listConfirmation).toContainText('large@example.invalid');
+  await listConfirmation.getByRole('button', { name: 'Cancel', exact: true }).click();
+  await expect(
+    largeAccountRow.getByRole('button', { name: 'Deactivate Akun ID besar' }),
+  ).toBeVisible();
+
   await page.getByRole('link', { name: 'Add staff', exact: true }).click();
   await page.getByLabel('Name', { exact: false }).fill('Operator Uji');
   await page.getByLabel('Sign-in email', { exact: false }).fill('operator-test@example.invalid');
@@ -40,7 +49,14 @@ test('staff admin creates, edits, changes access, resets a password, and deletes
   await page.getByRole('button', { name: 'Save changes', exact: true }).click();
   await expect(page.getByLabel('Name', { exact: false })).toHaveValue('Operator Diperbarui');
 
-  await page.getByRole('button', { name: 'Deactivate account', exact: true }).click();
+  const deactivate = page.getByRole('button', { name: 'Deactivate account', exact: true });
+  await deactivate.click();
+  const deactivation = page.getByRole('alertdialog');
+  await expect(deactivation).toContainText('operator-updated@example.invalid');
+  await deactivation.getByRole('button', { name: 'Cancel', exact: true }).click();
+  await expect(page.getByText('Active', { exact: true }).first()).toBeVisible();
+  await deactivate.click();
+  await deactivation.getByRole('button', { name: 'Deactivate account', exact: true }).click();
   await expect(page.getByText('Inactive', { exact: true })).toBeVisible();
   await page.getByRole('button', { name: 'Activate account', exact: true }).click();
   await expect(page.getByText('Active', { exact: true }).first()).toBeVisible();

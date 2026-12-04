@@ -294,9 +294,16 @@ export default function Results() {
                         header: 'User',
                         width: proportional(1, { minWidth: 140 }),
                         renderCell: (item) => (
-                          <VStack gap={0}>
+                          <VStack gap={1}>
                             <Text>#{item.user_id}</Text>
-                            <Text color="secondary">Record #{item.id}</Text>
+                            <Text type="supporting" color="secondary">
+                              Record #{item.id}
+                            </Text>
+                            {(item as Delivery).installation_id && (
+                              <Text type="supporting" color="secondary">
+                                Installation {(item as Delivery).installation_id}
+                              </Text>
+                            )}
                           </VStack>
                         ),
                       },
@@ -308,15 +315,22 @@ export default function Results() {
                       },
                       {
                         key: 'sent_at',
-                        header: 'Provider time',
-                        width: proportional(1, { minWidth: 160 }),
-                        renderCell: (item) => timestamp((item as Delivery).sent_at),
-                      },
-                      {
-                        key: 'opened_at',
-                        header: 'Opened',
-                        width: proportional(1, { minWidth: 160 }),
-                        renderCell: (item) => timestamp((item as Delivery).opened_at),
+                        header: 'Delivery timeline',
+                        width: proportional(2, { minWidth: 220 }),
+                        renderCell: (item) => {
+                          const delivery = item as Delivery;
+                          return (
+                            <VStack gap={1}>
+                              <Text type="supporting">
+                                Provider accepted: {timestamp(delivery.sent_at)}
+                              </Text>
+                              <Text type="supporting">
+                                Device receipt: {timestamp(delivery.delivered_at)}
+                              </Text>
+                              <Text type="supporting">Opened: {timestamp(delivery.opened_at)}</Text>
+                            </VStack>
+                          );
+                        },
                       },
                     ]
                   : [

@@ -18,7 +18,7 @@ import { BellIcon, EyeIcon, EyeSlashIcon } from '@heroicons/react/24/outline';
 import autumn600 from '../assets/autumn-600.webp';
 import autumn1000 from '../assets/autumn-1000.webp';
 import { useAuth } from '../app/auth-context';
-import { isLocalTestDevicesPath, localTestDevicesPath } from '../app/local-test-devices';
+import { signInDestination } from '../app/sign-in-destination';
 import { ApiError } from '../lib/api/client';
 import { Failure, Loading } from '../components/ui/Feedback';
 import { usePageFocus } from '../components/ui/usePageFocus';
@@ -29,9 +29,9 @@ export default function Login() {
   const auth = useAuth();
   const location = useLocation();
   const navigate = useNavigate();
-  const destination = isLocalTestDevicesPath(location.state?.returnTo)
-    ? localTestDevicesPath
-    : '/apps';
+  const destination = signInDestination(
+    location.state?.returnTo ?? new URLSearchParams(location.hash.slice(1)).get('returnTo'),
+  );
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);

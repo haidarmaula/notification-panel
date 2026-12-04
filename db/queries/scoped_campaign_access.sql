@@ -5,10 +5,10 @@ WHERE application_id = sqlc.arg(application_id)::bigint
   AND (sqlc.arg(search)::text = '' OR strpos(lower(title), lower(sqlc.arg(search)::text)) > 0)
   AND (sqlc.arg(status)::text = '' OR status = sqlc.arg(status)::text)
   AND (NOT sqlc.arg(delivery_only)::boolean OR status IN ('QUEUED', 'PROCESSING', 'COMPLETED', 'FAILED'))
-  AND CASE WHEN sqlc.arg(delivery_only)::boolean
+  AND CASE WHEN sqlc.arg(delivery_only)::boolean OR sqlc.arg(newest_first)::boolean
         THEN sqlc.arg(after_id)::bigint = 0 OR id < sqlc.arg(after_id)::bigint
         ELSE id > sqlc.arg(after_id)::bigint END
-ORDER BY CASE WHEN sqlc.arg(delivery_only)::boolean THEN id END DESC, id
+ORDER BY CASE WHEN sqlc.arg(delivery_only)::boolean OR sqlc.arg(newest_first)::boolean THEN id END DESC, id
 LIMIT greatest(0, least(sqlc.arg(page_size)::integer, 101));
 
 -- name: GetScopedCampaign :one
