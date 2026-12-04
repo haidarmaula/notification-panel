@@ -39,6 +39,21 @@ type Delivery = {
 type Read = { id: string; user_id: string; read_at: string };
 type HistoryRow = Record<string, unknown> & { id: string; user_id: string };
 
+const activePhases: Record<string, { title: string; description: string } | undefined> = {
+  SCHEDULED: {
+    title: 'Waiting for scheduled delivery',
+    description: 'Delivery results will become available after processing starts.',
+  },
+  QUEUED: {
+    title: 'Queued for delivery',
+    description: 'The campaign is waiting to be processed. Refresh to check its progress.',
+  },
+  PROCESSING: {
+    title: 'Delivery is in progress',
+    description: 'Provider acknowledgements and device reports can arrive at different times.',
+  },
+};
+
 const timestampFormatter = new Intl.DateTimeFormat('en-GB', {
   dateStyle: 'medium',
   timeStyle: 'short',
@@ -82,17 +97,18 @@ export default function Results() {
         signal,
       ),
   });
+  const phase = activePhases[campaign.data?.status ?? ''];
   const metrics = [
     { key: 'targeted_users', label: 'Targeted users', note: 'Snapshot at preparation' },
     {
       key: 'provider_accepted_devices',
-      label: 'Accepted by provider',
-      note: 'Not proof of device receipt',
+      label: 'Devices accepted by provider',
+      note: 'Provider acknowledgement only',
     },
     {
       key: 'observed_devices',
-      label: 'Reporting devices',
-      note: 'Only devices that sent a receipt',
+      label: 'Devices reporting receipt',
+      note: 'Based on reports from the recipient app',
     },
     { key: 'opened_users', label: 'Users who opened', note: 'Unique users observed' },
   ];
@@ -128,11 +144,7 @@ export default function Results() {
   return (
     <PageFrame
       title="Delivery results"
-      description={
-        campaign.data?.status === 'DRAFT'
-          ? campaign.data.title
-          : 'Provider acceptance, device reports, and opens are recorded separately.'
-      }
+      description={campaign.data?.title}
       back={
         navigation.fromLogs
           ? navigation.back
@@ -178,13 +190,19 @@ export default function Results() {
         />
       ) : (
         <VStack gap={6}>
-          <Text aria-live="polite">
-            Updated:{' '}
-            {statistics.dataUpdatedAt
-              ? new Date(statistics.dataUpdatedAt).toLocaleTimeString('en-GB')
-              : 'not available'}
-            . Times use your device time zone.
-          </Text>
+          {phase && (
+            <Banner
+              status="info"
+              role="status"
+              title={phase.title}
+              description={phase.description}
+            />
+          )}
+          {statistics.dataUpdatedAt > 0 && (
+            <Text aria-live="polite" type="supporting" color="secondary">
+              Statistics last checked {timestampFormatter.format(statistics.dataUpdatedAt)}
+            </Text>
+          )}
           <Collapsible trigger="A message arrived, but no receipt is shown?" defaultIsOpen={false}>
             <Text>
               Device reports depend on the recipient app. Check its session, API connection, and
@@ -200,12 +218,16 @@ export default function Results() {
           ) : statistics.data?.schema_version !== 1 ||
             !statistics.data.snapshot_complete ||
             statistics.data.counts === null ? (
-            <Banner
-              status="warning"
-              role="status"
-              title="Statistics are incomplete"
-              description="The audience snapshot is unavailable or this campaign uses an earlier format. This does not mean the result is zero."
-            />
+            phase &&
+            statistics.data?.schema_version === 1 &&
+            !statistics.data.snapshot_complete ? null : (
+              <Banner
+                status="warning"
+                role="status"
+                title="Statistics are incomplete"
+                description="The audience snapshot is unavailable or this campaign uses an earlier format. This does not mean the result is zero."
+              />
+            )
           ) : (
             <VStack gap={3}>
               <Grid columns={{ minWidth: 220, max: 4 }} gap={3}>
@@ -252,7 +274,11 @@ export default function Results() {
           ) : items.length === 0 ? (
             <EmptyState
               title={`No ${tab === 'reads' ? 'open' : 'delivery'} records yet`}
-              description="Records appear after data has been processed and received by the backend."
+              description={
+                tab === 'reads'
+                  ? 'Open records appear when the recipient app reports that someone opened the notification.'
+                  : 'Delivery records appear when the campaign is processed for its target devices.'
+              }
             />
           ) : (
             <Table

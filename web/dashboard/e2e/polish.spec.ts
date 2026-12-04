@@ -135,6 +135,7 @@ test('schedule remains locked while pending and unlocks after held acceptance', 
 test('draft results skip delivery requests and refresh into real result states', async ({
   page,
 }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
   await login(page);
   let status = 'DRAFT';
   let resultRequests = 0;
@@ -155,13 +156,28 @@ test('draft results skip delivery requests and refresh into real result states',
     campaign,
   );
   await expect(page.getByText('A message arrived, but no receipt is shown?')).toHaveCount(0);
+  status = 'SCHEDULED';
+  await page.getByRole('button', { name: 'Refresh' }).click();
+  await expect(
+    page.getByRole('status').filter({ hasText: 'Waiting for scheduled delivery' }),
+  ).toBeVisible();
   status = 'QUEUED';
+  await page.getByRole('button', { name: 'Refresh' }).click();
+  await expect(page.getByRole('region', { name: 'Page header' })).toContainText(
+    'Pengingat jadwal layanan',
+  );
+  await expect(page.getByRole('status').filter({ hasText: 'Queued for delivery' })).toBeVisible();
+  await expect(page.getByText('Statistics are incomplete')).toHaveCount(0);
+  await expect(page.getByText(/Statistics last checked/)).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'No delivery records yet' })).toBeVisible();
+  expect(resultRequests).toBeGreaterThanOrEqual(2);
+  status = 'COMPLETED';
   await page.getByRole('button', { name: 'Refresh' }).click();
   await expect(
     page.getByRole('status').filter({ hasText: 'Statistics are incomplete' }),
   ).toBeVisible();
-  await expect(page.getByRole('heading', { name: 'No delivery records yet' })).toBeVisible();
-  expect(resultRequests).toBeGreaterThanOrEqual(2);
+  await expect(page.getByText('Queued for delivery')).toHaveCount(0);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
   await page.getByRole('radio', { name: 'Opens', exact: true }).click();
   await expect(page.getByRole('heading', { name: 'No open records yet' })).toBeVisible();
 });
