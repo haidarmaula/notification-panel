@@ -111,7 +111,10 @@ test('shows the active application and organizes workspace navigation around it'
     'page',
   );
   await expect(sidebar.getByRole('link', { name: 'My account', exact: true })).toHaveCount(0);
-  await sidebar.getByRole('button', { name: 'Collapse Sidebar' }).click();
+  await switcher.hover();
+  const collapse = sidebar.getByRole('button', { name: 'Collapse sidebar', exact: true });
+  await collapse.click();
+  await expect(sidebar.getByRole('button', { name: 'Expand sidebar', exact: true })).toBeVisible();
   await expect(switcher).toBeInViewport({ ratio: 1 });
   await expect(sidebar.getByRole('link', { name: 'Delivery logs', exact: true })).toBeVisible();
   await page.setViewportSize({ width: 320, height: 844 });

@@ -31,11 +31,14 @@ export function useAuthState() {
     staleTime: 0,
   });
   useEffect(() => {
+    let redirecting = false;
     const expire = () => {
-      client.clear();
+      if (redirecting) return;
+      redirecting = true;
       const { pathname, search, hash } = window.location;
       const returnTo = signInDestination(`${pathname}${search}${hash}`);
       const login = returnTo === '/apps' ? '/login' : `/login#${new URLSearchParams({ returnTo })}`;
+      client.clear();
       window.location.replace(login);
     };
     window.addEventListener('hello:session-expired', expire);

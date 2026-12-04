@@ -815,23 +815,26 @@ test('sign-in resumes a protected filtered page and rejects external return URLs
   await expect(page).toHaveURL(destination);
   await expect(page.getByRole('searchbox', { name: 'Search campaigns' })).toHaveValue('jadwal');
 
+  const resumedDestination = `/apps/${app}/campaigns?q=jadwal+layanan&status=DRAFT`;
   await page.route(
-    `**/bff/api/apps/${app}/campaigns?*`,
+    (url) =>
+      url.pathname === `/bff/api/apps/${app}/campaigns` &&
+      url.searchParams.get('q') === 'jadwal layanan',
     async (route) => {
       await page.context().clearCookies();
       await route.fulfill({ status: 401, json: {} });
     },
     { times: 1 },
   );
-  await page.reload();
-  await page.waitForURL(
+  await page.getByRole('searchbox', { name: 'Search campaigns' }).fill('jadwal layanan');
+  await expect(page).toHaveURL(
     (url) =>
       url.pathname === '/login' &&
-      new URLSearchParams(url.hash.slice(1)).get('returnTo') === destination,
+      new URLSearchParams(url.hash.slice(1)).get('returnTo') === resumedDestination,
   );
   await authenticate();
-  await expect(page).toHaveURL(destination);
-  await page.goto('/login#returnTo=https%3A%2F%2Fexample.invalid');
+  await expect(page).toHaveURL(resumedDestination);
+  await page.goto('/login#returnTo=https%3A%2F%2Fexample.invalid', { waitUntil: 'commit' });
   await expect(page).toHaveURL('/apps');
 });
 

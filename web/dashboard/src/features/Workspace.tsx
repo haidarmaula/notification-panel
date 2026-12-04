@@ -150,7 +150,6 @@ export function Workspace() {
         href="/apps"
         variant="secondary"
         width="100%"
-        tooltip={isMobile ? undefined : appName}
         icon={<Icon icon={ArrowsRightLeftIcon} size="sm" />}
       >
         <Text maxLines={1}>{appName ?? 'Applications'}</Text>
