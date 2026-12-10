@@ -213,7 +213,7 @@ export default function Editor() {
       ]);
       setTargetNames((current) => ({
         ...current,
-        [`${kind}:${item.id}`]: item.external_id || item.name || '',
+        [`${kind}:${item.id}`]: [item.name, item.external_id].filter(Boolean).join(' · '),
       }));
       setFieldErrors((current) => ({ ...current, targets: undefined }));
       setDirty(true);

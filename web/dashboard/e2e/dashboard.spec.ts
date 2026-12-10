@@ -583,6 +583,7 @@ test('recipient names survive broadcast toggles, draft editing, and send review'
   await selectionToggle.click();
   const selected = page.getByRole('group', { name: 'Selected recipients' });
   await expect(selected).toContainText('Penerima Uji');
+  await expect(selected).toContainText('fixture-recipient');
   await expect(selected).toContainText('Segmen Uji');
   const broadcast = page.getByLabel('All recipients in this application');
   await broadcast.check();
