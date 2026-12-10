@@ -133,7 +133,7 @@ http {{
     ssl_protocols TLSv1.2 TLSv1.3;
     client_max_body_size 2m;
 {issuer}
-    location ~ ^/api/v1/apps/[0-9a-fA-F-]+/mobile/(?:installations(?:/[0-9a-fA-F-]+/(?:refresh|logout|switch|state))?|notifications/[0-9a-fA-F-]+/receipt)$ {{
+    location ~ ^/api/v1/apps/[0-9a-fA-F-]+/mobile/(?:installations(?:/[0-9a-fA-F-]+/(?:refresh|logout|switch|state))?|notifications/[0-9a-fA-F-]+/receipt|inbox)$ {{
       limit_except POST {{ deny all; }}
 {proxy}
     }}

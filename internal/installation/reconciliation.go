@@ -14,20 +14,30 @@ import (
 type StateSnapshot struct {
 	State
 	HasActiveBinding bool
+	OwnsInstallation bool
 }
 
 // ReadState permits reconciliation after logout using retained proof. A current
 // owner belonging to another account remains hidden from the authenticated user.
 func (s *Lifecycle) ReadState(ctx context.Context, actor Principal, id pgtype.UUID, proof string) (StateSnapshot, error) {
-	return s.readState(ctx, actor, nil, id, proof)
+	return s.readState(ctx, actor, nil, id, proof, false)
 }
 
 // ReadSessionState rechecks the bearer identity before returning installation state.
 func (s *Lifecycle) ReadSessionState(ctx context.Context, session MobileSession, id pgtype.UUID, proof string) (StateSnapshot, error) {
-	return s.readState(ctx, session.Principal(), &session, id, proof)
+	return s.readState(ctx, session.Principal(), &session, id, proof, false)
 }
 
-func (s *Lifecycle) readState(ctx context.Context, actor Principal, session *MobileSession, id pgtype.UUID, proof string) (StateSnapshot, error) {
+// ReadSwitchState gives an attested device with installation proof the version
+// needed to retry a switch. The current owner's identity stays on the server.
+func (s *Lifecycle) ReadSwitchState(ctx context.Context, session MobileSession, id pgtype.UUID, proof string) (StateSnapshot, error) {
+	if !session.appCheckVerified {
+		return StateSnapshot{}, ErrMobileOrigin
+	}
+	return s.readState(ctx, session.Principal(), &session, id, proof, true)
+}
+
+func (s *Lifecycle) readState(ctx context.Context, actor Principal, session *MobileSession, id pgtype.UUID, proof string, allowSwitch bool) (StateSnapshot, error) {
 	var result StateSnapshot
 	err := s.write(ctx, session, func(ctx context.Context, q *sqlc.Queries) error {
 		if err := requireLifecycleActor(ctx, q, actor, session); err != nil {
@@ -45,14 +55,21 @@ func (s *Lifecycle) readState(ctx context.Context, actor Principal, session *Mob
 				return err
 			}
 		}
-		if !VerifyProof(proof, row.ProofVerifier) || (row.OwnerUserID.Valid && row.OwnerUserID.Int64 != actor.UserID) {
+		if !VerifyProof(proof, row.ProofVerifier) {
 			return ErrNotFound
+		}
+		if row.OwnerUserID.Valid && row.OwnerUserID.Int64 != actor.UserID {
+			if !allowSwitch {
+				return ErrNotFound
+			}
+			result.State = installationState(row)
+			return nil
 		}
 		_, err = q.LockActiveInstallationBinding(ctx, sqlc.LockActiveInstallationBindingParams{ApplicationID: actor.ApplicationID, InstallationID: row.ID})
 		if err != nil && !errors.Is(err, pgx.ErrNoRows) {
 			return err
 		}
-		result = StateSnapshot{State: installationState(row), HasActiveBinding: err == nil}
+		result = StateSnapshot{State: installationState(row), HasActiveBinding: err == nil, OwnsInstallation: row.OwnerUserID.Valid}
 		return nil
 	})
 	if err != nil {

@@ -51,6 +51,20 @@ func (q *Queries) AdvanceMobileInstallation(ctx context.Context, arg AdvanceMobi
 	return i, err
 }
 
+const approveKaiappsStagingRoute = `-- name: ApproveKaiappsStagingRoute :exec
+SELECT approve_kaiapps_staging_route($1::bigint,$2::bigint)
+`
+
+type ApproveKaiappsStagingRouteParams struct {
+	ApplicationID int64 `db:"application_id"`
+	BindingID     int64 `db:"binding_id"`
+}
+
+func (q *Queries) ApproveKaiappsStagingRoute(ctx context.Context, arg ApproveKaiappsStagingRouteParams) error {
+	_, err := q.db.Exec(ctx, approveKaiappsStagingRoute, arg.ApplicationID, arg.BindingID)
+	return err
+}
+
 const createMobileInstallation = `-- name: CreateMobileInstallation :one
 INSERT INTO mobile_installations(application_id, owner_user_id, proof_verifier)
 VALUES($1::bigint, $2::bigint, $3)

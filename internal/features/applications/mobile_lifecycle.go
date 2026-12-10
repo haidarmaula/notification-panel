@@ -19,6 +19,7 @@ type mobileLifecycle struct{ runtime *installation.Runtime }
 // logout routes served by the installation runtime.
 func RegisterMobileLifecycle(mux *http.ServeMux, runtime *installation.Runtime) {
 	h := mobileLifecycle{runtime: runtime}
+	mux.HandleFunc("POST /api/v1/apps/{app_id}/mobile/inbox", h.inbox)
 	mux.HandleFunc("POST /api/v1/apps/{app_id}/mobile/installations", h.serve)
 	mux.HandleFunc("POST /api/v1/apps/{app_id}/mobile/installations/{installation_id}/refresh", h.serve)
 	mux.HandleFunc("POST /api/v1/apps/{app_id}/mobile/installations/{installation_id}/logout", h.serve)
@@ -105,6 +106,9 @@ func (h mobileLifecycle) serve(w http.ResponseWriter, r *http.Request) {
 		fields = []string{"platform", "address_type", "address", "origin"}
 	case stateRead:
 		fields = []string{"proof"}
+		if h.runtime.RequiresAppCheck(id) {
+			fields = append(fields, "platform")
+		}
 	case strings.HasSuffix(r.Pattern, "/logout"):
 		operation = installation.Logout
 		fields = []string{"proof", "version"}
@@ -125,7 +129,7 @@ func (h mobileLifecycle) serve(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	if enroll {
-		session, err := h.runtime.Authority.AuthenticateEnrollmentSession(r.Context(), id, credential, input.Origin)
+		session, err := h.authenticateBinding(r, id, credential, input, true)
 		if err != nil {
 			mobileError(w, err)
 			return
@@ -136,6 +140,23 @@ func (h mobileLifecycle) serve(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		response.JSON(w, http.StatusCreated, mobileState(result.State, result.Proof), "success")
+		return
+	}
+	if stateRead && input.Platform != "" {
+		session, err := h.authenticateBinding(r, id, credential, input, false)
+		if err != nil {
+			mobileError(w, err)
+			return
+		}
+		snapshot, err := h.runtime.Lifecycle.ReadSwitchState(r.Context(), session, installationID, input.Proof)
+		if err != nil {
+			mobileError(w, err)
+			return
+		}
+		response.JSON(w, http.StatusOK, struct {
+			mobileLifecycleView
+			OwnsInstallation bool `json:"owns_installation"`
+		}{mobileState(snapshot.State, ""), snapshot.OwnsInstallation}, "success")
 		return
 	}
 	if stateRead {
@@ -160,7 +181,12 @@ func (h mobileLifecycle) serve(w http.ResponseWriter, r *http.Request) {
 		badBody(w)
 		return
 	}
-	session, err := h.runtime.Authority.AuthenticateSession(r.Context(), id, credential)
+	var session installation.MobileSession
+	if operation == installation.Logout {
+		session, err = h.runtime.Authority.AuthenticateSession(r.Context(), id, credential)
+	} else {
+		session, err = h.authenticateBinding(r, id, credential, input, false)
+	}
 	if err != nil {
 		mobileError(w, err)
 		return
@@ -172,4 +198,18 @@ func (h mobileLifecycle) serve(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	response.JSON(w, http.StatusOK, mobileState(state, ""), "success")
+}
+
+func (h mobileLifecycle) authenticateBinding(r *http.Request, id pgtype.UUID, credential string, input mobileLifecycleInput, enroll bool) (installation.MobileSession, error) {
+	if h.runtime.RequiresAppCheck(id) {
+		values := r.Header.Values("X-Firebase-AppCheck")
+		if len(values) != 1 || input.Origin != "" {
+			return installation.MobileSession{}, installation.ErrMobileOrigin
+		}
+		return h.runtime.Authority.AuthenticateAppCheckSession(r.Context(), id, credential, values[0], input.Platform)
+	}
+	if enroll {
+		return h.runtime.Authority.AuthenticateEnrollmentSession(r.Context(), id, credential, input.Origin)
+	}
+	return h.runtime.Authority.AuthenticateSession(r.Context(), id, credential)
 }

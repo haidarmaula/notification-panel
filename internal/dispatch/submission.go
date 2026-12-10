@@ -129,12 +129,13 @@ func (s *Submitter) SubmitReserved(ctx context.Context, reservation *AttemptRese
 		return nil, err
 	}
 	request := pushpayload.Request{
-		Scope:      reservation.material.Scope,
-		Capability: capability,
-		Deadline:   prepared.campaign.DeadlineAt.Time,
-		Title:      prepared.campaign.Title,
-		Body:       prepared.campaign.Body,
-		Data:       data,
+		Scope:         reservation.material.Scope,
+		Capability:    capability,
+		Deadline:      prepared.campaign.DeadlineAt.Time,
+		PrivateSignal: prepared.campaign.PrivateSignal,
+		Title:         prepared.campaign.Title,
+		Body:          prepared.campaign.Body,
+		Data:          data,
 		Destination: pushpayload.Destination{
 			ApplicationID:  reservation.lease.application,
 			BindingID:      reservation.bindingID,
@@ -274,7 +275,7 @@ func (s *Execution) loadSubmission(parent context.Context, r *AttemptReservation
 
 func (s submissionSnapshot) same(other submissionSnapshot) bool {
 	a, b := s.binding, other.binding
-	campaignSame := s.campaign.Title == other.campaign.Title && s.campaign.Body == other.campaign.Body &&
+	campaignSame := s.campaign.PrivateSignal == other.campaign.PrivateSignal && s.campaign.Title == other.campaign.Title && s.campaign.Body == other.campaign.Body &&
 		bytes.Equal(s.campaign.Payload, other.campaign.Payload) &&
 		s.campaign.DeadlineAt.Valid == other.campaign.DeadlineAt.Valid && s.campaign.DeadlineAt.Time.Equal(other.campaign.DeadlineAt.Time)
 	bindingSame := a.ProviderNamespace == b.ProviderNamespace && a.ProviderRouteKey == b.ProviderRouteKey &&

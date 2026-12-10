@@ -89,11 +89,15 @@ INSERT INTO server_grant_spec VALUES
 ('notification_receipt_metadata','SELECT',NULL),
 ('notification_receipt_metadata','INSERT','application_id,delivery_id,version,key_id,environment,expires_unix'),
 ('notification_receipt_metadata','UPDATE','delivery_id'),
+('kaiapps_staging_push','SELECT','application_id,cohort_id,origin_epoch,source_epoch'),
 ('current_binding_routes','SELECT','application_id,binding_id,revision,destination,origin_epoch,source_epoch,resume_from,cohort_id'),
 ('notification_update_outbox','INSERT','event_id,application_id,notification_id,delivery_id,delivery_version,origin_epoch,source_epoch,payload,occurred_at');
 -- Optional setup endpoints need metadata rights only, never current-config,
 -- lifecycle, verifier evidence or dispatch-release authority.
 INSERT INTO server_grant_spec VALUES
+('application_issuer_candidates','SELECT',NULL),
+('application_issuer_candidates','INSERT','application_id,verification_key,origin_key,expected_setup_revision'),
+('application_issuer_candidates','UPDATE','id,verification_key,origin_key,expected_setup_revision,requested_by,queued_at,canceled_at,mobile_signature,origin_signature'),
 ('application_onboarding','SELECT',NULL),
 ('application_onboarding','UPDATE','revision,environment,enrollment_profile_id,enrollment_platforms,candidate_configuration_id,updated_at'),
 ('application_provider_configurations','SELECT',NULL),
@@ -195,7 +199,9 @@ BEGIN
     END LOOP;
     IF EXISTS(
         SELECT FROM pg_proc f WHERE f.pronamespace='public'::regnamespace AND f.prosecdef
-          AND (f.oid IS DISTINCT FROM to_regprocedure('public.supersede_unusable_onboarding_release(bigint,text)')::oid
+          AND ((f.oid IS DISTINCT FROM to_regprocedure('public.supersede_unusable_onboarding_release(bigint,text)')::oid
+                AND f.oid IS DISTINCT FROM to_regprocedure('public.approve_kaiapps_staging_route(bigint,bigint)')::oid
+                AND f.oid IS DISTINCT FROM to_regprocedure('public.provision_kaiapps_identity(bigint,text,text,text,timestamptz)')::oid)
                OR has_function_privilege(r.oid,f.oid,'EXECUTE WITH GRANT OPTION') OR EXISTS(
                    SELECT FROM pg_auth_members m WHERE m.roleid=r.oid AND has_function_privilege(m.member,f.oid,'EXECUTE WITH GRANT OPTION')))
           AND (has_function_privilege(r.oid,f.oid,'EXECUTE') OR EXISTS(
@@ -214,6 +220,12 @@ BEGIN
     END LOOP;
     EXECUTE format('GRANT CONNECT ON DATABASE %I TO %I',current_database(),server_role);
     EXECUTE format('GRANT USAGE ON SCHEMA public TO %I',server_role);
+    IF to_regprocedure('public.provision_kaiapps_identity(bigint,text,text,text,timestamptz)') IS NOT NULL THEN
+        GRANT EXECUTE ON FUNCTION public.provision_kaiapps_identity(bigint,text,text,text,timestamptz) TO hello_server;
+    END IF;
+    IF to_regprocedure('public.approve_kaiapps_staging_route(bigint,bigint)') IS NOT NULL THEN
+        GRANT EXECUTE ON FUNCTION public.approve_kaiapps_staging_route(bigint,bigint) TO hello_server;
+    END IF;
     IF to_regprocedure('public.supersede_unusable_onboarding_release(bigint,text)') IS NOT NULL THEN
         GRANT EXECUTE ON FUNCTION public.supersede_unusable_onboarding_release(bigint,text) TO hello_server;
     END IF;

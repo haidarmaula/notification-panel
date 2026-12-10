@@ -53,3 +53,7 @@ RETURNING *;
 -- name: TouchMobileInstallation :exec
 UPDATE mobile_installations SET last_seen_at = now()
 WHERE application_id = sqlc.arg(application_id)::bigint AND id = sqlc.arg(id)::bigint;
+
+
+-- name: ApproveKaiappsStagingRoute :exec
+SELECT approve_kaiapps_staging_route(sqlc.arg(application_id)::bigint,sqlc.arg(binding_id)::bigint);

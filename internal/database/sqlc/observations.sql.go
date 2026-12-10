@@ -205,7 +205,10 @@ const lockReceiptIdentity = `-- name: LockReceiptIdentity :one
 SELECT user_id FROM mobile_identities
 WHERE application_id=$1::bigint AND identity_namespace=$2
     AND subject=$3 AND user_id=$4::bigint
-    AND clock_timestamp()<$5::timestamptz
+    AND ($5::text IS NULL OR EXISTS (
+        SELECT 1 FROM users u WHERE (u.application_id,u.id)=(mobile_identities.application_id,mobile_identities.user_id)
+          AND u.external_id=$5::text))
+    AND clock_timestamp()<$6::timestamptz
 FOR SHARE
 `
 
@@ -214,6 +217,7 @@ type LockReceiptIdentityParams struct {
 	IdentityNamespace string             `db:"identity_namespace"`
 	Subject           string             `db:"subject"`
 	UserID            int64              `db:"user_id"`
+	ExternalID        pgtype.Text        `db:"external_id"`
 	SessionExpiresAt  pgtype.Timestamptz `db:"session_expires_at"`
 }
 
@@ -223,6 +227,7 @@ func (q *Queries) LockReceiptIdentity(ctx context.Context, arg LockReceiptIdenti
 		arg.IdentityNamespace,
 		arg.Subject,
 		arg.UserID,
+		arg.ExternalID,
 		arg.SessionExpiresAt,
 	)
 	var user_id int64

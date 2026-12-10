@@ -81,3 +81,38 @@ Successful enrollment or refresh records the current binding. Dispatch also
 requires the operator-approved route for that binding generation. An account
 transfer or address replacement needs a fresh route decision. Mobile clients
 cannot grant that permission. [Binding cutover procedure](../runbooks/binding-route-cutover.md)
+
+## Kaiapps staging App Check and inbox
+
+The Kaiapps staging project may opt in with `kaiapps_wjx: true`. That policy
+requires a signed string `wjx` containing the canonical KAI username. A valid
+App Check request can create a new user and link the stable JWT `sub` to that
+username. Hello stores the submitted canonical username as `external_id`.
+Existing identities must match the signed username. An inactive or conflicting
+account returns HTTP 401.
+
+For a project with `app_check` configured, send `X-Firebase-AppCheck`
+with enrollment, refresh and switch. The server checks the configured Firebase
+project and the app ID for the requested platform. Enrollment JSON carries
+`platform`, `address_type` and `address`. Keep the JWT and installation proof
+requirements for subsequent operations. A version conflict during switch
+can be reconciled at `/{installation_id}/state` with the installation proof,
+`platform` and App Check. This returns the version, owner epoch and
+`owns_installation` for the authenticated user.
+
+`POST /api/v1/apps/{app_id}/mobile/inbox` accepts a mobile Bearer JWT and
+JSON. An empty object lists the latest 50 private messages in descending
+notification ID order. Pass the last returned ID as the decimal string
+`before` to fetch older items. An FCM private signal can be resolved by
+passing `delivery_id`, `installation_id` and `owner_epoch` together.
+Signal resolution returns 404 when the authenticated user and current
+installation ownership do not match the committed recipient. Successful
+responses return an array of `id`, `title`, and `body` objects in the existing
+envelope with `Cache-Control: no-store`.
+
+Private FCM messages carry `private_signal=1`, the installation ID,
+and existing delivery and receipt identifiers. APNs carries a background
+signal. A KAI account can read its private messages in the inbox even if
+the phone does not process the background signal.
+
+[Kaiapps staging rollout](../runbooks/kaiapps-staging-push.md)

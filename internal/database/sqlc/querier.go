@@ -18,6 +18,7 @@ type Querier interface {
 	AdvanceInvalidatedInstallation(ctx context.Context, arg AdvanceInvalidatedInstallationParams) (int64, error)
 	AdvanceMobileInstallation(ctx context.Context, arg AdvanceMobileInstallationParams) (MobileInstallation, error)
 	ApplyDeliveryObservation(ctx context.Context, arg ApplyDeliveryObservationParams) (NotificationDeliveryIntent, error)
+	ApproveKaiappsStagingRoute(ctx context.Context, arg ApproveKaiappsStagingRouteParams) error
 	CampaignAcceptanceReady(ctx context.Context, arg CampaignAcceptanceReadyParams) (bool, error)
 	CampaignHasProtectedChildren(ctx context.Context, arg CampaignHasProtectedChildrenParams) (bool, error)
 	CheckScopedObservedRead(ctx context.Context, arg CheckScopedObservedReadParams) (bool, error)
@@ -291,6 +292,7 @@ type Querier interface {
 	GetExecutionProviderRoute(ctx context.Context, arg GetExecutionProviderRouteParams) (GetExecutionProviderRouteRow, error)
 	GetFrozenReceiptMetadata(ctx context.Context, arg GetFrozenReceiptMetadataParams) (GetFrozenReceiptMetadataRow, error)
 	GetLastApplicationOnboardingOperation(ctx context.Context, applicationID int64) (ApplicationOnboardingOperation, error)
+	GetMobileInboxSignal(ctx context.Context, arg GetMobileInboxSignalParams) (GetMobileInboxSignalRow, error)
 	// ==========================================
 	// GET
 	// ==========================================
@@ -388,6 +390,7 @@ type Querier interface {
 	ListGrantedApplications(ctx context.Context, arg ListGrantedApplicationsParams) (ListGrantedApplicationsRow, error)
 	// One snapshot for both total and page, including an empty/out-of-range page.
 	ListManagedApplications(ctx context.Context, arg ListManagedApplicationsParams) (ListManagedApplicationsRow, error)
+	ListMobileInbox(ctx context.Context, arg ListMobileInboxParams) ([]ListMobileInboxRow, error)
 	// ==========================================
 	// LIST
 	// ==========================================
@@ -524,6 +527,7 @@ type Querier interface {
 	MarkNotificationSent(ctx context.Context, id int64) error
 	OpenStaffSession(ctx context.Context, arg OpenStaffSessionParams) (int64, error)
 	PromoteScopedCampaign(ctx context.Context, arg PromoteScopedCampaignParams) (PromoteScopedCampaignRow, error)
+	ProvisionKaiappsIdentity(ctx context.Context, arg ProvisionKaiappsIdentityParams) (int64, error)
 	QueueScopedCampaign(ctx context.Context, arg QueueScopedCampaignParams) (QueueScopedCampaignRow, error)
 	RecordObservationFact(ctx context.Context, arg RecordObservationFactParams) (int64, error)
 	RecordObservedRead(ctx context.Context, arg RecordObservedReadParams) (int64, error)

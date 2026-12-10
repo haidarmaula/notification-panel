@@ -17,8 +17,10 @@ type MobileSession struct {
 	actor              Principal
 	project            pgtype.UUID
 	namespace, subject string
+	externalID         pgtype.Text
 	expires            time.Time
 	enrollmentVerified bool
+	appCheckVerified   bool
 }
 
 // Principal returns the identity resolved at bearer authentication.
@@ -26,13 +28,21 @@ func (s MobileSession) Principal() Principal { return s.actor }
 
 // AuthenticateSession verifies the configured bearer and resolves its current project user.
 func (a *MobileAuthority) AuthenticateSession(ctx context.Context, project pgtype.UUID, credential string) (MobileSession, error) {
-	return a.authenticate(ctx, project, credential, nil)
+	return a.authenticate(ctx, project, credential, nil, "")
 }
 
 // AuthenticateEnrollmentSession also verifies origin evidence for this bearer.
 // A consumed origin assertion may require replacement if enrollment later fails.
 func (a *MobileAuthority) AuthenticateEnrollmentSession(ctx context.Context, project pgtype.UUID, credential, evidence string) (MobileSession, error) {
-	return a.authenticate(ctx, project, credential, &evidence)
+	return a.authenticate(ctx, project, credential, &evidence, "")
+}
+
+// AuthenticateAppCheckSession verifies a bearer and its platform-specific app attestation.
+func (a *MobileAuthority) AuthenticateAppCheckSession(ctx context.Context, project pgtype.UUID, credential, evidence, platform string) (MobileSession, error) {
+	if _, ok := a.policies[project].Origin.(*firebaseAppCheck); !ok {
+		return MobileSession{}, ErrMobileOrigin
+	}
+	return a.authenticate(ctx, project, credential, &evidence, platform)
 }
 
 // LockIdentity rechecks the subject mapping and expiry against database time.
@@ -42,7 +52,7 @@ func (s MobileSession) LockIdentity(ctx context.Context, q *sqlc.Queries, projec
 		return ErrMobileCredential
 	}
 	_, err := q.LockReceiptIdentity(ctx, sqlc.LockReceiptIdentityParams{ApplicationID: s.actor.ApplicationID, UserID: s.actor.UserID,
-		IdentityNamespace: s.namespace, Subject: s.subject, SessionExpiresAt: pgtype.Timestamptz{Time: s.expires, Valid: true}})
+		IdentityNamespace: s.namespace, Subject: s.subject, ExternalID: s.externalID, SessionExpiresAt: pgtype.Timestamptz{Time: s.expires, Valid: true}})
 	if errors.Is(err, pgx.ErrNoRows) {
 		return ErrMobileCredential
 	}

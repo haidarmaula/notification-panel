@@ -213,7 +213,7 @@ export default function Editor() {
       ]);
       setTargetNames((current) => ({
         ...current,
-        [`${kind}:${item.id}`]: item.name || item.external_id || '',
+        [`${kind}:${item.id}`]: item.external_id || item.name || '',
       }));
       setFieldErrors((current) => ({ ...current, targets: undefined }));
       setDirty(true);
@@ -557,6 +557,9 @@ export default function Editor() {
                                   >
                                     <Text>
                                       {name && `${name} `}
+                                      {item.name && item.external_id && (
+                                        <Text color="secondary">{item.external_id} · </Text>
+                                      )}
                                       <Text color="secondary">#{item.id}</Text>
                                     </Text>
                                     <Button

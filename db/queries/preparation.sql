@@ -19,6 +19,12 @@ WHERE application_id=sqlc.arg(application_id)::bigint AND id=sqlc.arg(notificati
 -- name: InsertPreparationIntents :one
 WITH targets AS MATERIALIZED (
     SELECT * FROM notification_targets WHERE notification_id=sqlc.arg(notification_id)::bigint
+), staging_broadcast AS (
+    SELECT EXISTS(SELECT 1 FROM targets WHERE target_type='BROADCAST')
+        AND EXISTS(SELECT 1 FROM kaiapps_staging_push k JOIN notification_runtime r
+            ON r.singleton AND (r.origin_epoch,r.source_epoch)=(k.origin_epoch,k.source_epoch)
+            WHERE k.application_id=sqlc.arg(application_id)::bigint
+            AND (sqlc.narg(pilot_cohort)::uuid IS NULL OR k.cohort_id=sqlc.narg(pilot_cohort)::uuid)) AS enabled
 ), resolved AS MATERIALIZED (
     SELECT u.id,u.status FROM users u WHERE u.application_id=sqlc.arg(application_id)::bigint
       AND EXISTS(SELECT 1 FROM targets t WHERE t.application_id=u.application_id AND
@@ -27,6 +33,11 @@ WITH targets AS MATERIALIZED (
             WHERE sm.application_id=u.application_id AND sm.segment_id=t.segment_id AND sm.user_id=u.id))))
 ), eligible AS MATERIALIZED (
     SELECT id FROM resolved WHERE status='ACTIVE'
+        AND (NOT (SELECT enabled FROM staging_broadcast) OR EXISTS (
+            SELECT 1 FROM installation_bindings b JOIN mobile_installations i
+                ON (i.application_id,i.id,i.owner_user_id,i.owner_epoch)=(b.application_id,b.installation_id,b.owner_user_id,b.owner_epoch)
+            WHERE b.application_id=sqlc.arg(application_id)::bigint AND b.owner_user_id=resolved.id
+              AND b.retired_at IS NULL))
 ), bindings AS MATERIALIZED (
     SELECT b.application_id,b.id,b.installation_id,b.owner_user_id,b.owner_epoch,
         CASE WHEN r.destination='FCM_ACTIVE' AND (r.origin_epoch,r.source_epoch)=(runtime.origin_epoch,runtime.source_epoch) AND (sqlc.narg(pilot_cohort)::uuid IS NULL OR r.cohort_id=sqlc.narg(pilot_cohort)::uuid) THEN r.revision END AS route_revision
@@ -51,12 +62,12 @@ WITH targets AS MATERIALIZED (
               OR (target_type='SEGMENT' AND user_id IS NULL AND segment_id IS NOT NULL AND upload_batch_id IS NULL)
               OR (target_type='INDIVIDUAL' AND user_id IS NOT NULL AND segment_id IS NULL AND upload_batch_id IS NULL))))::boolean AS supported,
       ((sqlc.narg(pilot_cohort)::uuid IS NULL OR (EXISTS(SELECT 1 FROM eligible)
-          AND NOT EXISTS(SELECT 1 FROM targets WHERE target_type='BROADCAST')))
+          AND ((SELECT enabled FROM staging_broadcast) OR NOT EXISTS(SELECT 1 FROM targets WHERE target_type='BROADCAST'))))
        AND NOT EXISTS(SELECT 1 FROM bindings WHERE route_revision IS NULL)
        -- Bindings were scoped to eligible users. Equality of the distinct
        -- owner count proves coverage without rescanning bindings per user.
        AND (SELECT count(DISTINCT owner_user_id) FROM bindings)=(SELECT count(*) FROM eligible)
-       AND NOT EXISTS(SELECT 1 FROM eligible e JOIN device_tokens d ON d.user_id=e.id WHERE d.is_active))::boolean AS covered
+       AND ((SELECT enabled FROM staging_broadcast) OR NOT EXISTS(SELECT 1 FROM eligible e JOIN device_tokens d ON d.user_id=e.id WHERE d.is_active)))::boolean AS covered
 ), inserted AS (
     INSERT INTO notification_delivery_intents(application_id,notification_id,installation_id,binding_id,owner_user_id,owner_epoch,audience_route_revision)
     SELECT b.application_id,sqlc.arg(notification_id)::bigint,b.installation_id,b.id,b.owner_user_id,b.owner_epoch,b.route_revision

@@ -7,7 +7,36 @@ package sqlc
 
 import (
 	"context"
+
+	"github.com/jackc/pgx/v5/pgtype"
 )
+
+const provisionKaiappsIdentity = `-- name: ProvisionKaiappsIdentity :one
+SELECT result.user_id::bigint FROM provision_kaiapps_identity($1::bigint,$2::text,
+    $3::text,$4::text,$5::timestamptz) AS result(user_id)
+WHERE result.user_id IS NOT NULL
+`
+
+type ProvisionKaiappsIdentityParams struct {
+	ApplicationID     int64              `db:"application_id"`
+	IdentityNamespace string             `db:"identity_namespace"`
+	Subject           string             `db:"subject"`
+	ExternalID        string             `db:"external_id"`
+	SessionExpiresAt  pgtype.Timestamptz `db:"session_expires_at"`
+}
+
+func (q *Queries) ProvisionKaiappsIdentity(ctx context.Context, arg ProvisionKaiappsIdentityParams) (int64, error) {
+	row := q.db.QueryRow(ctx, provisionKaiappsIdentity,
+		arg.ApplicationID,
+		arg.IdentityNamespace,
+		arg.Subject,
+		arg.ExternalID,
+		arg.SessionExpiresAt,
+	)
+	var result_user_id int64
+	err := row.Scan(&result_user_id)
+	return result_user_id, err
+}
 
 const resolveMobileIdentity = `-- name: ResolveMobileIdentity :one
 SELECT u.id
@@ -17,16 +46,23 @@ WHERE m.application_id = $1::bigint
   AND m.identity_namespace = $2
   AND m.subject = $3
   AND u.status = 'ACTIVE'
+  AND ($4::text IS NULL OR u.external_id=$4::text)
 `
 
 type ResolveMobileIdentityParams struct {
-	ApplicationID     int64  `db:"application_id"`
-	IdentityNamespace string `db:"identity_namespace"`
-	Subject           string `db:"subject"`
+	ApplicationID     int64       `db:"application_id"`
+	IdentityNamespace string      `db:"identity_namespace"`
+	Subject           string      `db:"subject"`
+	ExternalID        pgtype.Text `db:"external_id"`
 }
 
 func (q *Queries) ResolveMobileIdentity(ctx context.Context, arg ResolveMobileIdentityParams) (int64, error) {
-	row := q.db.QueryRow(ctx, resolveMobileIdentity, arg.ApplicationID, arg.IdentityNamespace, arg.Subject)
+	row := q.db.QueryRow(ctx, resolveMobileIdentity,
+		arg.ApplicationID,
+		arg.IdentityNamespace,
+		arg.Subject,
+		arg.ExternalID,
+	)
 	var id int64
 	err := row.Scan(&id)
 	return id, err

@@ -187,3 +187,27 @@ func TestBuilderPinsConfigurationAndRejectsInvalidRoutes(t *testing.T) {
 		t.Fatal("serialized target contract changed")
 	}
 }
+
+func TestPrivateSignalNeverCarriesNotificationContent(t *testing.T) {
+	for _, platform := range []string{"ANDROID", "IOS"} {
+		t.Run(platform, func(t *testing.T) {
+			builder, request, now := fixture(t, platform, installation.FCMRegistrationToken)
+			request.PrivateSignal = true
+			request.Data["private_value"] = "must not reach FCM"
+			message, err := builder.Build(now, request)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if message.Notification != nil || message.Data["private_signal"] != "1" ||
+				message.Data["installation_id"] != request.Scope.InstallationID.String() ||
+				message.Data["owner_epoch"] != "7" || message.Data["private_value"] != "" || message.Data["screen"] != "" {
+				t.Fatal("private push must carry only scoped signal fields")
+			}
+			if platform == "IOS" && (message.APNS.Headers["apns-push-type"] != "background" ||
+				message.APNS.Headers["apns-priority"] != "5" || !message.APNS.Payload.Aps.ContentAvailable ||
+				message.APNS.Payload.Aps.Sound != "" || message.APNS.Payload.Aps.Badge != nil || message.APNS.Payload.Aps.Alert != nil) {
+				t.Fatal("iOS private signal must be silent at the provider")
+			}
+		})
+	}
+}

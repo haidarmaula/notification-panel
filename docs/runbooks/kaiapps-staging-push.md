@@ -1,0 +1,73 @@
+# Kaiapps staging push
+
+The Kaiapps preview exchanges the KAI login token at
+`POST /hello/session` with `enrollment: false`. Keep the signed mobile
+JWT issuer, audience, purpose, namespace, and verification key in the
+Hello application's protected mobile policy. The preview sends FCM tokens and
+Firebase App Check directly to Hello.
+
+## Prepare the staging scope
+
+1. Confirm the signed Hello token from KAI staging carries its stable account ID
+   in `sub` and the canonical login username as a string in `wjx`. Set
+   `"kaiapps_wjx": true` for the Kaiapps staging project in Hello's protected
+   mobile policy alongside App Check. After a valid attestation, Hello creates
+   the first identity mapping from those signed claims and uses `wjx` as
+   `external_id`. Resolve existing username conflicts or renames through a
+   reviewed mapping change before enabling affected accounts.
+2. Compare the live application's public verification key against the key used
+   by the KAI session signer. Rotate the protected policy through the existing
+   issuer cutover if the keys differ. Apply migration 66 and the updated
+   server and daemon grants. Keep dispatch
+   held for rollout and use the existing backup, restore, and schema checks
+   before signing the staging release. [Staging CD](../../deploy/staging/CD.md)
+3. Use the same staging Firebase project for FCM and App Check. Register the
+   Android release signing identity for Play Integrity and configure the
+   iOS application for DeviceCheck and APNs. Add `app_check` to the existing
+   Hello project policy. The keys below are JSON fields and the values are
+   placeholders for the approved Firebase project and application IDs.
+
+   ```json
+   {
+     "project_number": "<Firebase project number>",
+     "android_app_id": "<Firebase Android app ID>",
+     "ios_app_id": "<Firebase iOS app ID>"
+   }
+   ```
+
+4. As schema owner, record one `kaiapps_staging_push` row for the active
+   Kaiapps application's internal `application_id`. Use the approved
+   dispatch cohort, current `notification_runtime.origin_epoch` and
+   `source_epoch`, and exact `provider_namespace`, `android_route` and
+   `ios_route` from the protected policy. An attested binding receives a
+   route only when those values match. Install the reviewed policy and
+   expose `POST /api/v1/apps/{app_id}/mobile/inbox` through the mobile
+   gateway alongside the installation endpoints.
+5. Set `EXPO_PUBLIC_HELLO_API_URL` in the Kaiapps EAS preview environment
+   to the approved public Hello HTTPS origin. Supply
+   `HELLO_ANDROID_FIREBASE_JSON` and `HELLO_IOS_FIREBASE_PLIST` as file
+   variables from that same staging project. Verify App Check and the incoming
+   JWT against Hello with an account whose imported username is known.
+6. Use the existing protected procedure to release staging dispatch. Keep the
+   scope row during a dispatch hold so queued private messages retain
+   their private classification. Give any targeted notification already submitted
+   as an alert by the previous release time to expire at FCM before testing
+   delayed delivery. A valid attested refresh can authorize a matching existing
+   binding with no route decision. The binding route procedure still governs
+   held or retired routes. [Binding route cutover](binding-route-cutover.md)
+
+## Acceptance on two physical phones
+
+- Sign in as two distinct eligible accounts and allow notifications. Confirm
+  both installations have current bindings and the expected external IDs.
+- Select Broadcast and verify both phones display it. Select one exact
+  external ID and verify only that account displays private content. Repeat
+  with two selected IDs. Search for an unknown ID and verify no send is queued.
+- While Budi is offline, sign out. Restore connectivity and sign in as
+  Andi on that phone. Exercise an old Budi signal and the original-version
+  Budi logout. Confirm no banner, sound, badge, or fallback message and
+  confirm Andi's binding survives.
+- With iOS background delivery unavailable, open Kotak Masuk after signing
+  in as the intended recipient. Confirm only that account can see the
+  prepared private message. Record device, platform, build and observed
+  results for each check.

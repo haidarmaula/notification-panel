@@ -334,6 +334,9 @@ func (q *Queries) LockExecutionInstallation(ctx context.Context, arg LockExecuti
 
 const lockExecutionSubmission = `-- name: LockExecutionSubmission :one
 SELECT n.title,n.body,n.payload,n.deadline_at,
+    (EXISTS (SELECT 1 FROM kaiapps_staging_push k WHERE k.application_id=n.application_id)
+        AND NOT EXISTS (SELECT 1 FROM notification_targets t
+            WHERE (t.application_id,t.notification_id)=(n.application_id,n.id) AND t.target_type='BROADCAST'))::boolean AS private_signal,
     floor(extract(epoch FROM (least(n.lease_until,n.deadline_at)-clock_timestamp()))*1000000)::bigint AS valid_micros
 FROM notification_delivery_intents d JOIN notifications n ON n.application_id=d.application_id AND n.id=d.notification_id
 WHERE d.application_id=$1::bigint AND d.notification_id=$2::bigint
@@ -360,11 +363,12 @@ type LockExecutionSubmissionParams struct {
 }
 
 type LockExecutionSubmissionRow struct {
-	Title       string             `db:"title"`
-	Body        string             `db:"body"`
-	Payload     []byte             `db:"payload"`
-	DeadlineAt  pgtype.Timestamptz `db:"deadline_at"`
-	ValidMicros int64              `db:"valid_micros"`
+	Title         string             `db:"title"`
+	Body          string             `db:"body"`
+	Payload       []byte             `db:"payload"`
+	DeadlineAt    pgtype.Timestamptz `db:"deadline_at"`
+	PrivateSignal bool               `db:"private_signal"`
+	ValidMicros   int64              `db:"valid_micros"`
 }
 
 func (q *Queries) LockExecutionSubmission(ctx context.Context, arg LockExecutionSubmissionParams) (LockExecutionSubmissionRow, error) {
@@ -385,6 +389,7 @@ func (q *Queries) LockExecutionSubmission(ctx context.Context, arg LockExecution
 		&i.Body,
 		&i.Payload,
 		&i.DeadlineAt,
+		&i.PrivateSignal,
 		&i.ValidMicros,
 	)
 	return i, err

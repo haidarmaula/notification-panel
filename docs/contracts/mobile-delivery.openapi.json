@@ -11,7 +11,7 @@
         "tags": ["Installations"],
         "summary": "Enroll a device installation",
         "operationId": "enrollInstallation",
-        "description": "Obtain one installation proof. Replace all synthetic credentials in the example with real credentials issued for the test environment.",
+        "description": "Obtain one installation proof. Replace all synthetic credentials in the example with real credentials issued for the test environment. App Check projects require the attestation header and omit origin. Signed-origin projects require origin.",
         "parameters": [
           {
             "name": "app_id",
@@ -21,6 +21,15 @@
               "type": "string",
               "format": "uuid"
             }
+          },
+          {
+            "name": "X-Firebase-AppCheck",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "type": "string"
+            },
+            "description": "Required for App Check projects. Use the Firebase App Check token for the requested platform."
           }
         ],
         "security": [
@@ -122,6 +131,15 @@
               "type": "string",
               "format": "uuid"
             }
+          },
+          {
+            "name": "X-Firebase-AppCheck",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "type": "string"
+            },
+            "description": "Required for App Check projects. Use the Firebase App Check token for the requested platform."
           }
         ],
         "security": [
@@ -321,6 +339,15 @@
               "type": "string",
               "format": "uuid"
             }
+          },
+          {
+            "name": "X-Firebase-AppCheck",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "type": "string"
+            },
+            "description": "Required for App Check projects. Use the Firebase App Check token for the requested platform."
           }
         ],
         "security": [
@@ -403,7 +430,7 @@
         "tags": ["Installations"],
         "summary": "Read authenticated installation state",
         "operationId": "readInstallationState",
-        "description": "Reconcile an uncertain lifecycle response using proof and the current account.",
+        "description": "Reconcile an uncertain lifecycle response using proof and the current account. For an App Check project, include platform and App Check to reconcile a switch. The response reports whether the authenticated user owns the installation.",
         "parameters": [
           {
             "name": "app_id",
@@ -422,6 +449,15 @@
               "type": "string",
               "format": "uuid"
             }
+          },
+          {
+            "name": "X-Firebase-AppCheck",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "type": "string"
+            },
+            "description": "Required when platform is supplied to reconcile a switch in an App Check project."
           }
         ],
         "security": [
@@ -491,6 +527,79 @@
               "example": {
                 "proof": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"
               }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/apps/{app_id}/mobile/inbox": {
+      "post": {
+        "tags": ["Installations"],
+        "summary": "Read account notifications",
+        "operationId": "readMobileInbox",
+        "description": "List prepared private notifications for the authenticated account or resolve a single data-only signal for its current installation epoch. Available on the Kaiapps staging application.",
+        "parameters": [
+          {
+            "name": "app_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "security": [
+          {
+            "MobileBearer": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Private messages visible to the current account.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Inbox"
+                },
+                "example": {
+                  "success": true,
+                  "message": "success",
+                  "data": []
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Error400"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error401"
+          },
+          "404": {
+            "$ref": "#/components/responses/Error404"
+          },
+          "409": {
+            "$ref": "#/components/responses/Error409"
+          },
+          "413": {
+            "$ref": "#/components/responses/Error413"
+          },
+          "415": {
+            "$ref": "#/components/responses/Error415"
+          },
+          "500": {
+            "$ref": "#/components/responses/Error500"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/InboxQuery"
+              },
+              "example": {}
             }
           }
         }
@@ -938,14 +1047,13 @@
           "origin": {
             "type": "string",
             "minLength": 1,
-            "description": "Single-use origin assertion bound to this project and exact mobile JWT."
+            "description": "Broker assertion for signed-origin projects."
           }
         },
         "required": [
           "platform",
           "address_type",
-          "address",
-          "origin"
+          "address"
         ],
         "additionalProperties": false
       },
@@ -1021,6 +1129,14 @@
             "minLength": 1,
             "pattern": "^[A-Za-z0-9_-]{43}$",
             "description": "Opaque installation proof returned once at enrollment. Store in device-protected storage."
+          },
+          "platform": {
+            "type": "string",
+            "enum": [
+              "ANDROID",
+              "IOS"
+            ],
+            "description": "Include only for App Check switch reconciliation."
           }
         },
         "required": [
@@ -1159,15 +1275,29 @@
               },
               "has_active_binding": {
                 "type": "boolean"
+              },
+              "owns_installation": {
+                "type": "boolean"
               }
             },
             "required": [
               "installation_id",
               "version",
-              "owner_epoch",
-              "has_active_binding"
+              "owner_epoch"
             ],
-            "additionalProperties": false
+            "additionalProperties": false,
+            "oneOf": [
+              {
+                "required": [
+                  "has_active_binding"
+                ]
+              },
+              {
+                "required": [
+                  "owns_installation"
+                ]
+              }
+            ]
           }
         },
         "required": [
@@ -1474,6 +1604,85 @@
                 "additionalProperties": false
               }
             ]
+          }
+        },
+        "required": [
+          "success",
+          "message",
+          "data"
+        ],
+        "additionalProperties": false
+      },
+      "InboxQuery": {
+        "oneOf": [
+          {
+            "type": "object",
+            "properties": {
+              "before": {
+                "type": "string",
+                "pattern": "^[1-9][0-9]{0,18}$"
+              }
+            },
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "delivery_id": {
+                "type": "string",
+                "format": "uuid"
+              },
+              "installation_id": {
+                "type": "string",
+                "format": "uuid"
+              },
+              "owner_epoch": {
+                "type": "string",
+                "pattern": "^[1-9][0-9]{0,18}$"
+              }
+            },
+            "required": [
+              "delivery_id",
+              "installation_id",
+              "owner_epoch"
+            ],
+            "additionalProperties": false
+          }
+        ]
+      },
+      "Inbox": {
+        "type": "object",
+        "properties": {
+          "success": {
+            "const": true
+          },
+          "message": {
+            "type": "string"
+          },
+          "data": {
+            "type": "array",
+            "maxItems": 50,
+            "items": {
+              "type": "object",
+              "properties": {
+                "id": {
+                  "type": "string",
+                  "pattern": "^[1-9][0-9]{0,18}$"
+                },
+                "title": {
+                  "type": "string"
+                },
+                "body": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "id",
+                "title",
+                "body"
+              ],
+              "additionalProperties": false
+            }
           }
         },
         "required": [

@@ -4,8 +4,10 @@ import (
 	"context"
 	"crypto/ed25519"
 	"crypto/sha256"
+	"encoding/json"
 	"errors"
 	"strings"
+	"unicode"
 	"unicode/utf8"
 
 	"hello/internal/cryptokey"
@@ -14,6 +16,7 @@ import (
 
 	"github.com/golang-jwt/jwt/v5"
 	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgtype"
 )
 
@@ -30,12 +33,17 @@ type MobileIdentityStore interface {
 	ResolveMobileIdentity(context.Context, sqlc.ResolveMobileIdentityParams) (int64, error)
 }
 
+type kaiappsIdentityStore interface {
+	ProvisionKaiappsIdentity(context.Context, sqlc.ProvisionKaiappsIdentityParams) (int64, error)
+}
+
 // OriginContext binds enrollment evidence to a project, identity and exact mobile JWT.
 type OriginContext struct {
 	ProjectID        pgtype.UUID
 	Namespace        string
 	Subject          string
 	CredentialDigest [sha256.Size]byte
+	platform         string
 }
 
 // OriginVerifier validates deployment-specific evidence for the exact project
@@ -52,6 +60,7 @@ type MobilePolicy struct {
 	Namespace       string
 	VerificationKey ed25519.PublicKey
 	Origin          OriginVerifier
+	KaiappsWJX      bool
 }
 
 // MobileAuthority authenticates project-scoped mobile identities against current database state.
@@ -80,6 +89,14 @@ func NewMobileAuthority(store MobileIdentityStore, policies map[pgtype.UUID]Mobi
 			!cryptokey.StrongEd25519PublicKey(policy.VerificationKey) || policy.Origin == nil {
 			return nil, ErrConfiguration
 		}
+		if policy.KaiappsWJX {
+			if _, ok := store.(kaiappsIdentityStore); !ok {
+				return nil, ErrConfiguration
+			}
+			if _, ok := policy.Origin.(*firebaseAppCheck); !ok || policy.Namespace != "kai-apps-staging-pilot" {
+				return nil, ErrConfiguration
+			}
+		}
 		pairs[pair] = struct{}{}
 		policy.VerificationKey = append(ed25519.PublicKey(nil), policy.VerificationKey...)
 		result.policies[id] = policy
@@ -88,7 +105,8 @@ func NewMobileAuthority(store MobileIdentityStore, policies map[pgtype.UUID]Mobi
 }
 
 type mobileClaims struct {
-	Purpose string `json:"purpose"`
+	Purpose string          `json:"purpose"`
+	WJX     json.RawMessage `json:"wjx"`
 	jwt.RegisteredClaims
 }
 
@@ -107,7 +125,7 @@ func (a *MobileAuthority) AuthenticateEnrollment(ctx context.Context, project pg
 	return session.Principal(), err
 }
 
-func (a *MobileAuthority) authenticate(ctx context.Context, project pgtype.UUID, credential string, evidence *string) (MobileSession, error) {
+func (a *MobileAuthority) authenticate(ctx context.Context, project pgtype.UUID, credential string, evidence *string, platform string) (MobileSession, error) {
 	ctx, cancel := context.WithTimeout(ctx, operationTimeout)
 	defer cancel()
 	policy, ok := a.policies[project]
@@ -135,25 +153,51 @@ func (a *MobileAuthority) authenticate(ctx context.Context, project pgtype.UUID,
 	if app.Status != "ACTIVE" {
 		return MobileSession{}, ErrProjectInactive
 	}
-	userID, err := a.store.ResolveMobileIdentity(ctx, sqlc.ResolveMobileIdentityParams{ApplicationID: app.ID, IdentityNamespace: policy.Namespace, Subject: claims.Subject})
-	if errors.Is(err, pgx.ErrNoRows) {
-		return MobileSession{}, ErrMobileCredential
+	var username pgtype.Text
+	if policy.KaiappsWJX {
+		if err := json.Unmarshal(claims.WJX, &username.String); err != nil || !validIdentityText(username.String) ||
+			strings.TrimSpace(username.String) != username.String || strings.ContainsFunc(username.String, unicode.IsControl) ||
+			utf8.RuneCountInString(username.String) > 100 {
+			return MobileSession{}, ErrMobileCredential
+		}
+		username.Valid = true
 	}
-	if err != nil {
+	identity := sqlc.ResolveMobileIdentityParams{
+		ApplicationID: app.ID, IdentityNamespace: policy.Namespace, Subject: claims.Subject, ExternalID: username,
+	}
+	userID, err := a.store.ResolveMobileIdentity(ctx, identity)
+	mayProvision := username.Valid && evidence != nil && platform != "" && errors.Is(err, pgx.ErrNoRows)
+	if err != nil && !mayProvision {
+		if errors.Is(err, pgx.ErrNoRows) {
+			return MobileSession{}, ErrMobileCredential
+		}
 		return MobileSession{}, err
-	}
-	if userID <= 0 {
-		return MobileSession{}, ErrMobileCredential
 	}
 	if evidence != nil {
 		if len(*evidence) == 0 || len(*evidence) > 16384 {
 			return MobileSession{}, ErrMobileOrigin
 		}
-		binding := OriginContext{ProjectID: project, Namespace: policy.Namespace, Subject: claims.Subject, CredentialDigest: sha256.Sum256([]byte(credential))}
+		binding := OriginContext{ProjectID: project, Namespace: policy.Namespace, Subject: claims.Subject, CredentialDigest: sha256.Sum256([]byte(credential)), platform: platform}
 		if err := policy.Origin.VerifyOrigin(ctx, binding, *evidence); err != nil {
 			return MobileSession{}, err
 		}
 	}
+	if mayProvision {
+		userID, err = a.store.(kaiappsIdentityStore).ProvisionKaiappsIdentity(ctx, sqlc.ProvisionKaiappsIdentityParams{
+			ApplicationID: app.ID, IdentityNamespace: policy.Namespace, Subject: claims.Subject, ExternalID: username.String,
+			SessionExpiresAt: pgtype.Timestamptz{Time: claims.ExpiresAt.Time, Valid: true},
+		})
+		var pgErr *pgconn.PgError
+		if errors.Is(err, pgx.ErrNoRows) || (errors.As(err, &pgErr) && pgErr.Code == "28000") {
+			return MobileSession{}, ErrMobileCredential
+		}
+		if err != nil {
+			return MobileSession{}, err
+		}
+	}
+	if userID <= 0 {
+		return MobileSession{}, ErrMobileCredential
+	}
 	return MobileSession{actor: Principal{ApplicationID: app.ID, UserID: userID}, project: project, namespace: policy.Namespace,
-		subject: claims.Subject, expires: claims.ExpiresAt.Time, enrollmentVerified: evidence != nil}, nil
+		subject: claims.Subject, externalID: username, expires: claims.ExpiresAt.Time, enrollmentVerified: evidence != nil, appCheckVerified: evidence != nil && platform != ""}, nil
 }

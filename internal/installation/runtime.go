@@ -31,16 +31,18 @@ type policyFile struct {
 		Key     []byte `json:"key"`
 	} `json:"encryption_keys"`
 	Projects []struct {
-		Receipts        *receiptConfig `json:"receipts"`
-		AppID           string         `json:"app_id"`
-		Issuer          string         `json:"issuer"`
-		Audience        string         `json:"audience"`
-		Purpose         string         `json:"purpose"`
-		Namespace       string         `json:"namespace"`
-		VerificationKey []byte         `json:"verification_key"`
-		OriginIssuer    string         `json:"origin_issuer"`
-		OriginAudience  string         `json:"origin_audience"`
-		OriginKey       []byte         `json:"origin_key"`
+		AppCheck        *appCheckConfig `json:"app_check"`
+		KaiappsWJX      bool            `json:"kaiapps_wjx"`
+		Receipts        *receiptConfig  `json:"receipts"`
+		AppID           string          `json:"app_id"`
+		Issuer          string          `json:"issuer"`
+		Audience        string          `json:"audience"`
+		Purpose         string          `json:"purpose"`
+		Namespace       string          `json:"namespace"`
+		VerificationKey []byte          `json:"verification_key"`
+		OriginIssuer    string          `json:"origin_issuer"`
+		OriginAudience  string          `json:"origin_audience"`
+		OriginKey       []byte          `json:"origin_key"`
 		Routes          []struct {
 			Platform          string `json:"platform"`
 			AddressType       string `json:"address_type"`
@@ -101,14 +103,22 @@ func LoadRuntime(source io.Reader, store RuntimeStore, db Transactor) (*Runtime,
 			}
 			receipts[id] = policy
 		}
-		origin, err := NewSignedOrigin(store, project.OriginIssuer, project.OriginAudience, project.OriginKey)
+		var origin OriginVerifier
+		if project.AppCheck != nil {
+			origin, err = newFirebaseAppCheck(*project.AppCheck)
+		} else {
+			origin, err = NewSignedOrigin(store, project.OriginIssuer, project.OriginAudience, project.OriginKey)
+		}
 		if err != nil {
 			return nil, err
 		}
-		policies[id] = MobilePolicy{Issuer: project.Issuer, Audience: project.Audience, Purpose: project.Purpose, Namespace: project.Namespace, VerificationKey: project.VerificationKey, Origin: origin}
+		policies[id] = MobilePolicy{Issuer: project.Issuer, Audience: project.Audience, Purpose: project.Purpose, Namespace: project.Namespace, VerificationKey: project.VerificationKey, Origin: origin, KaiappsWJX: project.KaiappsWJX}
 		routes[id] = make(map[[2]string]Route, len(project.Routes))
 		for _, route := range project.Routes {
 			pair := [2]string{route.Platform, route.AddressType}
+			if check, ok := origin.(*firebaseAppCheck); ok && check.appID(route.Platform) == "" {
+				return nil, ErrConfiguration
+			}
 			if _, exists := routes[id][pair]; exists || !validIdentityText(route.ProviderNamespace) || !validIdentityText(route.ProviderRouteKey) ||
 				(route.Platform != "ANDROID" && route.Platform != "IOS") || (route.AddressType != FCMFID && route.AddressType != FCMRegistrationToken) {
 				return nil, ErrConfiguration
@@ -121,6 +131,12 @@ func LoadRuntime(source io.Reader, store RuntimeStore, db Transactor) (*Runtime,
 		return nil, err
 	}
 	return &Runtime{Authority: authority, Lifecycle: lifecycle, routes: routes, receipts: receipts}, nil
+}
+
+// RequiresAppCheck reports whether the project opted into Firebase app attestation.
+func (r *Runtime) RequiresAppCheck(project pgtype.UUID) bool {
+	_, ok := r.Authority.policies[project].Origin.(*firebaseAppCheck)
+	return ok
 }
 
 // Route resolves an exact project, platform and address type to server-owned provider policy.

@@ -61,5 +61,8 @@ GROUP BY n.id,p.notification_id;
 SELECT user_id FROM mobile_identities
 WHERE application_id=sqlc.arg(application_id)::bigint AND identity_namespace=sqlc.arg(identity_namespace)
     AND subject=sqlc.arg(subject) AND user_id=sqlc.arg(user_id)::bigint
+    AND (sqlc.narg(external_id)::text IS NULL OR EXISTS (
+        SELECT 1 FROM users u WHERE (u.application_id,u.id)=(mobile_identities.application_id,mobile_identities.user_id)
+          AND u.external_id=sqlc.narg(external_id)::text))
     AND clock_timestamp()<sqlc.arg(session_expires_at)::timestamptz
 FOR SHARE;

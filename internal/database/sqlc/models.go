@@ -55,6 +55,22 @@ type ApplicationDispatchPolicy struct {
 	DispatchSourceEpoch pgtype.UUID `db:"dispatch_source_epoch"`
 }
 
+type ApplicationIssuerCandidate struct {
+	ApplicationID         int64              `db:"application_id"`
+	ID                    pgtype.UUID        `db:"id"`
+	CreatedAt             pgtype.Timestamptz `db:"created_at"`
+	VerificationKey       []byte             `db:"verification_key"`
+	OriginKey             []byte             `db:"origin_key"`
+	ExpectedSetupRevision int64              `db:"expected_setup_revision"`
+	RequestedBy           pgtype.Int8        `db:"requested_by"`
+	QueuedAt              pgtype.Timestamptz `db:"queued_at"`
+	MobileSignature       []byte             `db:"mobile_signature"`
+	OriginSignature       []byte             `db:"origin_signature"`
+	ApplyingAt            pgtype.Timestamptz `db:"applying_at"`
+	AppliedAt             pgtype.Timestamptz `db:"applied_at"`
+	CanceledAt            pgtype.Timestamptz `db:"canceled_at"`
+}
+
 type ApplicationLifecycleGrant struct {
 	ID                  pgtype.UUID        `db:"id"`
 	ProjectID           pgtype.UUID        `db:"project_id"`
@@ -505,6 +521,16 @@ type InstallationBinding struct {
 	RetiredAt            pgtype.Timestamptz `db:"retired_at"`
 	ActiveOwnerUserID    pgtype.Int8        `db:"active_owner_user_id"`
 	ActiveOwnerEpoch     pgtype.Int8        `db:"active_owner_epoch"`
+}
+
+type KaiappsStagingPush struct {
+	ApplicationID     int64       `db:"application_id"`
+	CohortID          pgtype.UUID `db:"cohort_id"`
+	OriginEpoch       pgtype.UUID `db:"origin_epoch"`
+	SourceEpoch       pgtype.UUID `db:"source_epoch"`
+	AndroidRoute      pgtype.Text `db:"android_route"`
+	IosRoute          pgtype.Text `db:"ios_route"`
+	ProviderNamespace string      `db:"provider_namespace"`
 }
 
 type MobileIdentity struct {

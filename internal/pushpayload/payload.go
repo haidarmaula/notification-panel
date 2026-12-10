@@ -49,13 +49,14 @@ type Destination struct {
 // Request uses persisted identity, expiry and accepted deadline. Custom string
 // data cannot replace contract fields. The caller owns inputs during Build.
 type Request struct {
-	Scope       receipt.Scope
-	Capability  receipt.Capability
-	Destination Destination
-	Deadline    time.Time
-	Title       string
-	Body        string
-	Data        map[string]string
+	Scope         receipt.Scope
+	Capability    receipt.Capability
+	Destination   Destination
+	Deadline      time.Time
+	PrivateSignal bool
+	Title         string
+	Body          string
+	Data          map[string]string
 }
 
 // Builder retains an immutable route and is safe for concurrent independent builds.
@@ -90,11 +91,16 @@ func (b *Builder) Build(now time.Time, request Request) (*messaging.Message, err
 		"registration_id": strconv.FormatInt(request.Scope.BindingID, 10), "owner_epoch": strconv.FormatInt(request.Scope.OwnerEpoch, 10),
 		"receipt_token": request.Capability.WireValue(),
 	}
-	for key, value := range request.Data {
-		if _, reserved := data[key]; reserved || !dataKey(key) || !utf8.ValidString(value) || len(value) > 4096 {
-			return nil, ErrPayload
+	if request.PrivateSignal {
+		data["private_signal"] = "1"
+		data["installation_id"] = request.Destination.InstallationID.String()
+	} else {
+		for key, value := range request.Data {
+			if _, reserved := data[key]; reserved || key == "private_signal" || key == "installation_id" || !dataKey(key) || !utf8.ValidString(value) || len(value) > 4096 {
+				return nil, ErrPayload
+			}
+			data[key] = value
 		}
-		data[key] = value
 	}
 	message := &messaging.Message{Data: data, Notification: &messaging.Notification{Title: request.Title, Body: request.Body}}
 	if b.route.Platform == "ANDROID" {
@@ -102,6 +108,16 @@ func (b *Builder) Build(now time.Time, request Request) (*messaging.Message, err
 		message.Android = &messaging.AndroidConfig{TTL: &ttl}
 	} else {
 		message.APNS = &messaging.APNSConfig{Headers: map[string]string{"apns-expiration": strconv.FormatInt(request.Deadline.Unix(), 10)}}
+	}
+	if request.PrivateSignal {
+		message.Notification = nil
+		if message.Android != nil {
+			message.Android.Priority = "high"
+		} else {
+			message.APNS.Headers["apns-push-type"] = "background"
+			message.APNS.Headers["apns-priority"] = "5"
+			message.APNS.Payload = &messaging.APNSPayload{Aps: &messaging.Aps{ContentAvailable: true}}
+		}
 	}
 	encoded, err := json.Marshal(message)
 	if err != nil || len(encoded) > 4096 {

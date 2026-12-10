@@ -38,9 +38,20 @@ WHERE application_id=sqlc.arg(application_id)::bigint AND id=sqlc.arg(campaign_i
 -- name: CampaignAcceptanceReady :one
 WITH targets AS (
     SELECT * FROM notification_targets WHERE notification_id=sqlc.arg(campaign_id)::bigint
+), staging_broadcast AS (
+    SELECT EXISTS(SELECT 1 FROM targets WHERE target_type='BROADCAST')
+        AND EXISTS(SELECT 1 FROM kaiapps_staging_push k JOIN notification_runtime r
+            ON r.singleton AND (r.origin_epoch,r.source_epoch)=(k.origin_epoch,k.source_epoch)
+            WHERE k.application_id=sqlc.arg(application_id)::bigint
+            AND (sqlc.narg(pilot_cohort)::uuid IS NULL OR k.cohort_id=sqlc.narg(pilot_cohort)::uuid)) AS enabled
 ), eligible AS (
     SELECT u.id FROM users u
     WHERE u.application_id=sqlc.arg(application_id)::bigint AND u.status='ACTIVE'
+        AND (NOT (SELECT enabled FROM staging_broadcast) OR EXISTS (
+            SELECT 1 FROM installation_bindings b JOIN mobile_installations i
+                ON (i.application_id,i.id,i.owner_user_id,i.owner_epoch)=(b.application_id,b.installation_id,b.owner_user_id,b.owner_epoch)
+            WHERE b.application_id=sqlc.arg(application_id)::bigint AND b.owner_user_id=u.id
+              AND b.retired_at IS NULL))
     AND EXISTS(SELECT 1 FROM targets t WHERE t.application_id=u.application_id AND
         (t.target_type='BROADCAST' OR (t.target_type='INDIVIDUAL' AND t.user_id=u.id)
          OR (t.target_type='SEGMENT' AND EXISTS(SELECT 1 FROM segment_members sm
@@ -48,7 +59,7 @@ WITH targets AS (
 )
 SELECT (EXISTS(SELECT 1 FROM targets)
     AND (sqlc.narg(pilot_cohort)::uuid IS NULL OR (EXISTS(SELECT 1 FROM eligible)
-        AND NOT EXISTS(SELECT 1 FROM targets WHERE target_type='BROADCAST')))
+        AND ((SELECT enabled FROM staging_broadcast) OR NOT EXISTS(SELECT 1 FROM targets WHERE target_type='BROADCAST'))))
     AND NOT EXISTS(SELECT 1 FROM targets WHERE application_id IS DISTINCT FROM sqlc.arg(application_id)::bigint
         OR NOT ((target_type='BROADCAST' AND user_id IS NULL AND segment_id IS NULL AND upload_batch_id IS NULL)
             OR (target_type='SEGMENT' AND user_id IS NULL AND segment_id IS NOT NULL AND upload_batch_id IS NULL)
@@ -64,7 +75,7 @@ SELECT (EXISTS(SELECT 1 FROM targets)
             WHERE runtime.singleton AND b.application_id=sqlc.arg(application_id)::bigint AND b.owner_user_id=e.id AND b.retired_at IS NULL
                 AND (r.destination IS DISTINCT FROM 'FCM_ACTIVE' OR (r.origin_epoch,r.source_epoch) IS DISTINCT FROM (runtime.origin_epoch,runtime.source_epoch)
                     OR (sqlc.narg(pilot_cohort)::uuid IS NOT NULL AND r.cohort_id IS DISTINCT FROM sqlc.narg(pilot_cohort)::uuid)))
-        OR EXISTS(SELECT 1 FROM device_tokens d WHERE d.user_id=e.id AND d.is_active))
+        OR (NOT (SELECT enabled FROM staging_broadcast) AND EXISTS(SELECT 1 FROM device_tokens d WHERE d.user_id=e.id AND d.is_active)))
 )::boolean AS ready;
 
 -- name: QueueScopedCampaign :one

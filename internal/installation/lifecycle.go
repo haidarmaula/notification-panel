@@ -235,6 +235,13 @@ func (s *Lifecycle) apply(ctx context.Context, actor Principal, session *MobileS
 				equal := bytes.Equal(address, []byte(change.Address))
 				clear(address)
 				if equal {
+					if session != nil && session.appCheckVerified {
+						if err := q.ApproveKaiappsStagingRoute(ctx, sqlc.ApproveKaiappsStagingRouteParams{
+							ApplicationID: row.ApplicationID, BindingID: binding.ID,
+						}); err != nil {
+							return err
+						}
+					}
 					result = installationState(row)
 					return q.TouchMobileInstallation(ctx, sqlc.TouchMobileInstallationParams{ApplicationID: row.ApplicationID, ID: row.ID})
 				}
@@ -339,6 +346,11 @@ func (s *Lifecycle) attempt(ctx context.Context, session *MobileSession, fn func
 		// Cleanup needs an uncanceled budget even after the operation expires.
 		_ = tx.Rollback(cleanup)
 	}()
+	if session != nil && session.appCheckVerified {
+		if _, err := tx.Exec(ctx, "SELECT set_config('hello.app_check_verified', '1', true)"); err != nil {
+			return err
+		}
+	}
 	q := sqlc.New(tx)
 	if err := fn(ctx, q); err != nil {
 		return err
