@@ -27,7 +27,12 @@ import { Failure, Loading, RecipientLabel } from '../../components/ui/Feedback';
 import type { Application, Campaign, Page } from '../../lib/api/types';
 import { campaignNavigation } from './navigation';
 import { describeAudience } from './audience';
-import { draftSchema } from './validation';
+import {
+  bodyCharacterLimit,
+  countCharacters,
+  draftSchema,
+  titleCharacterLimit,
+} from './validation';
 import { AndroidNotificationPreview } from './AndroidNotificationPreview';
 
 type Target = { type: 'BROADCAST' } | { type: 'SEGMENT' | 'INDIVIDUAL'; id: string };
@@ -197,8 +202,16 @@ export default function Editor() {
     }
   }
 
-  const titleBytes = useMemo(() => new TextEncoder().encode(title).length, [title]);
-  const bodyBytes = useMemo(() => new TextEncoder().encode(body).length, [body]);
+  const titleCount = useMemo(() => countCharacters(title), [title]);
+  const bodyCount = useMemo(() => countCharacters(body), [body]);
+  const titleError =
+    titleCount > titleCharacterLimit
+      ? `Title must be at most ${titleCharacterLimit} characters.`
+      : fieldErrors.title;
+  const bodyError =
+    bodyCount > bodyCharacterLimit
+      ? `Message must be at most ${bodyCharacterLimit} characters.`
+      : fieldErrors.body;
 
   function add(item: DirectoryItem) {
     const selected: Target = { type: kind, id: item.id };
@@ -379,6 +392,10 @@ export default function Editor() {
                           {selectedTemplate ? 'Choose another template' : 'Browse templates'}
                         </Link>
                       )}
+                      <Text color="secondary">
+                        Aim for a title of about 25 characters and put the key point in the first
+                        30–35 characters of the message.
+                      </Text>
                       <FormLayout>
                         <TextInput
                           ref={titleRef}
@@ -389,12 +406,8 @@ export default function Editor() {
                             setFieldErrors((current) => ({ ...current, title: undefined }));
                             setDirty(true);
                           }}
-                          description={`${titleBytes}/255 bytes${fieldErrors.title ? ` · ${fieldErrors.title}` : ''}`}
-                          status={
-                            fieldErrors.title
-                              ? { type: 'error', message: fieldErrors.title }
-                              : undefined
-                          }
+                          description={`${titleCount} / ${titleCharacterLimit} characters${titleError ? ` ${titleError}` : ''}`}
+                          status={titleError ? { type: 'error', message: titleError } : undefined}
                           statusVariant="tooltip"
                           placeholder="What would you like to say?"
                           isRequired
@@ -409,12 +422,8 @@ export default function Editor() {
                             setFieldErrors((current) => ({ ...current, body: undefined }));
                             setDirty(true);
                           }}
-                          description={`${bodyBytes}/4096 bytes${fieldErrors.body ? ` · ${fieldErrors.body}` : ''}`}
-                          status={
-                            fieldErrors.body
-                              ? { type: 'error', message: fieldErrors.body }
-                              : undefined
-                          }
+                          description={`${bodyCount} / ${bodyCharacterLimit} characters${bodyError ? ` ${bodyError}` : ''}`}
+                          status={bodyError ? { type: 'error', message: bodyError } : undefined}
                           statusVariant="tooltip"
                           rows={5}
                           placeholder="Write a message for your recipients…"

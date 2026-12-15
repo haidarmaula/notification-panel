@@ -563,10 +563,18 @@ test('draft validation identifies fields, restores focus, and preserves field ge
   await expect(recipientSearch).toHaveAccessibleDescription('Select at least one recipient.');
   await page.getByRole('button', { name: 'Add Penerima Uji #42' }).click();
   await expect(recipientSearch).not.toHaveAttribute('aria-invalid', 'true');
-  await title.fill('é'.repeat(128));
+  await title.fill('é'.repeat(61));
+  await body.fill('a'.repeat(351));
   await page.getByRole('button', { name: 'Save draft', exact: true }).click();
   await expect(title).toBeFocused();
-  await expect(title).toHaveAccessibleDescription(/Title must be at most 255 bytes/);
+  await expect(title).toHaveAccessibleDescription(/61 \/ 60 characters.*at most 60 characters/);
+  await expect(body).toHaveAccessibleDescription(/351 \/ 350 characters.*at most 350 characters/);
+  await title.fill('é'.repeat(60));
+  await body.fill('a'.repeat(350));
+  await expect(title).not.toHaveAttribute('aria-invalid', 'true');
+  await expect(body).not.toHaveAttribute('aria-invalid', 'true');
+  await page.getByRole('button', { name: 'Save draft', exact: true }).click();
+  await expect(page.getByRole('link', { name: 'Edit draft', exact: true })).toBeVisible();
 });
 
 test('recipient names survive broadcast toggles, draft editing, and send review', async ({

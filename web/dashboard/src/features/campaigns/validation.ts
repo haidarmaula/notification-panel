@@ -1,14 +1,27 @@
 import { z } from 'zod';
+
+export const titleCharacterLimit = 60;
+export const bodyCharacterLimit = 350;
+const segmenter = new Intl.Segmenter(undefined, { granularity: 'grapheme' });
+export const countCharacters = (value: string) => Array.from(segmenter.segment(value)).length;
 const bytes = (value: string) => new TextEncoder().encode(value).length;
 const id = z.string().regex(/^[1-9][0-9]*$/, 'Invalid ID.');
 export const draftSchema = z.object({
   title: z
     .string()
     .refine((value) => value.trim().length > 0, 'Title is required.')
+    .refine(
+      (value) => countCharacters(value) <= titleCharacterLimit,
+      `Title must be at most ${titleCharacterLimit} characters.`,
+    )
     .refine((value) => bytes(value) <= 255, 'Title must be at most 255 bytes.'),
   body: z
     .string()
     .refine((value) => value.trim().length > 0, 'Message is required.')
+    .refine(
+      (value) => countCharacters(value) <= bodyCharacterLimit,
+      `Message must be at most ${bodyCharacterLimit} characters.`,
+    )
     .refine((value) => bytes(value) <= 4096, 'Message must be at most 4096 bytes.'),
   targets: z
     .array(
