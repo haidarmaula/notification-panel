@@ -797,6 +797,11 @@ The maintained toolchain and builder pins now use 1.26.11, including a freshly
 verified official OCI index digest. Reachable-vulnerability scanning remains
 required and passes locally with the patch; no advisory is suppressed.
 
+December 2026 update: GO-2026-7052, GO-2026-7051, GO-2026-7049,
+GO-2026-7039, and GO-2026-7037 affected the previous release. The source
+and builder use Go 1.26.12, and the module graph uses
+`golang.org/x/net` v0.64.0.
+
 **CD2 — fixed.** Hosted replay/outbox integration tests compared otherwise
 identical events whose timestamp locations were `time.Local` versus `time.UTC`
 on a UTC runner. The accepted-event fixture and native outbox publisher callback

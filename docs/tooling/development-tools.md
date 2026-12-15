@@ -9,7 +9,7 @@ tooling.
 
 ## Plain Go unit tests and builds
 
-Required: the Go toolchain in [`go.mod`](../../go.mod), currently Go 1.26.11.
+Required: the Go toolchain in [`go.mod`](../../go.mod), currently Go 1.26.12.
 Use the official [Go installation instructions](https://go.dev/doc/install).
 `./dev` and the repository shell scripts use Bash; install Bash if your system
 does not already provide it.
