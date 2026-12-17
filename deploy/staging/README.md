@@ -55,14 +55,14 @@ upstream keeps its gateway client certificate and TLS verification.
    proxy, agree on the origin protocol, destination port, and proxy source
    addresses. Use a dedicated mobile listener so the staff listener remains
    on `10.1.16.109:8443`.
-2. Install [mobile-public-routes.conf](mobile-public-routes.conf) in the
-   active gateway assets. Include it in the dedicated `server` block with the
-   public hostname as its `server_name`. If Infrastructure terminates public
-   TLS and proxies to the VM, preserve the public `Host` and restrict the
-   origin listener to the edge. Trust a client IP header only from the
-   confirmed proxy sources. Validate the active configuration with `nginx -t`
-   before reloading. The routes forward enrollment to the Kaiapps issuer and
-   verify API upstream TLS with the gateway client certificate.
+2. For direct HTTPS, install the CA-signed full chain as `server.crt` alongside
+   the matching `server.key` in `$HOME/.local/share/hello-staging-mobile-tls`
+   on `srv-kafka`. Transfer the full chain through the approved channel and
+   keep the private key on the VM. Run `bash deploy/staging/start-mobile-https.sh`
+   from a stable checkout. It validates the certificate and Nginx config and
+   starts the dedicated [HTTPS gateway](mobile-public-https.conf). The
+   [mobile routes](mobile-public-routes.conf) forward enrollment to the
+   Kaiapps issuer and verify API upstream TLS with the gateway client certificate.
 3. From outside the office or VPN, verify Android-trusted HTTPS and access to
    both issuer routes and the mobile API. Verify 404 responses for the root,
    dashboard, BFF, docs, and staff paths. Check private dashboard access over
