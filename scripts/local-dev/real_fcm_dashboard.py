@@ -60,9 +60,7 @@ def lan_host():
     return str(address) if any(address in net for net in PRIVATE_NETWORKS) else None
 
 
-# Placeholder until infra issues the real public hostname; must match the
-# gateway PUBLIC_HOST in deploy/staging/configure-api.py.
-PUBLIC_ORIGIN = os.environ.get("HELLO_PUBLIC_API_ORIGIN", "https://api.hello-staging.example")
+PUBLIC_ORIGIN = os.environ.get("HELLO_PUBLIC_API_ORIGIN", "https://hello-api.staging.koperasi-astra.com")
 
 
 class Dashboard:

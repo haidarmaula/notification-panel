@@ -49,30 +49,34 @@ upstream keeps its gateway client certificate and TLS verification.
 
 ### Public mobile domain handover
 
-1. Ask infra to provide the approved hostname, DNS record, and a certificate
-   chain trusted by Android. Exchange certificate keys and the private network
-   inventory through the approved internal channel.
-2. Route the public hostname only to a dedicated mobile listener. A
-   co-located ingress can use the loopback listener in the template. For
-   an ingress on a separate host, agree on a dedicated private upstream
-   and restrict it to that ingress. Keep the dashboard and staff API on
-   office or VPN ingress. A public proxy can itself have a private IP, so
-   a source IP check on a shared staff listener is insufficient.
-3. Check the certificate name, chain, and upstream routing before publishing
-   the origin. From outside the office or VPN, confirm that both issuer
-   endpoints and the mobile API are reachable, and that dashboard, BFF,
-   docs, and staff paths stay blocked even with an alternate Host header.
-   From inside the office or VPN, confirm normal dashboard and staff access.
-4. Point the staging app and issuer at the verified HTTPS origin, then test
-   enrollment and one-device receipt. The local real-FCM helper accepts
-   the origin through `HELLO_PUBLIC_API_ORIGIN`. Keep the existing staging
-   tunnel available until the replacement is verified.
+1. Publish `hello-api.staging.koperasi-astra.com` through Infrastructure.
+   The VM origin is `10.1.16.109`. With direct DNS, the VM serves HTTPS on
+   port 443 with a certificate for that hostname. With an infrastructure
+   proxy, agree on the origin protocol, destination port, and proxy source
+   addresses. Use a dedicated mobile listener so the staff listener remains
+   on `10.1.16.109:8443`.
+2. Install [mobile-public-routes.conf](mobile-public-routes.conf) in the
+   active gateway assets. Include it in the dedicated `server` block with the
+   public hostname as its `server_name`. If Infrastructure terminates public
+   TLS and proxies to the VM, preserve the public `Host` and restrict the
+   origin listener to the edge. Trust a client IP header only from the
+   confirmed proxy sources. Validate the active configuration with `nginx -t`
+   before reloading. The routes forward enrollment to the Kaiapps issuer and
+   verify API upstream TLS with the gateway client certificate.
+3. From outside the office or VPN, verify Android-trusted HTTPS and access to
+   both issuer routes and the mobile API. Verify 404 responses for the root,
+   dashboard, BFF, docs, and staff paths. Check private dashboard access over
+   the office network or VPN.
+4. Restart the existing Kaiapps issuer with
+   `--public-origin https://hello-api.staging.koperasi-astra.com`, retaining its
+   image, signing keys, and mounts. Update the Kaiapps preview configuration
+   and test enrollment and one-device receipt before removing the previous
+   ngrok container and its Nginx listener. The local real-FCM helper also
+   supports `HELLO_PUBLIC_API_ORIGIN` for overriding the staging default.
 
-The template hostname and self-signed certificate are placeholders.
-`configure-api.py` is a historical schema-41 bootstrap. Use a reviewed
-change against the active gateway configuration to preserve current routes
-and credentials. The issuer activation below rotates keys and is a separate
-operation from changing the HTTPS origin.
+`configure-api.py` is the historical schema-41 bootstrap. The issuer
+activation below rotates keys. Use the active gateway and issuer for the
+hostname change.
 
 ## Public enrollment (issuer at the gateway)
 

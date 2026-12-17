@@ -287,13 +287,11 @@ data, application credentials, and browser sessions.
 
 **Public app variant.** The **Public app (domain TLS)** section builds a second
 APK that embeds no CA at all: it trusts the Android system store only and
-forbids cleartext. **Create public pairing QR** encodes the public API origin
-(`HELLO_PUBLIC_API_ORIGIN`, default the placeholder
-`https://api.hello-staging.example`, matching the staging gateway
-`PUBLIC_HOST`). This variant is for the real public domain once infra delivers
-a publicly trusted certificate. The phone rejects the placeholder certificate.
-Use the [public mobile domain handover](../deploy/staging/README.md#public-mobile-domain-handover)
-before setting `HELLO_PUBLIC_API_ORIGIN` to the new origin.
+forbids cleartext. **Create public pairing QR** encodes
+`https://hello-api.staging.koperasi-astra.com` by default. Set
+`HELLO_PUBLIC_API_ORIGIN` before starting the local stack to override that
+origin. Public pairing requires the [staging mobile ingress](../deploy/staging/README.md#public-mobile-domain-handover)
+to be live with a publicly trusted certificate.
 
 The dashboard identifies Wi-Fi and APK problems under **Diagnostics**. On a
 private network where automatic detection chooses the wrong interface, set

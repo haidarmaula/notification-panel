@@ -19,9 +19,7 @@ TLS = ROOT / 'staging-tls'
 ASSETS = ROOT / 'server-assets'
 GATEWAY = ROOT / 'gateway-assets'
 REVISION = '4695a2c9730740a9fb88e009fd2c00599edc9ba6'
-# Placeholder until infra issues the real public hostname; swap TLS/public.{crt,key}
-# and refresh the gateway assets when the reviewed certificate arrives.
-PUBLIC_HOST = 'api.hello-staging.example'
+PUBLIC_HOST = 'hello-api.staging.koperasi-astra.com'
 STAFF_MARKER = '# HELLO_STAFF_SERVER'
 PUBLIC_MARKER = '# HELLO_PUBLIC_SERVER'
 
@@ -150,8 +148,8 @@ def ensure_public_tls(tls=TLS, host=PUBLIC_HOST):
     if crt.exists() != key.exists():
         raise SystemExit('Partial public certificate pair requires inspection.')
     if not crt.exists():
-        # Placeholder only: browsers/devices will reject it until infra's real
-        # certificate replaces this pair. Never install it in device trust stores.
+        # Bootstrap certificate for the legacy HTTPS listener. Public mobile
+        # clients require a certificate trusted by their system store.
         with tempfile.TemporaryDirectory(dir=tls) as directory:
             work = Path(directory)
             run(['openssl', 'req', '-x509', '-newkey', 'rsa:3072', '-nodes', '-sha256',
