@@ -55,7 +55,7 @@ upstream keeps its gateway client certificate and TLS verification.
    proxy, agree on the origin protocol, destination port, and proxy source
    addresses. Use a dedicated mobile listener so the staff listener remains
    on `10.1.16.109:8443`.
-2. For direct HTTPS, install the CA-signed full chain as `server.crt` alongside
+2. Install the CA-signed server certificate and any intermediates as `server.crt` alongside
    the matching `server.key` in `$HOME/.local/share/hello-staging-mobile-tls`
    on `srv-kafka`. Transfer the full chain through the approved channel and
    keep the private key on the VM. Run `bash deploy/staging/start-mobile-https.sh`
@@ -63,6 +63,10 @@ upstream keeps its gateway client certificate and TLS verification.
    starts the dedicated [HTTPS gateway](mobile-public-https.conf). The
    [mobile routes](mobile-public-routes.conf) forward enrollment to the
    Kaiapps issuer and verify API upstream TLS with the gateway client certificate.
+   For a private origin CA, install its public certificate as `origin-ca.crt`
+   in the same TLS directory. Configure Traefik to trust that CA for this
+   service and use `hello-api.staging.koperasi-astra.com` as the origin TLS
+   server name. Keep the CA private key outside the mounted TLS directory.
 3. From outside the office or VPN, verify Android-trusted HTTPS and access to
    both issuer routes and the mobile API. Verify 404 responses for the root,
    dashboard, BFF, docs, and staff paths. Check private dashboard access over

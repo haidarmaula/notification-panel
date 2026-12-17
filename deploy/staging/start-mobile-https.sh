@@ -11,7 +11,14 @@ tls_dir="$HOME/.local/share/hello-staging-mobile-tls"
 gateway_dir=/etc/hello/gateway-assets
 image=$(docker inspect --format '{{.Image}}' hello-staging-gateway)
 
-openssl verify -purpose sslserver -verify_hostname "$site" \
+openssl_trust=()
+curl_trust=()
+if [[ -f "$tls_dir/origin-ca.crt" ]]; then
+    openssl_trust=(-CAfile "$tls_dir/origin-ca.crt")
+    curl_trust=(--cacert "$tls_dir/origin-ca.crt")
+fi
+
+openssl verify "${openssl_trust[@]}" -purpose sslserver -verify_hostname "$site" \
     -untrusted "$tls_dir/server.crt" "$tls_dir/server.crt"
 if docker container inspect "$name" >/dev/null 2>&1; then
     printf 'Container %s already exists. Inspect it before replacing it.\n' "$name" >&2
@@ -37,7 +44,7 @@ container=$(docker run -d --name "$name" --restart unless-stopped \
     "${options[@]}" "$image" -g 'daemon off;')
 
 for attempt in 1 2 3 4 5; do
-    status=$(curl --silent --noproxy '*' --connect-timeout 1 --max-time 2 \
+    status=$(curl --silent --noproxy '*' --connect-timeout 1 --max-time 2 "${curl_trust[@]}" \
         --resolve "$site:443:$origin_ip" --output /dev/null --write-out '%{http_code}' \
         "https://$site/" || true)
     if [[ $status == 404 ]]; then
