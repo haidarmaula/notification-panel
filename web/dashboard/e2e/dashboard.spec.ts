@@ -253,6 +253,33 @@ test('manages a manual segment and its membership through the real BFF', async (
   await expect(page.getByRole('link', { name: 'Pilot internal', exact: true })).toHaveCount(0);
 });
 
+test('reviews and confirms a CSV segment import through the real BFF', async ({ page }) => {
+  await login(page);
+  await page.goto(`/apps/${app}/segments/new`);
+  await page.getByLabel('Segment name').fill('CSV audience');
+  await page.locator('input[type=file]').setInputFiles({
+    name: 'members.csv',
+    mimeType: 'text/csv',
+    buffer: Buffer.from('external_id\nfixture-recipient\nfixture-recipient\n000404\n'),
+  });
+  const preview = page.getByRole('table', { name: 'CSV import preview' });
+  await expect(preview.getByRole('row', { name: 'fixture-recipient Matched' })).toBeVisible();
+  await expect(preview.getByRole('row', { name: 'fixture-recipient Duplicate' })).toBeVisible();
+  await expect(preview.getByRole('row', { name: '000404 Not found' })).toBeVisible();
+  await page.screenshot({ path: 'test-results/dashboard-segment-csv-desktop.png', fullPage: true });
+  await page.setViewportSize({ width: 320, height: 844 });
+  await expect(preview.getByRole('row', { name: '000404 Not found' })).toBeVisible();
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(320);
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.screenshot({ path: 'test-results/dashboard-segment-csv.png', fullPage: true });
+  await page.getByRole('button', { name: 'Review and save' }).click();
+  const confirm = page.getByRole('alertdialog');
+  await expect(confirm).toBeVisible();
+  await confirm.getByRole('button', { name: 'Create segment' }).click();
+  await expect(page.getByRole('button', { name: 'Remove Penerima Uji' })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Add member' })).toBeVisible();
+});
+
 test('opens scoped device registrations and saves the staff profile', async ({ page }) => {
   await login(page);
   await page.goto(`/apps/${app}/audience`);

@@ -54,13 +54,18 @@ func lockSegment(ctx context.Context, q *sqlc.Queries, appID, segmentID int64) (
 }
 
 // A zero segment ID denotes creation. Replacements preserve the original creator.
-func (s *Service) saveSegment(ctx context.Context, id pgtype.UUID, segmentID int64, name string, description pgtype.Text) (sqlc.GetScopedSegmentRow, error) {
+func (s *Service) saveSegment(ctx context.Context, id pgtype.UUID, segmentID int64, name string, description pgtype.Text, externalIDs []string) (sqlc.GetScopedSegmentRow, error) {
 	name, err := cleanName(name)
 	if err != nil {
 		return sqlc.GetScopedSegmentRow{}, err
 	}
 	var result sqlc.GetScopedSegmentRow
 	err = s.writeInProject(ctx, id, authz.SegmentsWrite, func(ctx context.Context, q *sqlc.Queries, app sqlc.Application, actor authz.Principal) error {
+		if len(externalIDs) > 0 {
+			if err := requireSegmentImportPermissions(ctx, q, id); err != nil {
+				return err
+			}
+		}
 		var before any
 		action := audit.ACTION_SEGMENT_CREATE
 		if segmentID != 0 {
@@ -91,7 +96,13 @@ func (s *Service) saveSegment(ctx context.Context, id pgtype.UUID, segmentID int
 			}
 			result = sqlc.GetScopedSegmentRow(row)
 		}
-		return logChange(ctx, q, app, action, audit.ENTITY_TYPE_SEGMENT, result.ID, before, segmentDTO(result))
+		if err := logChange(ctx, q, app, action, audit.ENTITY_TYPE_SEGMENT, result.ID, before, segmentDTO(result)); err != nil {
+			return err
+		}
+		if len(externalIDs) > 0 {
+			return writeSegmentImportMembers(ctx, q, app, result.ID, externalIDs)
+		}
+		return nil
 	})
 	if err != nil {
 		return sqlc.GetScopedSegmentRow{}, err
@@ -124,10 +135,7 @@ func (s *Service) changeSegmentMember(ctx context.Context, id pgtype.UUID, segme
 		if _, err := lockSegment(ctx, q, app.ID, segmentID); err != nil {
 			return err
 		}
-		snapshot := struct {
-			SegmentID int64 `json:"segment_id"`
-			UserID    int64 `json:"user_id"`
-		}{segmentID, userID}
+		snapshot := segmentMemberSnapshot{SegmentID: segmentID, UserID: userID}
 		if add {
 			memberID, err := q.CreateScopedSegmentMember(ctx, sqlc.CreateScopedSegmentMemberParams{ApplicationID: app.ID, SegmentID: segmentID, UserID: userID})
 			if errors.Is(err, pgx.ErrNoRows) {
@@ -184,10 +192,21 @@ func (h *Handler) WriteSegment(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	var input struct {
-		Name        string  `json:"name"`
-		Description *string `json:"description"`
+		Name        string   `json:"name"`
+		Description *string  `json:"description"`
+		ExternalIDs []string `json:"external_ids"`
 	}
-	if !httprequest.DecodeStrictJSONObject(w, r, &input, httprequest.DefaultJSONLimit, "name", "description") {
+	fields := []string{"name", "description"}
+	limit := httprequest.DefaultJSONLimit
+	if r.Method == http.MethodPost {
+		fields = append(fields, "external_ids")
+		limit = httprequest.SegmentImportJSONLimit
+	}
+	if !httprequest.DecodeStrictJSONObject(w, r, &input, limit, fields...) {
+		return
+	}
+	if !validSegmentImportIDs(input.ExternalIDs, true) {
+		badBody(w)
 		return
 	}
 	var description pgtype.Text
@@ -198,7 +217,7 @@ func (h *Handler) WriteSegment(w http.ResponseWriter, r *http.Request) {
 		}
 		description = pgtype.Text{String: *input.Description, Valid: true}
 	}
-	row, err := h.service.saveSegment(r.Context(), id, segmentID, input.Name, description)
+	row, err := h.service.saveSegment(r.Context(), id, segmentID, input.Name, description, input.ExternalIDs)
 	if err != nil {
 		writeError(w, err)
 		return

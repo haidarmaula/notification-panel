@@ -42,6 +42,7 @@ func (m *Module) RegisterRoutes(mux *http.ServeMux) {
 	register("GET "+prefix+"/{app_id}/segments/{segment_id}/members", authz.MembersRead, m.handler.ListSegmentMembers)
 
 	register("POST "+prefix+"/{app_id}/segments", authz.SegmentsWrite, m.handler.WriteSegment)
+	register("POST "+prefix+"/{app_id}/segments/import-preview", authz.SegmentsWrite, m.handler.PreviewSegmentImport)
 	register("PUT "+prefix+"/{app_id}/segments/{segment_id}", authz.SegmentsWrite, m.handler.WriteSegment)
 	register("DELETE "+prefix+"/{app_id}/segments/{segment_id}", authz.SegmentsWrite, m.handler.WriteSegment)
 	register("PUT "+prefix+"/{app_id}/segments/{segment_id}/members/{user_id}", authz.MembersWrite, m.handler.WriteSegmentMember)

@@ -228,8 +228,31 @@ export interface paths {
         /** List Project Segments */
         get: operations["listProjectSegments"];
         put?: never;
-        /** Create a project segment */
+        /**
+         * Create a project segment
+         * @description Optionally save the matched external IDs from an import preview with the new segment. Imports also require users.read and segments.members.write. If an ID no longer exists in the project, the entire write is rolled back.
+         */
         post: operations["createSegment"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/apps/{app_id}/segments/import-preview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Preview external ID matches for a new project segment
+         * @description Uses exact external ID strings in the selected project. Each occurrence after the first is a duplicate whether the first matched or was not found. Also requires users.read and segments.members.write.
+         */
+        post: operations["previewSegmentImport"];
         delete?: never;
         options?: never;
         head?: never;
@@ -581,6 +604,24 @@ export interface components {
         SegmentInput: {
             name: string;
             description?: string | null;
+        };
+        SegmentImportExternalIDs: string[];
+        SegmentCreateInput: {
+            name: string;
+            description?: string | null;
+            /** @description Confirmed unique preview matches. Omit for manual segment creation. */
+            external_ids?: components["schemas"]["SegmentImportExternalIDs"];
+        };
+        SegmentImportPreview: {
+            matched: string[];
+            duplicates: string[];
+            not_found: string[];
+        };
+        SegmentImportPreviewResult: {
+            /** @constant */
+            success: true;
+            message: string;
+            data: components["schemas"]["SegmentImportPreview"];
         };
         Template: {
             id: components["schemas"]["BusinessId"];
@@ -1870,10 +1911,13 @@ export interface operations {
                 /**
                  * @example {
                  *       "name": "Fixture group",
-                 *       "description": null
+                 *       "description": null,
+                 *       "external_ids": [
+                 *         "00042"
+                 *       ]
                  *     }
                  */
-                "application/json": components["schemas"]["SegmentInput"];
+                "application/json": components["schemas"]["SegmentCreateInput"];
             };
         };
         responses: {
@@ -1898,6 +1942,63 @@ export interface operations {
                      *     }
                      */
                     "application/json": components["schemas"]["SegmentResult"];
+                };
+            };
+            400: components["responses"]["Error400"];
+            401: components["responses"]["Error401"];
+            403: components["responses"]["Error403"];
+            404: components["responses"]["Error404"];
+            409: components["responses"]["Error409"];
+            413: components["responses"]["Error413"];
+            415: components["responses"]["Error415"];
+            429: components["responses"]["Error429"];
+            500: components["responses"]["Error500"];
+            503: components["responses"]["Error503"];
+        };
+    };
+    previewSegmentImport: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Public application UUID. */
+                app_id: components["parameters"]["AppId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    external_ids: components["schemas"]["SegmentImportExternalIDs"];
+                };
+            };
+        };
+        responses: {
+            /** @description Match groups in input order. */
+            200: {
+                headers: {
+                    "Cache-Control"?: "no-store";
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "success": true,
+                     *       "message": "success",
+                     *       "data": {
+                     *         "matched": [
+                     *           "00042"
+                     *         ],
+                     *         "duplicates": [
+                     *           "00042"
+                     *         ],
+                     *         "not_found": [
+                     *           "unknown"
+                     *         ]
+                     *       }
+                     *     }
+                     */
+                    "application/json": components["schemas"]["SegmentImportPreviewResult"];
                 };
             };
             400: components["responses"]["Error400"];

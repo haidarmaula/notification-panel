@@ -17,6 +17,8 @@ import (
 	"strings"
 	"sync"
 	"time"
+
+	"hello/internal/httprequest"
 )
 
 const sessionLifetime = 12 * time.Hour
@@ -270,6 +272,11 @@ func readBody(w http.ResponseWriter, r *http.Request) ([]byte, bool) {
 	path := strings.TrimPrefix(r.URL.Path, "/bff/api")
 	if r.Method == http.MethodPut && onboardingRoute(r.Method, path) && strings.HasSuffix(path, "/onboarding/fcm") {
 		limit = 96 * 1024
+	}
+	if r.Method == http.MethodPost {
+		if match := appPath.FindStringSubmatch(path); match != nil && (match[1] == "/segments" || match[1] == "/segments/import-preview") {
+			limit = httprequest.SegmentImportJSONLimit
+		}
 	}
 	body, err := io.ReadAll(http.MaxBytesReader(w, r.Body, limit))
 	if err != nil {
@@ -587,7 +594,7 @@ func allowed(method, path string) bool {
 	if method == "GET" && (suffix == "" || suffix == "/campaigns" || suffix == "/users" || suffix == "/segments" || suffix == "/templates") {
 		return true
 	}
-	if method == "POST" && (suffix == "/campaigns" || suffix == "/templates" || suffix == "/segments") {
+	if method == "POST" && (suffix == "/campaigns" || suffix == "/templates" || suffix == "/segments" || suffix == "/segments/import-preview") {
 		return true
 	}
 	item := itemPath.FindStringSubmatch(suffix)

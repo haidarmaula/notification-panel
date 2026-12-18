@@ -14,6 +14,8 @@ import (
 const (
 	// DefaultJSONLimit bounds small account/device/segment JSON requests in bytes.
 	DefaultJSONLimit int64 = 64 << 10
+	// SegmentImportJSONLimit bounds JSON requests carrying CSV-derived external IDs.
+	SegmentImportJSONLimit int64 = 1 << 20
 	// CampaignJSONLimit permits bounded individual targeting lists in campaigns.
 	// It is not a provider notification payload limit.
 	CampaignJSONLimit int64 = 1 << 20

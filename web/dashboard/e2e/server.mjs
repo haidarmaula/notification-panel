@@ -171,6 +171,18 @@ const api = createServer(
       });
       return;
     }
+    if (url.pathname === `${base}/segments/import-preview` && request.method === 'POST') {
+      const seen = new Set();
+      const preview = { matched: [], duplicates: [], not_found: [] };
+      for (const id of body.external_ids) {
+        if (seen.has(id)) preview.duplicates.push(id);
+        else if (users.some((user) => user.external_id === id)) preview.matched.push(id);
+        else preview.not_found.push(id);
+        seen.add(id);
+      }
+      send(response, 200, preview);
+      return;
+    }
     const directory = url.pathname
       .slice(base.length)
       .match(/^\/(templates|segments)(?:\/(\d+))?(?:\/members(?:\/(\d+))?)?$/);
@@ -201,6 +213,13 @@ const api = createServer(
       }
       if (request.method === 'POST') {
         const created = { ...body, id: String(100 + collection.length) };
+        if (directory[1] === 'segments' && body.external_ids) {
+          const imported = users.filter((user) => body.external_ids.includes(user.external_id));
+          members.set(
+            created.id,
+            imported.map((user, i) => ({ ...user, id: String(i + 1), user_id: user.id })),
+          );
+        }
         collection.push(created);
         send(response, 201, created);
         return;

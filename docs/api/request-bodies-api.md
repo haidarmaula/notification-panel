@@ -10,6 +10,7 @@ M02d: implemented and locally verified 2026-11-03, not deployed.
 | 65,536 | PATCH `/api/v1/profile`, PATCH `/api/v1/profile/password` |
 | 65,536 | POST `/api/v1/staff`, PATCH `/api/v1/staff/{id}`, PATCH `/api/v1/staff/{id}/status`, PATCH `/api/v1/staff/{id}/password` |
 | 65,536 | POST `/api/v1/segments`, PATCH `/api/v1/segments/{id}`, POST `/api/v1/segments/{id}/members` |
+| 1,048,576 | POST `/api/v1/apps/{app_id}/segments` and POST `/api/v1/apps/{app_id}/segments/import-preview` |
 | 65,536 | POST `/api/v1/device-tokens`, PATCH `/api/v1/device-tokens/{id}` |
 | 1,048,576 (1 MiB) | POST `/api/v1/notifications`, PATCH `/api/v1/notifications/{id}` |
 

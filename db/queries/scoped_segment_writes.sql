@@ -39,6 +39,22 @@ WHERE u.application_id = sqlc.arg(application_id)::bigint AND u.id = sqlc.arg(us
 FOR KEY SHARE OF u
 RETURNING id;
 
+-- name: FindScopedSegmentImportUsers :many
+SELECT external_id
+FROM users
+WHERE application_id = sqlc.arg(application_id)::bigint
+  AND external_id = ANY(sqlc.arg(external_ids)::text[]);
+
+-- name: CreateScopedSegmentImportedMembers :many
+INSERT INTO segment_members (application_id, segment_id, user_id)
+SELECT u.application_id, sqlc.arg(segment_id)::bigint, u.id
+FROM users u
+WHERE u.application_id = sqlc.arg(application_id)::bigint
+  AND u.external_id = ANY(sqlc.arg(external_ids)::text[])
+ORDER BY u.id
+FOR KEY SHARE OF u
+RETURNING id, user_id;
+
 -- name: DeleteScopedSegmentMember :one
 DELETE FROM segment_members
 WHERE application_id = sqlc.arg(application_id)::bigint

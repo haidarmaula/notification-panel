@@ -1,5 +1,25 @@
 # Application registry API
 
+## Create a segment from external IDs
+
+In the staff dashboard, a UTF-8 CSV with an `external_id` column is parsed into
+JSON. Call `POST /api/v1/apps/{app_id}/segments/import-preview` with
+`{"external_ids":["00042","00042","unknown"]}` to find exact matches in that
+application. The response data contains `matched`, `duplicates`, and
+`not_found` arrays. Each entry after an identifier's first occurrence goes
+into `duplicates`. Entries are returned in input order within each group.
+
+Submit the confirmed, unique matches in the optional `external_ids` array on
+`POST /api/v1/apps/{app_id}/segments` alongside `name` and optional
+`description`. The segment and memberships commit together. A missing match
+at save time returns 409 and rolls back the entire transaction. An omitted
+array creates an empty segment. The staff operator can continue to add
+members individually.
+
+Both import operations require a current application grant and
+`segments.write`, `users.read`, and `segments.members.write`. Requests can
+carry up to 1,000 external IDs of at most 100 characters each.
+
 New projects start in `PROVISIONING`. The registry manages metadata and staff grants.
 An independent offline operation may move a project to `ACTIVE`, `HELD` or
 `RETIRED`. Metadata reads expose its current status and revision.

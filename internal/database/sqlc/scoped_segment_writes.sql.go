@@ -50,6 +50,48 @@ func (q *Queries) CreateScopedSegment(ctx context.Context, arg CreateScopedSegme
 	return i, err
 }
 
+const createScopedSegmentImportedMembers = `-- name: CreateScopedSegmentImportedMembers :many
+INSERT INTO segment_members (application_id, segment_id, user_id)
+SELECT u.application_id, $1::bigint, u.id
+FROM users u
+WHERE u.application_id = $2::bigint
+  AND u.external_id = ANY($3::text[])
+ORDER BY u.id
+FOR KEY SHARE OF u
+RETURNING id, user_id
+`
+
+type CreateScopedSegmentImportedMembersParams struct {
+	SegmentID     int64    `db:"segment_id"`
+	ApplicationID int64    `db:"application_id"`
+	ExternalIds   []string `db:"external_ids"`
+}
+
+type CreateScopedSegmentImportedMembersRow struct {
+	ID     int64 `db:"id"`
+	UserID int64 `db:"user_id"`
+}
+
+func (q *Queries) CreateScopedSegmentImportedMembers(ctx context.Context, arg CreateScopedSegmentImportedMembersParams) ([]CreateScopedSegmentImportedMembersRow, error) {
+	rows, err := q.db.Query(ctx, createScopedSegmentImportedMembers, arg.SegmentID, arg.ApplicationID, arg.ExternalIds)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []CreateScopedSegmentImportedMembersRow{}
+	for rows.Next() {
+		var i CreateScopedSegmentImportedMembersRow
+		if err := rows.Scan(&i.ID, &i.UserID); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const createScopedSegmentMember = `-- name: CreateScopedSegmentMember :one
 INSERT INTO segment_members (application_id, segment_id, user_id)
 SELECT u.application_id, $1::bigint, u.id
@@ -105,6 +147,38 @@ func (q *Queries) DeleteScopedSegmentMember(ctx context.Context, arg DeleteScope
 	var id int64
 	err := row.Scan(&id)
 	return id, err
+}
+
+const findScopedSegmentImportUsers = `-- name: FindScopedSegmentImportUsers :many
+SELECT external_id
+FROM users
+WHERE application_id = $1::bigint
+  AND external_id = ANY($2::text[])
+`
+
+type FindScopedSegmentImportUsersParams struct {
+	ApplicationID int64    `db:"application_id"`
+	ExternalIds   []string `db:"external_ids"`
+}
+
+func (q *Queries) FindScopedSegmentImportUsers(ctx context.Context, arg FindScopedSegmentImportUsersParams) ([]string, error) {
+	rows, err := q.db.Query(ctx, findScopedSegmentImportUsers, arg.ApplicationID, arg.ExternalIds)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []string{}
+	for rows.Next() {
+		var external_id string
+		if err := rows.Scan(&external_id); err != nil {
+			return nil, err
+		}
+		items = append(items, external_id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
 const lockScopedSegment = `-- name: LockScopedSegment :one

@@ -140,6 +140,7 @@ type Querier interface {
 	CreateScopedCampaignDraft(ctx context.Context, arg CreateScopedCampaignDraftParams) (int64, error)
 	CreateScopedCampaignTarget(ctx context.Context, arg CreateScopedCampaignTargetParams) (int64, error)
 	CreateScopedSegment(ctx context.Context, arg CreateScopedSegmentParams) (CreateScopedSegmentRow, error)
+	CreateScopedSegmentImportedMembers(ctx context.Context, arg CreateScopedSegmentImportedMembersParams) ([]CreateScopedSegmentImportedMembersRow, error)
 	CreateScopedSegmentMember(ctx context.Context, arg CreateScopedSegmentMemberParams) (int64, error)
 	CreateScopedTemplate(ctx context.Context, arg CreateScopedTemplateParams) (CreateScopedTemplateRow, error)
 	// ==========================================
@@ -261,6 +262,7 @@ type Querier interface {
 	FindApplicationOnboardingOperation(ctx context.Context, arg FindApplicationOnboardingOperationParams) (ApplicationOnboardingOperation, error)
 	FindApplicationOnboardingRequest(ctx context.Context, arg FindApplicationOnboardingRequestParams) (ApplicationOnboardingRequest, error)
 	FindOnboardingTestInstallation(ctx context.Context, arg FindOnboardingTestInstallationParams) (int64, error)
+	FindScopedSegmentImportUsers(ctx context.Context, arg FindScopedSegmentImportUsersParams) ([]string, error)
 	FinishApplicationOnboardingVerification(ctx context.Context, arg FinishApplicationOnboardingVerificationParams) (bool, error)
 	FinishOnboardingCohortTarget(ctx context.Context, arg FinishOnboardingCohortTargetParams) (int64, error)
 	FinishReplayAttempt(ctx context.Context, arg FinishReplayAttemptParams) (int64, error)
