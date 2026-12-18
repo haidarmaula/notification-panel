@@ -288,7 +288,7 @@ data, application credentials, and browser sessions.
 **Public app variant.** The **Public app (domain TLS)** section builds a second
 APK that embeds no CA at all: it trusts the Android system store only and
 forbids cleartext. **Create public pairing QR** encodes
-`https://hello-api.staging.koperasi-astra.com` by default. Set
+`https://hello-api-staging.koperasi-astra.com` by default. Set
 `HELLO_PUBLIC_API_ORIGIN` before starting the local stack to override that
 origin. Public pairing requires the [staging mobile ingress](../deploy/staging/README.md#public-mobile-domain-handover)
 to be live with a publicly trusted certificate.

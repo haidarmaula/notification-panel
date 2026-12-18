@@ -19,7 +19,7 @@ TLS = ROOT / 'staging-tls'
 ASSETS = ROOT / 'server-assets'
 GATEWAY = ROOT / 'gateway-assets'
 REVISION = '4695a2c9730740a9fb88e009fd2c00599edc9ba6'
-PUBLIC_HOST = 'hello-api.staging.koperasi-astra.com'
+PUBLIC_HOST = 'hello-api-staging.koperasi-astra.com'
 STAFF_MARKER = '# HELLO_STAFF_SERVER'
 PUBLIC_MARKER = '# HELLO_PUBLIC_SERVER'
 

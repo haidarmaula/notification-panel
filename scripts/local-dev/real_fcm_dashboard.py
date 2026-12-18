@@ -60,7 +60,7 @@ def lan_host():
     return str(address) if any(address in net for net in PRIVATE_NETWORKS) else None
 
 
-PUBLIC_ORIGIN = os.environ.get("HELLO_PUBLIC_API_ORIGIN", "https://hello-api.staging.koperasi-astra.com")
+PUBLIC_ORIGIN = os.environ.get("HELLO_PUBLIC_API_ORIGIN", "https://hello-api-staging.koperasi-astra.com")
 
 
 class Dashboard:

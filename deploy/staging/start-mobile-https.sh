@@ -3,7 +3,7 @@ set -euo pipefail
 
 [[ $(hostname) == srv-kafka ]] || { echo 'Run on srv-kafka.' >&2; exit 1; }
 
-site=hello-api.staging.koperasi-astra.com
+site=hello-api-staging.koperasi-astra.com
 origin_ip=10.1.16.109
 name=hello-staging-mobile-https
 config_dir=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd -P)

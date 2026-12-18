@@ -44,7 +44,7 @@ Firebase App Check directly to Hello.
    expose `POST /api/v1/apps/{app_id}/mobile/inbox` through the mobile
    gateway alongside the installation endpoints.
 5. Set `EXPO_PUBLIC_HELLO_API_URL` in the Kaiapps EAS preview environment
-   to `https://hello-api.staging.koperasi-astra.com` after the
+   to `https://hello-api-staging.koperasi-astra.com` after the
    [staging ingress cutover](../../deploy/staging/README.md#public-mobile-domain-handover).
    Supply `HELLO_ANDROID_FIREBASE_JSON` and `HELLO_IOS_FIREBASE_PLIST` as file
    variables from that same staging project. Verify App Check and the incoming

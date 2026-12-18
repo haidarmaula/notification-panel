@@ -49,7 +49,7 @@ upstream keeps its gateway client certificate and TLS verification.
 
 ### Public mobile domain handover
 
-1. Publish `hello-api.staging.koperasi-astra.com` through Infrastructure.
+1. Publish `hello-api-staging.koperasi-astra.com` through Infrastructure.
    The VM origin is `10.1.16.109`. With direct DNS, the VM serves HTTPS on
    port 443 with a certificate for that hostname. With an infrastructure
    proxy, agree on the origin protocol, destination port, and proxy source
@@ -65,14 +65,14 @@ upstream keeps its gateway client certificate and TLS verification.
    Kaiapps issuer and verify API upstream TLS with the gateway client certificate.
    For a private origin CA, install its public certificate as `origin-ca.crt`
    in the same TLS directory. Configure Traefik to trust that CA for this
-   service and use `hello-api.staging.koperasi-astra.com` as the origin TLS
+   service and use `hello-api-staging.koperasi-astra.com` as the origin TLS
    server name. Keep the CA private key outside the mounted TLS directory.
 3. From outside the office or VPN, verify Android-trusted HTTPS and access to
    both issuer routes and the mobile API. Verify 404 responses for the root,
    dashboard, BFF, docs, and staff paths. Check private dashboard access over
    the office network or VPN.
 4. Restart the existing Kaiapps issuer with
-   `--public-origin https://hello-api.staging.koperasi-astra.com`, retaining its
+   `--public-origin https://hello-api-staging.koperasi-astra.com`, retaining its
    image, signing keys, and mounts. Update the Kaiapps preview configuration
    and test enrollment and one-device receipt before removing the previous
    ngrok container and its Nginx listener. The local real-FCM helper also
