@@ -11,10 +11,21 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 )
 
+const campaignImagesEnabled = `-- name: CampaignImagesEnabled :one
+SELECT EXISTS (SELECT 1 FROM kaiapps_staging_push WHERE application_id = $1::bigint)
+`
+
+func (q *Queries) CampaignImagesEnabled(ctx context.Context, applicationID int64) (bool, error) {
+	row := q.db.QueryRow(ctx, campaignImagesEnabled, applicationID)
+	var exists bool
+	err := row.Scan(&exists)
+	return exists, err
+}
+
 const createScopedCampaignDraft = `-- name: CreateScopedCampaignDraft :one
-INSERT INTO notifications (application_id, template_id, template_name, title, body, status, created_by)
+INSERT INTO notifications (application_id, template_id, template_name, title, body, status, created_by, image_bytes)
 VALUES ($1::bigint, $2, $3,
-        $4, $5, 'DRAFT', $6)
+        $4, $5, 'DRAFT', $6, $7)
 RETURNING id
 `
 
@@ -25,6 +36,7 @@ type CreateScopedCampaignDraftParams struct {
 	Title         string      `db:"title"`
 	Body          string      `db:"body"`
 	CreatedBy     int64       `db:"created_by"`
+	ImageBytes    []byte      `db:"image_bytes"`
 }
 
 func (q *Queries) CreateScopedCampaignDraft(ctx context.Context, arg CreateScopedCampaignDraftParams) (int64, error) {
@@ -35,6 +47,7 @@ func (q *Queries) CreateScopedCampaignDraft(ctx context.Context, arg CreateScope
 		arg.Title,
 		arg.Body,
 		arg.CreatedBy,
+		arg.ImageBytes,
 	)
 	var id int64
 	err := row.Scan(&id)

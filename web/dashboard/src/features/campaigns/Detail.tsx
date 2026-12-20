@@ -287,6 +287,7 @@ export default function Detail() {
                   applicationName={application.data?.name ?? 'Application'}
                   title={campaign.title}
                   body={campaign.body}
+                  image={campaign.image}
                   context="review"
                 />
               </VStack>

@@ -92,11 +92,14 @@ func (s *Service) mutateCampaign(ctx context.Context, id pgtype.UUID, campaignID
 			}
 			return logChange(ctx, q, app, audit.ACTION_NOTIFICATION_DELETE, audit.ENTITY_TYPE_NOTIFICATION, campaignID, snapshot, nil)
 		}
+		if err := permitCampaignImage(ctx, q, app.ID, input.imageBytes); err != nil {
+			return err
+		}
 		name, err := scopedCampaignTemplate(ctx, q, app.ID, templateID)
 		if err != nil {
 			return err
 		}
-		n, err := q.ReplaceScopedCampaignDraft(ctx, sqlc.ReplaceScopedCampaignDraftParams{ApplicationID: app.ID, CampaignID: campaignID, Title: input.Title, Body: input.Body, TemplateID: templateID, TemplateName: name})
+		n, err := q.ReplaceScopedCampaignDraft(ctx, sqlc.ReplaceScopedCampaignDraftParams{ApplicationID: app.ID, CampaignID: campaignID, Title: input.Title, Body: input.Body, TemplateID: templateID, TemplateName: name, ReplaceImage: input.Image != nil, ImageBytes: input.imageBytes})
 		if err != nil {
 			return err
 		}
@@ -111,8 +114,10 @@ func (s *Service) mutateCampaign(ctx context.Context, id pgtype.UUID, campaignID
 		}
 		return logChange(ctx, q, app, audit.ACTION_NOTIFICATION_UPDATE, audit.ENTITY_TYPE_NOTIFICATION, campaignID, nil, struct {
 			campaignDraftResult
-			TargetCount int `json:"target_count"`
-		}{snapshot, len(targets)})
+			TargetCount  int  `json:"target_count"`
+			ImageChanged bool `json:"image_changed,omitempty"`
+			HasImage     bool `json:"has_image,omitempty"`
+		}{snapshot, len(targets), input.Image != nil, len(input.imageBytes) != 0})
 	})
 }
 
@@ -200,7 +205,8 @@ func (h *Handler) GetCampaign(w http.ResponseWriter, r *http.Request) {
 		TemplateID   *string         `json:"template_id"`
 		TemplateName pgtype.Text     `json:"template_name"`
 		Targets      json.RawMessage `json:"targets"`
-	}{campaignSummaryFor(row.ID, row.Status, row.Title, row.UpdatedAt), row.Body, templateID, row.TemplateName, row.Targets}, "success")
+		Image        []byte          `json:"image,omitempty"`
+	}{campaignSummaryFor(row.ID, row.Status, row.Title, row.UpdatedAt), row.Body, templateID, row.TemplateName, row.Targets, row.ImageBytes}, "success")
 }
 
 // MutateCampaign serves PUT and DELETE /api/v1/apps/{app_id}/campaigns/{campaign_id}.
@@ -222,7 +228,11 @@ func (h *Handler) MutateCampaign(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	var input campaignDraftInput
-	if !httprequest.DecodeStrictJSONObject(w, r, &input, httprequest.DefaultJSONLimit, "title", "body", "template_id", "targets") {
+	if !httprequest.DecodeStrictJSONObject(w, r, &input, httprequest.CampaignJSONLimit, "title", "body", "template_id", "targets", "image") {
+		return
+	}
+	if err := input.readImage(); err != nil {
+		writeError(w, err)
 		return
 	}
 	templateID, targets, ok := input.validate()

@@ -106,3 +106,10 @@
   line-height: 1.45;
   overflow-wrap: anywhere;
 }
+
+.notificationImage {
+  width: 100%;
+  aspect-ratio: 2 / 1;
+  object-fit: contain;
+  display: block;
+}

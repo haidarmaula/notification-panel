@@ -373,3 +373,12 @@ The `statistics` object in the detail response shows:
 | Version | Date | Description |
 |---------|------|-------------|
 | 1.0 | 2026-07-17 | Initial API documentation for Notifications feature |
+
+### Android campaign image
+
+The Kaiapps staging application accepts one optional `image` in the scoped
+campaign draft create/update request. Send the image as standard base64 without
+a data URL prefix. Only valid JPEG and PNG files up to 256 KiB and 1600 pixels
+per side are accepted. Omitting the field preserves the existing image on
+update. An empty string clears it. Staff campaign detail returns the image
+when present. Campaign lists do not return image bytes.

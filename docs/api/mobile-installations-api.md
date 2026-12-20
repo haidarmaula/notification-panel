@@ -116,3 +116,9 @@ signal. A KAI account can read its private messages in the inbox even if
 the phone does not process the background signal.
 
 [Kaiapps staging rollout](../runbooks/kaiapps-staging-push.md)
+
+For an Android campaign with an attached image, Hello sends a private signal
+for individual, segment, and broadcast delivery. The exact authenticated
+delivery lookup may return an `image` property with standard base64 JPEG or
+PNG bytes. The history list and FCM payload omit the image. Android clients
+that cannot render the image display the campaign text.

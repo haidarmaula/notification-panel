@@ -278,6 +278,14 @@ func readBody(w http.ResponseWriter, r *http.Request) ([]byte, bool) {
 			limit = httprequest.SegmentImportJSONLimit
 		}
 	}
+	if match := appPath.FindStringSubmatch(path); match != nil {
+		suffix := match[1]
+		item := itemPath.FindStringSubmatch(suffix)
+		if (r.Method == http.MethodPost && suffix == "/campaigns") ||
+			(r.Method == http.MethodPut && item != nil && item[1] == "campaigns" && item[3] == "") {
+			limit = httprequest.CampaignJSONLimit
+		}
+	}
 	body, err := io.ReadAll(http.MaxBytesReader(w, r.Body, limit))
 	if err != nil {
 		fail(w, 413, "request body too large")

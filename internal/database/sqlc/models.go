@@ -585,6 +585,7 @@ type Notification struct {
 	LeaseOwner               pgtype.UUID        `db:"lease_owner"`
 	LeaseGeneration          int64              `db:"lease_generation"`
 	LeaseUntil               pgtype.Timestamptz `db:"lease_until"`
+	ImageBytes               []byte             `db:"image_bytes"`
 }
 
 type NotificationDelivery struct {

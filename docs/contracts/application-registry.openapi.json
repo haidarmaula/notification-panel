@@ -603,6 +603,7 @@
           "updated_at"
         ],
         "properties": {
+          "campaign_images_enabled": { "type": "boolean", "description": "Whether the application supports Android campaign images." },
           "id": {
             "type": "string",
             "format": "uuid"

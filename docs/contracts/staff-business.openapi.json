@@ -2787,6 +2787,7 @@
       "CampaignInput": {
         "type": "object",
         "properties": {
+          "image": { "type": "string", "contentEncoding": "base64", "description": "Optional JPG or PNG. An empty string clears a draft image." },
           "title": {
             "type": "string",
             "minLength": 1,
@@ -2823,6 +2824,7 @@
       "Campaign": {
         "type": "object",
         "properties": {
+          "image": { "type": "string", "contentEncoding": "base64", "description": "Optional JPG or PNG. An empty string clears a draft image." },
           "id": { "$ref": "#/components/schemas/BusinessId" },
           "title": {
             "type": "string"

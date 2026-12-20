@@ -70,7 +70,7 @@ func (q *Queries) DeleteScopedCampaignDraft(ctx context.Context, arg DeleteScope
 }
 
 const getScopedCampaign = `-- name: GetScopedCampaign :one
-SELECT n.id, n.title, n.body, n.status, n.updated_at, n.template_id, n.template_name,
+SELECT n.id, n.title, n.body, n.status, n.updated_at, n.template_id, n.template_name, n.image_bytes,
        coalesce((
            SELECT jsonb_agg(jsonb_build_object(
                'type', t.target_type,
@@ -101,6 +101,7 @@ type GetScopedCampaignRow struct {
 	UpdatedAt    pgtype.Timestamptz `db:"updated_at"`
 	TemplateID   pgtype.Int8        `db:"template_id"`
 	TemplateName pgtype.Text        `db:"template_name"`
+	ImageBytes   []byte             `db:"image_bytes"`
 	Targets      []byte             `db:"targets"`
 }
 
@@ -115,6 +116,7 @@ func (q *Queries) GetScopedCampaign(ctx context.Context, arg GetScopedCampaignPa
 		&i.UpdatedAt,
 		&i.TemplateID,
 		&i.TemplateName,
+		&i.ImageBytes,
 		&i.Targets,
 	)
 	return i, err
@@ -205,9 +207,10 @@ func (q *Queries) LockScopedCampaign(ctx context.Context, arg LockScopedCampaign
 const replaceScopedCampaignDraft = `-- name: ReplaceScopedCampaignDraft :execrows
 UPDATE notifications
 SET title = $1, body = $2, template_id = $3,
-    template_name = $4, updated_at = now()
-WHERE application_id = $5::bigint
-  AND id = $6::bigint AND status = 'DRAFT'
+    template_name = $4, updated_at = now(),
+    image_bytes = CASE WHEN $5::boolean THEN $6::bytea ELSE image_bytes END
+WHERE application_id = $7::bigint
+  AND id = $8::bigint AND status = 'DRAFT'
 `
 
 type ReplaceScopedCampaignDraftParams struct {
@@ -215,6 +218,8 @@ type ReplaceScopedCampaignDraftParams struct {
 	Body          string      `db:"body"`
 	TemplateID    pgtype.Int8 `db:"template_id"`
 	TemplateName  pgtype.Text `db:"template_name"`
+	ReplaceImage  bool        `db:"replace_image"`
+	ImageBytes    []byte      `db:"image_bytes"`
 	ApplicationID int64       `db:"application_id"`
 	CampaignID    int64       `db:"campaign_id"`
 }
@@ -225,6 +230,8 @@ func (q *Queries) ReplaceScopedCampaignDraft(ctx context.Context, arg ReplaceSco
 		arg.Body,
 		arg.TemplateID,
 		arg.TemplateName,
+		arg.ReplaceImage,
+		arg.ImageBytes,
 		arg.ApplicationID,
 		arg.CampaignID,
 	)

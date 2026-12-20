@@ -33,6 +33,8 @@ type campaignDraftInput struct {
 	Body       string                `json:"body"`
 	TemplateID *string               `json:"template_id,omitempty"`
 	Targets    []campaignTargetInput `json:"targets"`
+	Image      *string               `json:"image,omitempty"`
+	imageBytes []byte
 }
 
 type campaignDraftResult struct {
@@ -94,11 +96,14 @@ func (in campaignDraftInput) validate() (pgtype.Int8, []sqlc.CreateScopedCampaig
 func (s *Service) createCampaignDraft(ctx context.Context, id pgtype.UUID, input campaignDraftInput, templateID pgtype.Int8, targets []sqlc.CreateScopedCampaignTargetParams) (campaignDraftResult, error) {
 	var result campaignDraftResult
 	err := s.writeInProject(ctx, id, authz.NotificationsWrite, func(ctx context.Context, q *sqlc.Queries, app sqlc.Application, actor authz.Principal) error {
+		if err := permitCampaignImage(ctx, q, app.ID, input.imageBytes); err != nil {
+			return err
+		}
 		templateName, err := scopedCampaignTemplate(ctx, q, app.ID, templateID)
 		if err != nil {
 			return err
 		}
-		draftID, err := q.CreateScopedCampaignDraft(ctx, sqlc.CreateScopedCampaignDraftParams{ApplicationID: app.ID, TemplateID: templateID, TemplateName: templateName, Title: input.Title, Body: input.Body, CreatedBy: actor.ID})
+		draftID, err := q.CreateScopedCampaignDraft(ctx, sqlc.CreateScopedCampaignDraftParams{ApplicationID: app.ID, TemplateID: templateID, TemplateName: templateName, Title: input.Title, Body: input.Body, CreatedBy: actor.ID, ImageBytes: input.imageBytes})
 		if err != nil {
 			return err
 		}
@@ -108,8 +113,9 @@ func (s *Service) createCampaignDraft(ctx context.Context, id pgtype.UUID, input
 		result = campaignDraftResult{ID: strconv.FormatInt(draftID, 10), Status: "DRAFT"}
 		snapshot := struct {
 			campaignDraftResult
-			TargetCount int `json:"target_count"`
-		}{result, len(targets)}
+			TargetCount int  `json:"target_count"`
+			HasImage    bool `json:"has_image,omitempty"`
+		}{result, len(targets), len(input.imageBytes) != 0}
 		return logChange(ctx, q, app, audit.ACTION_NOTIFICATION_CREATE, audit.ENTITY_TYPE_NOTIFICATION, draftID, nil, snapshot)
 	})
 	if err != nil {
@@ -156,7 +162,11 @@ func (h *Handler) CreateCampaignDraft(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	var input campaignDraftInput
-	if !httprequest.DecodeStrictJSONObject(w, r, &input, httprequest.DefaultJSONLimit, "title", "body", "template_id", "targets") {
+	if !httprequest.DecodeStrictJSONObject(w, r, &input, httprequest.CampaignJSONLimit, "title", "body", "template_id", "targets", "image") {
+		return
+	}
+	if err := input.readImage(); err != nil {
+		writeError(w, err)
 		return
 	}
 	templateID, targets, ok := input.validate()

@@ -12,7 +12,7 @@ import (
 )
 
 const getMobileInboxSignal = `-- name: GetMobileInboxSignal :one
-SELECT n.id,n.title,n.body
+SELECT n.id,n.title,n.body,n.image_bytes
 FROM notification_delivery_intents d
 JOIN notifications n ON (n.application_id,n.id)=(d.application_id,d.notification_id)
 JOIN mobile_installations i ON (i.application_id,i.id,i.owner_user_id,i.owner_epoch)=
@@ -21,8 +21,8 @@ WHERE d.application_id=$1::bigint AND d.owner_user_id=$2::bigint
   AND d.id=$3::uuid AND i.public_id=$4::uuid
   AND i.owner_epoch=$5::bigint
   AND EXISTS (SELECT 1 FROM kaiapps_staging_push k WHERE k.application_id=n.application_id)
-  AND NOT EXISTS (SELECT 1 FROM notification_targets t
-    WHERE (t.application_id,t.notification_id)=(n.application_id,n.id) AND t.target_type='BROADCAST')
+  AND (n.image_bytes IS NOT NULL OR NOT EXISTS (SELECT 1 FROM notification_targets t
+    WHERE (t.application_id,t.notification_id)=(n.application_id,n.id) AND t.target_type='BROADCAST'))
 `
 
 type GetMobileInboxSignalParams struct {
@@ -34,9 +34,10 @@ type GetMobileInboxSignalParams struct {
 }
 
 type GetMobileInboxSignalRow struct {
-	ID    int64  `db:"id"`
-	Title string `db:"title"`
-	Body  string `db:"body"`
+	ID         int64  `db:"id"`
+	Title      string `db:"title"`
+	Body       string `db:"body"`
+	ImageBytes []byte `db:"image_bytes"`
 }
 
 func (q *Queries) GetMobileInboxSignal(ctx context.Context, arg GetMobileInboxSignalParams) (GetMobileInboxSignalRow, error) {
@@ -48,7 +49,12 @@ func (q *Queries) GetMobileInboxSignal(ctx context.Context, arg GetMobileInboxSi
 		arg.OwnerEpoch,
 	)
 	var i GetMobileInboxSignalRow
-	err := row.Scan(&i.ID, &i.Title, &i.Body)
+	err := row.Scan(
+		&i.ID,
+		&i.Title,
+		&i.Body,
+		&i.ImageBytes,
+	)
 	return i, err
 }
 

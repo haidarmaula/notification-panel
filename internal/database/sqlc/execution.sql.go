@@ -335,8 +335,10 @@ func (q *Queries) LockExecutionInstallation(ctx context.Context, arg LockExecuti
 const lockExecutionSubmission = `-- name: LockExecutionSubmission :one
 SELECT n.title,n.body,n.payload,n.deadline_at,
     (EXISTS (SELECT 1 FROM kaiapps_staging_push k WHERE k.application_id=n.application_id)
-        AND NOT EXISTS (SELECT 1 FROM notification_targets t
-            WHERE (t.application_id,t.notification_id)=(n.application_id,n.id) AND t.target_type='BROADCAST'))::boolean AS private_signal,
+        AND ((n.image_bytes IS NOT NULL AND EXISTS (SELECT 1 FROM installation_bindings b
+            WHERE b.application_id=d.application_id AND b.id=d.binding_id AND b.platform='ANDROID'))
+          OR NOT EXISTS (SELECT 1 FROM notification_targets t
+            WHERE (t.application_id,t.notification_id)=(n.application_id,n.id) AND t.target_type='BROADCAST')))::boolean AS private_signal,
     floor(extract(epoch FROM (least(n.lease_until,n.deadline_at)-clock_timestamp()))*1000000)::bigint AS valid_micros
 FROM notification_delivery_intents d JOIN notifications n ON n.application_id=d.application_id AND n.id=d.notification_id
 WHERE d.application_id=$1::bigint AND d.notification_id=$2::bigint

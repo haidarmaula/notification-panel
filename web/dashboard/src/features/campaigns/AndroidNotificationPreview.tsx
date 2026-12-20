@@ -15,6 +15,7 @@ type AndroidNotificationPreviewProps = {
   applicationName: string;
   title: string;
   body: string;
+  image?: string;
   context?: 'campaign' | 'template' | 'review';
 };
 
@@ -22,6 +23,7 @@ export function AndroidNotificationPreview({
   applicationName,
   title,
   body,
+  image,
   context = 'campaign',
 }: AndroidNotificationPreviewProps) {
   return (
@@ -49,6 +51,13 @@ export function AndroidNotificationPreview({
             <p className={styles.notificationBody}>
               {body || 'Your message will appear here as you type.'}
             </p>
+            {image && (
+              <img
+                className={styles.notificationImage}
+                src={`data:image/${image.startsWith('/9j/') ? 'jpeg' : 'png'};base64,${image}`}
+                alt="Notification image"
+              />
+            )}
           </VStack>
         </article>
       </section>

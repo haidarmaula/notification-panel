@@ -5,9 +5,9 @@ WHERE application_id = sqlc.arg(application_id)::bigint
 FOR SHARE;
 
 -- name: CreateScopedCampaignDraft :one
-INSERT INTO notifications (application_id, template_id, template_name, title, body, status, created_by)
+INSERT INTO notifications (application_id, template_id, template_name, title, body, status, created_by, image_bytes)
 VALUES (sqlc.arg(application_id)::bigint, sqlc.narg(template_id), sqlc.narg(template_name),
-        sqlc.arg(title), sqlc.arg(body), 'DRAFT', sqlc.arg(created_by))
+        sqlc.arg(title), sqlc.arg(body), 'DRAFT', sqlc.arg(created_by), sqlc.narg(image_bytes))
 RETURNING id;
 
 -- name: CreateScopedCampaignTarget :one
@@ -23,3 +23,6 @@ AND (sqlc.narg(user_id)::bigint IS NULL OR EXISTS (
       AND id = sqlc.narg(user_id)::bigint FOR KEY SHARE
 ))
 RETURNING id;
+
+-- name: CampaignImagesEnabled :one
+SELECT EXISTS (SELECT 1 FROM kaiapps_staging_push WHERE application_id = sqlc.arg(application_id)::bigint);

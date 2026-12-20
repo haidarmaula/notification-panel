@@ -21,6 +21,7 @@ type Querier interface {
 	ApproveKaiappsStagingRoute(ctx context.Context, arg ApproveKaiappsStagingRouteParams) error
 	CampaignAcceptanceReady(ctx context.Context, arg CampaignAcceptanceReadyParams) (bool, error)
 	CampaignHasProtectedChildren(ctx context.Context, arg CampaignHasProtectedChildrenParams) (bool, error)
+	CampaignImagesEnabled(ctx context.Context, applicationID int64) (bool, error)
 	CheckScopedObservedRead(ctx context.Context, arg CheckScopedObservedReadParams) (bool, error)
 	ClaimApplicationOnboardingVerification(ctx context.Context, arg ClaimApplicationOnboardingVerificationParams) (pgtype.UUID, error)
 	// Keep the nullable text mapping of the onboarding setup environment in sqlc.

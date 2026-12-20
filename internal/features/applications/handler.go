@@ -29,13 +29,14 @@ func NewHandler(service *Service) *Handler {
 }
 
 type applicationDTO struct {
-	ID        string    `json:"id"`
-	Key       string    `json:"key"`
-	Name      string    `json:"name"`
-	Status    string    `json:"status"`
-	Revision  string    `json:"revision"`
-	CreatedAt time.Time `json:"created_at"`
-	UpdatedAt time.Time `json:"updated_at"`
+	CampaignImagesEnabled bool      `json:"campaign_images_enabled,omitempty"`
+	ID                    string    `json:"id"`
+	Key                   string    `json:"key"`
+	Name                  string    `json:"name"`
+	Status                string    `json:"status"`
+	Revision              string    `json:"revision"`
+	CreatedAt             time.Time `json:"created_at"`
+	UpdatedAt             time.Time `json:"updated_at"`
 }
 type grantDTO struct {
 	ApplicationID string    `json:"application_id"`
@@ -53,7 +54,7 @@ type listDTO[T any] struct {
 }
 
 func appDTO(a sqlc.Application) applicationDTO {
-	return applicationDTO{a.PublicID.String(), a.Key, a.Name, a.Status, strconv.FormatInt(a.Revision, 10), a.CreatedAt.Time.UTC(), a.UpdatedAt.Time.UTC()}
+	return applicationDTO{ID: a.PublicID.String(), Key: a.Key, Name: a.Name, Status: a.Status, Revision: strconv.FormatInt(a.Revision, 10), CreatedAt: a.CreatedAt.Time.UTC(), UpdatedAt: a.UpdatedAt.Time.UTC()}
 }
 func grantView(id pgtype.UUID, g sqlc.ApplicationStaffGrant) grantDTO {
 	return grantDTO{id.String(), strconv.FormatInt(g.StaffID, 10), g.IsActive, strconv.FormatInt(g.Revision, 10), g.CreatedAt.Time.UTC(), g.UpdatedAt.Time.UTC()}
@@ -152,7 +153,7 @@ func writeError(w http.ResponseWriter, err error) {
 		err    error
 		status int
 	}{
-		{ErrInvalidID, 400}, {errInvalidSegmentID, 400}, {errSegmentNotFound, 404}, {errCampaignReference, 404}, {errCampaignNotFound, 404}, {errAudienceNotReady, 409}, {errKeyConflict, 409}, {errInvalidSendKey, 400}, {errInvalidSchedule, 400}, {errInvalidBatchID, 400}, {errUploadBatchNotFound, 404}, {errTemplateNotFound, 404}, {errInvalidTemplateID, 400}, {errInvalidCampaignID, 400}, {errCampaignNotDraft, 409}, {errCampaignProtected, 409}, {errSegmentMemberMissing, 404}, {errSegmentNameTaken, 409}, {errSegmentReferenced, 409}, {errSegmentMemberExists, 409}, {errInvalidUserID, 400}, {errUserNotFound, 404}, {ErrInvalidStaffID, 400}, {ErrInvalidKey, 400}, {ErrInvalidName, 400}, {ErrInvalidPagination, 400}, {ErrInvalidPrecondition, 400}, {errQuery, 400},
+		{ErrInvalidID, 400}, {errInvalidSegmentID, 400}, {errSegmentNotFound, 404}, {errCampaignImage, 400}, {errCampaignImageUnavailable, 400}, {errCampaignReference, 404}, {errCampaignNotFound, 404}, {errAudienceNotReady, 409}, {errKeyConflict, 409}, {errInvalidSendKey, 400}, {errInvalidSchedule, 400}, {errInvalidBatchID, 400}, {errUploadBatchNotFound, 404}, {errTemplateNotFound, 404}, {errInvalidTemplateID, 400}, {errInvalidCampaignID, 400}, {errCampaignNotDraft, 409}, {errCampaignProtected, 409}, {errSegmentMemberMissing, 404}, {errSegmentNameTaken, 409}, {errSegmentReferenced, 409}, {errSegmentMemberExists, 409}, {errInvalidUserID, 400}, {errUserNotFound, 404}, {ErrInvalidStaffID, 400}, {ErrInvalidKey, 400}, {ErrInvalidName, 400}, {ErrInvalidPagination, 400}, {ErrInvalidPrecondition, 400}, {errQuery, 400},
 		{authz.ErrApplicationNotFound, 404}, {ErrStaffNotFound, 404}, {ErrGrantNotFound, 404},
 		{errSegmentImportChanged, 409},
 		{ErrKeyExists, 409}, {ErrStaffInactive, 409}, {authz.ErrApplicationNotActive, 409}, {ErrPreconditionFailed, 412}, {ErrPreconditionRequired, 428},
@@ -242,8 +243,16 @@ func (h *Handler) detail(w http.ResponseWriter, r *http.Request, managed bool) {
 		writeError(w, err)
 		return
 	}
+	view := appDTO(app)
+	if !managed {
+		view.CampaignImagesEnabled, err = h.service.q.CampaignImagesEnabled(r.Context(), app.ID)
+		if err != nil {
+			writeError(w, err)
+			return
+		}
+	}
 	w.Header().Set("ETag", ApplicationETag(app))
-	response.JSON(w, 200, appDTO(app), "success")
+	response.JSON(w, 200, view, "success")
 }
 
 // Create serves POST /api/v1/admin/apps.

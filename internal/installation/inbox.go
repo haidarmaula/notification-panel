@@ -16,6 +16,7 @@ type InboxMessage struct {
 	ID    string `json:"id"`
 	Title string `json:"title"`
 	Body  string `json:"body"`
+	Image []byte `json:"image,omitempty"`
 }
 
 // InboxQuery pages account history or resolves a signal for one exact installation epoch.
@@ -64,7 +65,7 @@ func (r *Runtime) ReadInbox(ctx context.Context, session MobileSession, input In
 			if err != nil {
 				return err
 			}
-			result = []InboxMessage{{ID: strconv.FormatInt(row.ID, 10), Title: row.Title, Body: row.Body}}
+			result = []InboxMessage{{ID: strconv.FormatInt(row.ID, 10), Title: row.Title, Body: row.Body, Image: row.ImageBytes}}
 			return nil
 		}
 		rows, err := q.ListMobileInbox(ctx, sqlc.ListMobileInboxParams{

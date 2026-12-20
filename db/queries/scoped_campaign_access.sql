@@ -12,7 +12,7 @@ ORDER BY CASE WHEN sqlc.arg(delivery_only)::boolean OR sqlc.arg(newest_first)::b
 LIMIT greatest(0, least(sqlc.arg(page_size)::integer, 101));
 
 -- name: GetScopedCampaign :one
-SELECT n.id, n.title, n.body, n.status, n.updated_at, n.template_id, n.template_name,
+SELECT n.id, n.title, n.body, n.status, n.updated_at, n.template_id, n.template_name, n.image_bytes,
        coalesce((
            SELECT jsonb_agg(jsonb_build_object(
                'type', t.target_type,
@@ -48,7 +48,8 @@ SELECT (
 -- name: ReplaceScopedCampaignDraft :execrows
 UPDATE notifications
 SET title = sqlc.arg(title), body = sqlc.arg(body), template_id = sqlc.narg(template_id),
-    template_name = sqlc.narg(template_name), updated_at = now()
+    template_name = sqlc.narg(template_name), updated_at = now(),
+    image_bytes = CASE WHEN sqlc.arg(replace_image)::boolean THEN sqlc.narg(image_bytes)::bytea ELSE image_bytes END
 WHERE application_id = sqlc.arg(application_id)::bigint
   AND id = sqlc.arg(campaign_id)::bigint AND status = 'DRAFT';
 

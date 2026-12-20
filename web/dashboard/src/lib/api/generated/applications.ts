@@ -134,6 +134,8 @@ export interface components {
          *     }
          */
         Application: {
+            /** @description Whether the application supports Android campaign images. */
+            campaign_images_enabled?: boolean;
             /** Format: uuid */
             id: string;
             key: string;

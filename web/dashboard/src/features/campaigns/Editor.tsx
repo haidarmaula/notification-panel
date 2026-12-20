@@ -34,6 +34,7 @@ import {
   titleCharacterLimit,
 } from './validation';
 import { AndroidNotificationPreview } from './AndroidNotificationPreview';
+import { CampaignImageField } from './CampaignImageField';
 
 type Target = { type: 'BROADCAST' } | { type: 'SEGMENT' | 'INDIVIDUAL'; id: string };
 type DirectoryItem = {
@@ -59,6 +60,8 @@ export default function Editor() {
       : null;
   const [title, setTitle] = useState('');
   const [body, setBody] = useState('');
+  const [image, setImage] = useState<string>();
+  const [imagePending, setImagePending] = useState(false);
   const [targets, setTargets] = useState<Target[]>([]);
   const [individualTargets, setIndividualTargets] = useState<Target[]>([]);
   const [targetNames, setTargetNames] = useState<Record<string, string>>({});
@@ -149,6 +152,7 @@ export default function Editor() {
     if (campaign && loaded !== identity) {
       setTitle(campaign.title);
       setBody(campaign.body);
+      setImage(undefined);
       setTargets(
         campaign.targets.flatMap<Target>((target) =>
           target.type === 'BROADCAST'
@@ -168,6 +172,7 @@ export default function Editor() {
       body: string;
       targets: Target[];
       template_id: string | null;
+      image?: string;
     }) =>
       request<{ data: { id: string } }>(
         `/bff/api/apps/${appId}/campaigns${campaignId ? `/${campaignId}` : ''}`,
@@ -235,6 +240,7 @@ export default function Editor() {
 
   async function save(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
+    if (imagePending) return;
     if (mutation.isPending || uncertain) return;
     setError('');
     setFieldErrors({});
@@ -260,6 +266,7 @@ export default function Editor() {
     try {
       const result = await mutation.mutateAsync({
         ...parsed.data,
+        image,
         template_id: draft.data?.template_id ?? (templateLoaded ? selectedTemplate : null),
       });
       if (
@@ -316,7 +323,7 @@ export default function Editor() {
                 label={mutation.isPending ? 'Saving…' : 'Save draft'}
                 isLoading={mutation.isPending}
                 form="campaign-form"
-                isDisabled={mutation.isPending || uncertain || templateDisabled}
+                isDisabled={imagePending || mutation.isPending || uncertain || templateDisabled}
               />
             </HStack>
           </LayoutFooter>
@@ -430,6 +437,18 @@ export default function Editor() {
                           isRequired
                           isDisabled={mutation.isPending || uncertain || templateDisabled}
                         />
+                        {application.data?.campaign_images_enabled && (
+                          <CampaignImageField
+                            image={image ?? draft.data?.image}
+                            onChange={(value) => {
+                              setImage(value);
+                              if (value) setPreviewOpen(true);
+                              setDirty(true);
+                            }}
+                            onPending={setImagePending}
+                            disabled={mutation.isPending || uncertain || templateDisabled}
+                          />
+                        )}
                       </FormLayout>
                     </VStack>
                   </Section>
@@ -636,6 +655,7 @@ export default function Editor() {
                       applicationName={application.data?.name ?? 'Application'}
                       title={title}
                       body={body}
+                      image={image ?? draft.data?.image}
                     />
                   </Collapsible>
                 </Section>

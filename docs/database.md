@@ -1102,3 +1102,11 @@ For current release requests, M59 provides `approve-release` and
 `delegate-release` under an app-scoped reviewer. Delegation issues and binds
 the grant in one transaction. A separate executor applies it. The manual M56
 binding path above remains available to the existing reviewed issuer.
+
+### Campaign images
+
+`notifications.image_bytes` stores one optional bounded JPEG or PNG within the
+campaign draft transaction. Images follow the campaign lifecycle, including
+draft deletion. Campaign list queries and dispatch submission snapshots omit
+image bytes. Mobile clients can retrieve them only through the authenticated
+exact delivery, installation, and owner-epoch lookup.

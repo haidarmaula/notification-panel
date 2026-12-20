@@ -661,6 +661,8 @@ export interface components {
             id: components["schemas"]["BusinessId"];
         };
         CampaignInput: {
+            /** @description Optional JPG or PNG. An empty string clears a draft image. */
+            image?: string;
             title: string;
             body: string;
             template_id?: string | null;
@@ -668,6 +670,8 @@ export interface components {
             targets: components["schemas"]["TargetInput"][];
         };
         Campaign: {
+            /** @description Optional JPG or PNG. An empty string clears a draft image. */
+            image?: string;
             id: components["schemas"]["BusinessId"];
             title: string;
             /**
