@@ -31,7 +31,7 @@ func TestAllJSONHandlersRejectBeforeService(t *testing.T) {
 	}{
 		{"auth.login", a.Login, httprequest.DefaultJSONLimit}, {"auth.refresh", a.RefreshToken, httprequest.DefaultJSONLimit},
 		{"auth.logout", a.Logout, httprequest.DefaultJSONLimit},
-		{"campaign.create", apps.CreateCampaignDraft, httprequest.DefaultJSONLimit},
+		{"campaign.create", apps.CreateCampaignDraft, httprequest.CampaignJSONLimit},
 		{"profile.update", p.UpdateProfile, httprequest.DefaultJSONLimit}, {"profile.password", p.UpdatePassword, httprequest.DefaultJSONLimit},
 		{"staff.create", staffHandler.Create, httprequest.DefaultJSONLimit}, {"staff.update", staffHandler.Update, httprequest.DefaultJSONLimit},
 		{"staff.status", staffHandler.UpdateStatus, httprequest.DefaultJSONLimit}, {"staff.password", staffHandler.UpdatePassword, httprequest.DefaultJSONLimit},
