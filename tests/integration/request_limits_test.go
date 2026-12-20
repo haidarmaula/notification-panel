@@ -100,8 +100,8 @@ func TestJSONRequestLimitsAPI(t *testing.T) {
 		{"POST", "/api/v1/apps/" + appID + "/segments", httprequest.SegmentImportJSONLimit},
 		{"POST", "/api/v1/apps/" + appID + "/segments/import-preview", httprequest.SegmentImportJSONLimit},
 		{"PUT", "/api/v1/apps/" + appID + "/segments/1", httprequest.DefaultJSONLimit},
-		{"POST", "/api/v1/apps/" + appID + "/campaigns", httprequest.DefaultJSONLimit},
-		{"PUT", "/api/v1/apps/" + appID + "/campaigns/1", httprequest.DefaultJSONLimit},
+		{"POST", "/api/v1/apps/" + appID + "/campaigns", httprequest.CampaignJSONLimit},
+		{"PUT", "/api/v1/apps/" + appID + "/campaigns/1", httprequest.CampaignJSONLimit},
 	} {
 		t.Run(route.method+" "+route.path, func(t *testing.T) {
 			for _, variant := range []struct {
@@ -182,7 +182,7 @@ func TestJSONRequestLimitsAPI(t *testing.T) {
 		limit      int64
 	}{
 		{"/api/v1/apps/" + appID + "/segments", `{"name":"Exact limit fixture"}`, httprequest.DefaultJSONLimit},
-		{"/api/v1/apps/" + appID + "/campaigns", `{"title":"Exact limit fixture","body":"Fixture","targets":[{"type":"BROADCAST"}]}`, httprequest.DefaultJSONLimit},
+		{"/api/v1/apps/" + appID + "/campaigns", `{"title":"Exact limit fixture","body":"Fixture","targets":[{"type":"BROADCAST"}]}`, httprequest.CampaignJSONLimit},
 	} {
 		t.Run("exact limit "+route.path, func(t *testing.T) {
 			body := route.body + strings.Repeat(" ", int(route.limit)-len(route.body))
