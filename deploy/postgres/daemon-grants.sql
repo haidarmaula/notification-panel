@@ -20,7 +20,7 @@ INSERT INTO daemon_grant_spec VALUES
 ('sad','application_dispatch_policy','SELECT',NULL),
 ('sad','application_dispatch_policy','UPDATE','application_id'),
 ('sa','notifications','SELECT','id,application_id,status,queued_at,scheduled_at,deadline_at,origin_epoch,source_epoch,preparation_next_attempt_at'),
-('d','notifications','SELECT','id,application_id,status,queued_at,scheduled_at,deadline_at,origin_epoch,source_epoch,lease_owner,lease_generation,lease_until,title,body,payload'),
+('d','notifications','SELECT','id,application_id,status,queued_at,scheduled_at,deadline_at,origin_epoch,source_epoch,lease_owner,lease_generation,lease_until,title,body,payload,image_bytes'),
 ('sa','notifications','UPDATE','status,completed_at,lifecycle_reason,preparation_hold_reason,preparation_next_attempt_at'),
 ('s','notifications','UPDATE','queued_at'),
 ('d','notifications','UPDATE','status,completed_at,lifecycle_reason,lease_owner,lease_generation,lease_until'),
