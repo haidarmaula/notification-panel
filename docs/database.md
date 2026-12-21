@@ -1105,8 +1105,8 @@ binding path above remains available to the existing reviewed issuer.
 
 ### Campaign images
 
-`notifications.image_bytes` stores one optional bounded JPEG or PNG within the
-campaign draft transaction. Images follow the campaign lifecycle, including
+`notifications.image_bytes` stores one optional JPEG or PNG up to 1 MiB within
+the campaign draft transaction. Images follow the campaign lifecycle, including
 draft deletion. Campaign list queries and dispatch submission snapshots omit
 image bytes. Mobile clients can retrieve them only through the authenticated
 exact delivery, installation, and owner-epoch lookup.

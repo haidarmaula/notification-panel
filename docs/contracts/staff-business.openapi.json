@@ -1291,6 +1291,63 @@
         }
       }
     },
+    "/api/v1/apps/{app_id}/campaigns/report": {
+      "get": {
+        "summary": "Read the scoped campaign report",
+        "operationId": "getCampaignReport",
+        "description": "Returns one row for each campaign queued in the inclusive Asia/Jakarta date range. Requires notifications read permission and a current application grant. Counts are null until a delivery snapshot exists.",
+        "tags": [
+          "Campaigns"
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/AppId"
+          },
+          {
+            "name": "start_date",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "date"
+            }
+          },
+          {
+            "name": "end_date",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "date"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Up to 1,000 campaigns, newest first.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CampaignReportResult"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid date range (maximum 366 inclusive days)."
+          },
+          "401": {
+            "description": "Authentication required."
+          },
+          "403": {
+            "description": "Insufficient permission."
+          },
+          "422": {
+            "description": "Date range contains more than 1,000 campaigns."
+          }
+        }
+      }
+    },
     "/api/v1/apps/{app_id}/campaigns/{campaign_id}": {
       "get": {
         "tags": ["Campaigns"],
@@ -2783,6 +2840,91 @@
             "additionalProperties": false
           }
         ]
+      },
+      "CampaignReportRow": {
+        "type": "object",
+        "required": [
+          "id",
+          "title",
+          "status",
+          "queued_at",
+          "counts"
+        ],
+        "properties": {
+          "id": {
+            "$ref": "#/components/schemas/BusinessId"
+          },
+          "title": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string"
+          },
+          "queued_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "counts": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/CampaignReportCounts"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        }
+      },
+      "CampaignReportCounts": {
+        "type": "object",
+        "required": [
+          "targeted_users",
+          "received_users",
+          "opened_users",
+          "failed_devices"
+        ],
+        "properties": {
+          "targeted_users": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "received_users": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "opened_users": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "failed_devices": {
+            "type": "integer",
+            "minimum": 0
+          }
+        }
+      },
+      "CampaignReportResult": {
+        "type": "object",
+        "required": [
+          "success",
+          "message",
+          "data"
+        ],
+        "properties": {
+          "success": {
+            "type": "boolean"
+          },
+          "message": {
+            "type": "string"
+          },
+          "data": {
+            "type": "array",
+            "maxItems": 1000,
+            "items": {
+              "$ref": "#/components/schemas/CampaignReportRow"
+            }
+          }
+        }
       },
       "CampaignInput": {
         "type": "object",

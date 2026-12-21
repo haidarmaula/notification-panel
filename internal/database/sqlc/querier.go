@@ -377,6 +377,7 @@ type Querier interface {
 	// LIST
 	// ==========================================
 	ListAuditLogs(ctx context.Context, arg ListAuditLogsParams) ([]ListAuditLogsRow, error)
+	ListCampaignReport(ctx context.Context, arg ListCampaignReportParams) ([]ListCampaignReportRow, error)
 	// ==========================================
 	// LIST
 	// ==========================================

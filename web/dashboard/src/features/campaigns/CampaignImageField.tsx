@@ -3,7 +3,7 @@ import { Button } from '@astryxdesign/core/Button';
 import { HStack, VStack } from '@astryxdesign/core/Stack';
 import { Text } from '@astryxdesign/core/Text';
 
-const imageLimit = 256 * 1024;
+const imageLimit = 1024 * 1024;
 const imageSideLimit = 1600;
 
 function readImage(file: File): Promise<string> {
@@ -41,7 +41,7 @@ export function CampaignImageField({
       return;
     }
     if (file.size > imageLimit) {
-      setError('This image is larger than 256 KB. Choose a smaller file.');
+      setError('This image is larger than 1 MB. Choose a smaller file.');
       return;
     }
 
@@ -70,9 +70,7 @@ export function CampaignImageField({
   return (
     <VStack gap={2}>
       <Text>Notification image (optional)</Text>
-      <Text color="secondary">
-        JPG or PNG, up to 256 KB and 1600 pixels per side. Android only.
-      </Text>
+      <Text color="secondary">JPG or PNG, up to 1 MB and 1600 pixels per side. Android only.</Text>
       <input
         ref={input}
         type="file"

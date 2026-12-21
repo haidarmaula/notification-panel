@@ -23,6 +23,7 @@ import { Failure, Loading, Status } from '../../components/ui/Feedback';
 import { usePageFocus } from '../../components/ui/usePageFocus';
 import { limitSearchTerm, useSearchTerm } from '../../components/ui/useSearchTerm';
 import { campaignNavigation } from './navigation';
+import { CampaignReport } from './CampaignReport';
 
 const deliveryStatuses = [
   { value: 'QUEUED', label: 'Queued' },
@@ -135,10 +136,13 @@ export default function Campaigns({ results = false }: { results?: boolean }) {
               </Text>
             </VStack>
             {!results && (
-              <CreateAction
-                label="Create campaign"
-                href={navigation.withContext(`/apps/${appId}/campaigns/new`)}
-              />
+              <HStack gap={2} wrap="wrap">
+                <CampaignReport key={appId} appId={appId} />
+                <CreateAction
+                  label="Create campaign"
+                  href={navigation.withContext(`/apps/${appId}/campaigns/new`)}
+                />
+              </HStack>
             )}
           </HStack>
         </LayoutHeader>

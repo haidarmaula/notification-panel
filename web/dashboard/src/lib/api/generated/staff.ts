@@ -313,6 +313,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/apps/{app_id}/campaigns/report": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Read the scoped campaign report
+         * @description Returns one row for each campaign queued in the inclusive Asia/Jakarta date range. Requires notifications read permission and a current application grant. Counts are null until a delivery snapshot exists.
+         */
+        get: operations["getCampaignReport"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/apps/{app_id}/campaigns/{campaign_id}": {
         parameters: {
             query?: never;
@@ -659,6 +679,25 @@ export interface components {
             /** @enum {unknown} */
             type: "INDIVIDUAL" | "SEGMENT";
             id: components["schemas"]["BusinessId"];
+        };
+        CampaignReportRow: {
+            id: components["schemas"]["BusinessId"];
+            title: string;
+            status: string;
+            /** Format: date-time */
+            queued_at: string;
+            counts: components["schemas"]["CampaignReportCounts"] | null;
+        };
+        CampaignReportCounts: {
+            targeted_users: number;
+            received_users: number;
+            opened_users: number;
+            failed_devices: number;
+        };
+        CampaignReportResult: {
+            success: boolean;
+            message: string;
+            data: components["schemas"]["CampaignReportRow"][];
         };
         CampaignInput: {
             /** @description Optional JPG or PNG. An empty string clears a draft image. */
@@ -2334,6 +2373,60 @@ export interface operations {
             429: components["responses"]["Error429"];
             500: components["responses"]["Error500"];
             503: components["responses"]["Error503"];
+        };
+    };
+    getCampaignReport: {
+        parameters: {
+            query: {
+                start_date: string;
+                end_date: string;
+            };
+            header?: never;
+            path: {
+                /** @description Public application UUID. */
+                app_id: components["parameters"]["AppId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Up to 1,000 campaigns, newest first. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CampaignReportResult"];
+                };
+            };
+            /** @description Invalid date range (maximum 366 inclusive days). */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Authentication required. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Insufficient permission. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Date range contains more than 1,000 campaigns. */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
         };
     };
     getCampaign: {

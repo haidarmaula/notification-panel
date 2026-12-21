@@ -247,6 +247,31 @@ const api = createServer(
       );
       return;
     }
+    if (url.pathname === `${base}/campaigns/report` && request.method === 'GET') {
+      const start = url.searchParams.get('start_date');
+      const end = url.searchParams.get('end_date');
+      send(
+        response,
+        200,
+        start <= '2026-01-01' && end >= '2026-01-01'
+          ? [
+              {
+                id: '9007199254740993',
+                title: 'Member update',
+                status: 'COMPLETED',
+                queued_at: '2026-01-01T10:00:00+07:00',
+                counts: {
+                  targeted_users: 3,
+                  received_users: 2,
+                  opened_users: 1,
+                  failed_devices: 1,
+                },
+              },
+            ]
+          : [],
+      );
+      return;
+    }
     if (url.pathname === `${base}/campaigns`) {
       if (request.method === 'POST') {
         const campaign = {

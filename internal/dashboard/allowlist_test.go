@@ -15,6 +15,7 @@ func TestWorkspaceAllowlist(t *testing.T) {
 		method, suffix string
 		want           bool
 	}{
+		{"GET", "/campaigns/report", true}, {"POST", "/campaigns/report", false},
 		{"POST", "/segments", true}, {"PUT", "/segments/7", true}, {"DELETE", "/segments/7", true},
 		{"POST", "/segments/import-preview", true}, {"GET", "/segments/import-preview", false},
 		{"GET", "/segments/7/members", true}, {"PUT", "/segments/7/members/42", true}, {"DELETE", "/segments/7/members/42", true},

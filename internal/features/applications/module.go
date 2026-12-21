@@ -49,6 +49,7 @@ func (m *Module) RegisterRoutes(mux *http.ServeMux) {
 	register("DELETE "+prefix+"/{app_id}/segments/{segment_id}/members/{user_id}", authz.MembersWrite, m.handler.WriteSegmentMember)
 
 	register("GET "+prefix+"/{app_id}/campaigns", authz.NotificationsRead, m.handler.ListCampaigns)
+	register("GET "+prefix+"/{app_id}/campaigns/report", authz.NotificationsRead, m.handler.GetCampaignReport)
 	register("GET "+prefix+"/{app_id}/campaigns/{campaign_id}", authz.NotificationsRead, m.handler.GetCampaign)
 	register("GET "+prefix+"/{app_id}/campaigns/{campaign_id}/deliveries", authz.NotificationsRead, m.handler.ListCampaignDeliveries)
 	register("GET "+prefix+"/{app_id}/campaigns/{campaign_id}/statistics", authz.NotificationsRead, m.handler.GetCampaignStatistics)

@@ -209,10 +209,10 @@ export function Workspace() {
                 }
               >
                 {!sidebarCollapsed && (
-                  <HStack width="100cqw" gap={2} vAlign="center">
+                  <HStack width="100cqw" gap={3} vAlign="center">
                     <Avatar name={profile.data?.name ?? 'Staff'} size="sm" />
                     <StackItem size="fill">
-                      <VStack gap={0} hAlign="start">
+                      <VStack gap={0} hAlign="stretch">
                         <Text weight="semibold" maxLines={1}>
                           {profile.data?.name ?? 'Staff account'}
                         </Text>
@@ -221,7 +221,9 @@ export function Workspace() {
                         </Text>
                       </VStack>
                     </StackItem>
-                    <Icon icon={ChevronUpIcon} size="sm" />
+                    <StackItem size="static">
+                      <Icon icon={ChevronUpIcon} size="sm" />
+                    </StackItem>
                   </HStack>
                 )}
               </Button>

@@ -599,7 +599,7 @@ func allowed(method, path string) bool {
 		}
 		return method == "GET" && audience[2] == "" || (method == "PUT" || method == "DELETE") && audience[2] != ""
 	}
-	if method == "GET" && (suffix == "" || suffix == "/campaigns" || suffix == "/users" || suffix == "/segments" || suffix == "/templates") {
+	if method == "GET" && (suffix == "" || suffix == "/campaigns" || suffix == "/campaigns/report" || suffix == "/users" || suffix == "/segments" || suffix == "/templates") {
 		return true
 	}
 	if method == "POST" && (suffix == "/campaigns" || suffix == "/templates" || suffix == "/segments" || suffix == "/segments/import-preview") {

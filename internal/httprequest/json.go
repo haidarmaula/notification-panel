@@ -16,9 +16,8 @@ const (
 	DefaultJSONLimit int64 = 64 << 10
 	// SegmentImportJSONLimit bounds JSON requests carrying CSV-derived external IDs.
 	SegmentImportJSONLimit int64 = 1 << 20
-	// CampaignJSONLimit permits bounded individual targeting lists in campaigns.
-	// It is not a provider notification payload limit.
-	CampaignJSONLimit int64 = 1 << 20
+	// CampaignJSONLimit allows the base64 representation of a 1 MiB image plus campaign fields.
+	CampaignJSONLimit int64 = 2 << 20
 )
 
 // DecodeJSONWithMediaType requires application/json with an optional UTF-8

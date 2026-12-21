@@ -12,9 +12,9 @@ import (
 	"hello/internal/database/sqlc"
 )
 
-const campaignImageLimit = 256 << 10
+const campaignImageLimit = 1 << 20
 
-var errCampaignImage = errors.New("choose a valid JPG or PNG under 256 KB and up to 1600 pixels per side")
+var errCampaignImage = errors.New("choose a valid JPG or PNG up to 1 MB and 1600 pixels per side")
 var errCampaignImageUnavailable = errors.New("campaign images are available for Kaiapps staging")
 
 func parseCampaignImage(encoded string) ([]byte, error) {

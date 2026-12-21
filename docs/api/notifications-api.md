@@ -378,7 +378,23 @@ The `statistics` object in the detail response shows:
 
 The Kaiapps staging application accepts one optional `image` in the scoped
 campaign draft create/update request. Send the image as standard base64 without
-a data URL prefix. Only valid JPEG and PNG files up to 256 KiB and 1600 pixels
+a data URL prefix. Only valid JPEG and PNG files up to 1 MiB and 1600 pixels
 per side are accepted. Omitting the field preserves the existing image on
 update. An empty string clears it. Staff campaign detail returns the image
 when present. Campaign lists do not return image bytes.
+
+### Campaign report export
+
+`GET /api/v1/apps/{app_id}/campaigns/report?start_date=2026-12-01&end_date=2026-12-31`
+requires notification read permission and a current application grant. The range
+includes both dates in Jakarta time (UTC+07:00) and filters by the send queue time.
+The response contains at most 1,000 campaign rows across a range of up to 366
+days. Shorten the range if the API returns HTTP 422.
+
+The report uses the frozen audience count for targets. Received users are
+distinct delivery owners with an observed delivery or open. Opened users are
+distinct owners with an observed open. Failures count device delivery submissions
+in the failed state. A late device observation can overlap a failed submission.
+The dashboard exports these rows to CSV and computes open rate as opened users
+divided by received users. Unprepared campaign metrics and rates with a zero
+denominator are blank in the CSV.

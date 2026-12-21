@@ -312,3 +312,34 @@ func TestObservationExpiredOnlyForAuthenticCurrentOwner(t *testing.T) {
 	report.Token = report.Token[:len(report.Token)-4]
 	require.ErrorIs(t, f.record(ctx, report), dispatch.ErrObservationNotFound)
 }
+
+func TestCampaignReportCountsUniqueUsers(t *testing.T) {
+	ctx, cancel := context.WithTimeout(t.Context(), 20*time.Second)
+	defer cancel()
+	f := newObservationFixture(t, ctx, "execution-address-0")
+	require.NoError(t, f.record(ctx, f.report))
+
+	executionSQL(t, ctx, f.executionFixture, `UPDATE notification_delivery_intents
+		SET observed_delivered_at=clock_timestamp(), status='DELIVERED', delivery_version=delivery_version+1
+		WHERE application_id=$1 AND notification_id=$2 AND id<>$3`,
+		f.app, f.campaign, f.report.DeliveryID)
+	params := sqlc.ListCampaignReportParams{
+		ApplicationID: f.app, RowLimit: 1001,
+		StartAt:   pgtype.Timestamptz{Time: time.Now().Add(-time.Hour), Valid: true},
+		EndBefore: pgtype.Timestamptz{Time: time.Now().Add(time.Hour), Valid: true},
+	}
+	rows, err := f.q.ListCampaignReport(ctx, params)
+	require.NoError(t, err)
+	require.Len(t, rows, 1)
+	require.Equal(t, f.campaign, rows[0].ID)
+	require.True(t, rows[0].SnapshotComplete)
+	require.EqualValues(t, 2, rows[0].LedgerDevices)
+	require.EqualValues(t, 1, rows[0].TargetedUsers)
+	require.EqualValues(t, 1, rows[0].ReceivedUsers)
+	require.EqualValues(t, 1, rows[0].OpenedUsers)
+
+	params.EndBefore = rows[0].QueuedAt
+	rows, err = f.q.ListCampaignReport(ctx, params)
+	require.NoError(t, err)
+	require.Empty(t, rows, "exclusive upper date boundary")
+}

@@ -2,6 +2,12 @@ import { expect, test } from '@playwright/test';
 
 for (const width of [1440, 390]) {
   test(`header appearance controls and account menu work at ${width}px`, async ({ page }) => {
+    const email = 'staff-with-a-long-operational-account-name@example.invalid';
+    await page.route('**/bff/api/profile', async (route) => {
+      const response = await route.fetch();
+      const payload = await response.json();
+      await route.fulfill({ response, json: { ...payload, data: { ...payload.data, email } } });
+    });
     await page.setViewportSize({ width, height: 1000 });
     await page.goto('/login');
     await page.getByLabel('Email').fill('staff@example.invalid');
@@ -13,7 +19,7 @@ for (const width of [1440, 390]) {
     const account = page.getByRole('button', { name: /Account menu/ });
     await expect(account).toHaveAttribute('aria-expanded', 'false');
     expect(await account.getAttribute('aria-controls')).toBeNull();
-    await expect(account).toContainText('staff@example.invalid');
+    await expect(account).toHaveAccessibleName(new RegExp(email.replace('.', '\\.')));
     await expect(account.getByRole('img')).toBeVisible();
     if (width < 768) await page.keyboard.press('Escape');
     await page.getByRole('button', { name: 'Use dark mode', exact: true }).click();
@@ -39,6 +45,13 @@ for (const width of [1440, 390]) {
       await sidebar.getByRole('button', { name: 'Expand Sidebar' }).click();
     }
     if (width < 768) await page.getByRole('button', { name: 'Open navigation' }).click();
+    const emailText = account.getByText(email, { exact: true });
+    const chevron = account.locator('.astryx-icon');
+    const [emailBox, iconBox] = await Promise.all([emailText.boundingBox(), chevron.boundingBox()]);
+    expect(iconBox!.x - (emailBox!.x + emailBox!.width)).toBeGreaterThanOrEqual(8);
+    expect(await emailText.evaluate((element) => element.scrollWidth > element.clientWidth)).toBe(
+      true,
+    );
     await account.click();
     await expect(page.getByRole('menuitem', { name: 'Sign out', exact: true })).toBeVisible();
     await expect(account).toHaveAttribute('aria-expanded', 'true');

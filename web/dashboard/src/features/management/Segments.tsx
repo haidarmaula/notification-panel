@@ -7,6 +7,7 @@ import { Link } from '@astryxdesign/core/Link';
 import { EmptyState } from '@astryxdesign/core/EmptyState';
 import { FormLayout } from '@astryxdesign/core/FormLayout';
 import { Section } from '@astryxdesign/core/Section';
+import { Selector } from '@astryxdesign/core/Selector';
 import { Stack } from '@astryxdesign/core/Stack';
 import {
   Table,
@@ -18,6 +19,7 @@ import {
 } from '@astryxdesign/core/Table';
 import { TextArea } from '@astryxdesign/core/TextArea';
 import { TextInput } from '@astryxdesign/core/TextInput';
+import { VisuallyHidden } from '@astryxdesign/core/VisuallyHidden';
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
@@ -99,22 +101,33 @@ export default function Segments() {
 }
 type ImportPreviewResponse = components['schemas']['SegmentImportPreviewResult'];
 type ImportPreview = ImportPreviewResponse['data'];
+// The segment API sends these domain conflicts as distinct 409 messages.
+const segmentNameTaken = 'segment name already exists';
+const segmentImportChanged = 'segment import matches changed; run the preview again';
+
+type CsvSelection = {
+  file: File;
+  preview?: ImportPreview;
+  error?: string;
+  retryable?: boolean;
+};
+
+const previewCategories = [
+  { value: 'matched', label: 'Matched' },
+  { value: 'duplicates', label: 'Duplicate' },
+  { value: 'not_found', label: 'Not found' },
+] as const;
 
 function CsvPreview({ preview }: { preview: ImportPreview }) {
+  const [filter, setFilter] = useState('all');
   const [page, setPage] = useState(0);
-  const rows = [
-    ...preview.matched.map((id) => ({ id, status: 'Matched' })),
-    ...preview.duplicates.map((id) => ({ id, status: 'Duplicate' })),
-    ...preview.not_found.map((id) => ({ id, status: 'Not found' })),
-  ];
+  const rows = previewCategories
+    .filter(({ value }) => filter === 'all' || value === filter)
+    .flatMap(({ value, label }) => preview[value].map((id) => ({ id, status: label })));
   const pageSize = 20;
   const start = page * pageSize;
   return (
     <Stack gap={3}>
-      <Text weight="semibold">
-        {preview.matched.length} matched · {preview.duplicates.length} duplicate ·{' '}
-        {preview.not_found.length} not found
-      </Text>
       {!preview.matched.length && (
         <Banner
           status="warning"
@@ -122,27 +135,40 @@ function CsvPreview({ preview }: { preview: ImportPreview }) {
           description="Check the External IDs or remove the file to create an empty segment."
         />
       )}
-      <Table density="balanced" aria-label="CSV import preview">
-        <TableHeader>
-          <TableRow isHeaderRow>
-            <TableHeaderCell>External ID</TableHeaderCell>
-            <TableHeaderCell>Result</TableHeaderCell>
-          </TableRow>
-        </TableHeader>
-        <TableBody>
-          {rows.slice(start, start + pageSize).map(({ id, status }, index) => (
-            <TableRow key={start + index}>
-              <TableCell>
-                <Text wordBreak="break-all">{id}</Text>
-              </TableCell>
-              <TableCell>{status}</TableCell>
+      <Selector
+        label="Filter preview results"
+        width="100%"
+        options={[{ value: 'all', label: 'All results' }, ...previewCategories]}
+        value={filter}
+        onChange={(value) => {
+          setFilter(value);
+          setPage(0);
+        }}
+      />
+      {!rows.length && <Text role="status">No rows match this filter.</Text>}
+      {!!rows.length && (
+        <Table density="balanced" aria-label="CSV import preview">
+          <TableHeader>
+            <TableRow isHeaderRow>
+              <TableHeaderCell>External ID</TableHeaderCell>
+              <TableHeaderCell>Result</TableHeaderCell>
             </TableRow>
-          ))}
-        </TableBody>
-      </Table>
+          </TableHeader>
+          <TableBody>
+            {rows.slice(start, start + pageSize).map(({ id, status }, index) => (
+              <TableRow key={start + index}>
+                <TableCell>
+                  <Text wordBreak="break-all">{id}</Text>
+                </TableCell>
+                <TableCell>{status}</TableCell>
+              </TableRow>
+            ))}
+          </TableBody>
+        </Table>
+      )}
       {rows.length > pageSize && (
         <Stack direction="horizontal" gap={2} wrap="wrap" align="center">
-          <Text>
+          <Text role="status">
             {start + 1}–{Math.min(start + pageSize, rows.length)} of {rows.length}
           </Text>
           <Button
@@ -177,13 +203,23 @@ function SegmentForm({ appId, segmentId }: { appId: string; segmentId?: string }
   const setDirty = useUnsaved();
   const [name, setName] = useState('');
   const [description, setDescription] = useState('');
+  const [nameError, setNameError] = useState('');
   const [confirmingDelete, setConfirmingDelete] = useState(false);
   const [confirmingImport, setConfirmingImport] = useState(false);
-  const [csv, setCsv] = useState<{ name: string; preview?: ImportPreview; error?: string }>();
+  const [csv, setCsv] = useState<CsvSelection>();
   const fileInput = useRef<HTMLInputElement>(null);
+  const filePicker = useRef<HTMLButtonElement>(null);
+  const nameInput = useRef<HTMLInputElement>(null);
   const auth = useAuth();
   const previewing = !!csv && !csv.preview && !csv.error;
   const matched = csv?.preview?.matched;
+  const knownConflict = operation.status() === 409 ? operation.error() : '';
+  const inlineConflict =
+    knownConflict === segmentNameTaken || knownConflict === segmentImportChanged;
+  const [csvRemoved, setCsvRemoved] = useState(false);
+  useEffect(() => {
+    if (nameError) nameInput.current?.focus();
+  }, [nameError]);
   const loaded = useRef(false);
   const query = useQuery({
     queryKey: ['segment', appId, segmentId],
@@ -207,25 +243,29 @@ function SegmentForm({ appId, segmentId }: { appId: string; segmentId?: string }
   const { suffix } = useDirectoryFilter();
   async function previewFile(file: File) {
     setDirty(true);
-    setCsv({ name: file.name });
+    setCsvRemoved(false);
+    setCsv({ file });
     try {
       if (file.size > MAX_SEGMENT_CSV_BYTES)
-        throw new Error('Choose a CSV file smaller than 512 KiB.');
+        throw new Error('Choose a CSV file that is 512 KiB or smaller.');
       const ids = parseSegmentCsv(await file.text());
       const { data: preview } = await request<ImportPreviewResponse>(
         `/bff/api${destination}/import-preview`,
         { method: 'POST', body: { external_ids: ids }, csrf: auth.csrf() },
       );
-      setCsv({ name: file.name, preview });
+      setCsv({ file, preview });
     } catch (cause) {
       if (cause instanceof ApiError && cause.status === 401) {
         window.dispatchEvent(new Event('hello:session-expired'));
       }
+      const retryable = cause instanceof ApiError && (cause.status === 0 || cause.status >= 500);
       setCsv({
-        name: file.name,
-        error:
-          cause instanceof ApiError && cause.status === 0
-            ? 'The preview could not be loaded. Check your connection and choose the file again.'
+        file,
+        retryable,
+        error: retryable
+          ? 'The preview could not be loaded. Try again with the same file.'
+          : cause instanceof ApiError
+            ? errorMessage(cause)
             : cause instanceof Error
               ? cause.message
               : errorMessage(cause),
@@ -234,7 +274,7 @@ function SegmentForm({ appId, segmentId }: { appId: string; segmentId?: string }
   }
   function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (operation.blocked() || !name.trim()) return;
+    if (operation.blocked() || nameError || !name.trim()) return;
     if (!segmentId && csv) {
       if (matched?.length) setConfirmingImport(true);
       return;
@@ -253,11 +293,20 @@ function SegmentForm({ appId, segmentId }: { appId: string; segmentId?: string }
       },
     );
     setConfirmingImport(false);
-    if (!result && matched?.length && operation.status() === 409 && csv) {
+    if (!result && operation.status() === 409 && operation.error() === segmentNameTaken) {
+      setNameError('This segment name is already in use. Choose another name.');
+    }
+    if (
+      !result &&
+      csv &&
+      operation.status() === 409 &&
+      operation.error() === segmentImportChanged
+    ) {
       setCsv({
-        name: csv.name,
+        file: csv.file,
+        retryable: true,
         error:
-          'Some users changed after the preview. Choose the CSV again to review the latest matches.',
+          'Some users changed after the preview. Check the file again to review the latest matches.',
       });
     }
     if (result) {
@@ -291,10 +340,15 @@ function SegmentForm({ appId, segmentId }: { appId: string; segmentId?: string }
           <form onInput={() => setDirty(true)} onSubmit={submit}>
             <FormLayout>
               <TextInput
+                ref={nameInput}
                 label="Segment name"
                 isRequired
                 value={name}
-                onChange={(value) => setName(value.slice(0, 255))}
+                onChange={(value) => {
+                  setName(value.slice(0, 255));
+                  setNameError('');
+                }}
+                status={nameError ? { type: 'error', message: nameError } : undefined}
                 isDisabled={operation.blocked()}
               />
               <TextArea
@@ -309,7 +363,17 @@ function SegmentForm({ appId, segmentId }: { appId: string; segmentId?: string }
                   <Stack gap={1}>
                     <Heading level={2}>Import members</Heading>
                     <Text color="secondary">
-                      Optional. Upload a CSV with an external_id column and up to 1,000 data rows.
+                      Optional. Upload a CSV with an external_id column, up to 1,000 data rows and
+                      512 KiB.
+                    </Text>
+                    <Text>
+                      <Link
+                        href="data:text/csv;charset=utf-8,external_id%0D%0A"
+                        download="segment-members-template.csv"
+                        hasUnderline
+                      >
+                        Download CSV template
+                      </Link>
                     </Text>
                   </Stack>
                   <input
@@ -325,11 +389,15 @@ function SegmentForm({ appId, segmentId }: { appId: string; segmentId?: string }
                   />
                   <Stack direction="horizontal" gap={2} wrap="wrap">
                     <Button
+                      ref={filePicker}
                       type="button"
                       variant="secondary"
                       label={csv ? 'Replace CSV' : 'Choose CSV'}
-                      isDisabled={previewing || operation.blocked()}
-                      onClick={() => fileInput.current?.click()}
+                      isDisabled={operation.blocked()}
+                      aria-disabled={previewing || undefined}
+                      onClick={() => {
+                        if (!previewing) fileInput.current?.click();
+                      }}
                     />
                     {csv && (
                       <Button
@@ -337,19 +405,48 @@ function SegmentForm({ appId, segmentId }: { appId: string; segmentId?: string }
                         variant="ghost"
                         label="Remove CSV"
                         isDisabled={previewing || operation.blocked()}
-                        onClick={() => setCsv(undefined)}
+                        onClick={() => {
+                          filePicker.current?.focus();
+                          setCsv(undefined);
+                          setCsvRemoved(true);
+                        }}
                       />
                     )}
                   </Stack>
-                  {csv && <Text color="secondary">{csv.name}</Text>}
-                  {previewing && <Text role="status">Checking External IDs…</Text>}
+                  {csv && (
+                    <Text color="secondary" wordBreak="break-all">
+                      {csv.file.name}
+                    </Text>
+                  )}
+                  <Text role="status" aria-atomic="true" weight="semibold">
+                    {previewing && 'Checking External IDs…'}
+                    {csv?.preview &&
+                      `${csv.preview.matched.length} matched · ${csv.preview.duplicates.length} duplicate · ${csv.preview.not_found.length} not found`}
+                    {csvRemoved && 'CSV removed.'}
+                  </Text>
+                  <VisuallyHidden role="status" aria-atomic="true">
+                    {csv?.error && `Unable to preview CSV. ${csv.error}`}
+                  </VisuallyHidden>
                   {csv?.error && (
                     <Banner status="error" title="Unable to preview CSV" description={csv.error} />
+                  )}
+                  {csv?.retryable && (
+                    <Stack direction="horizontal">
+                      <Button
+                        type="button"
+                        variant="secondary"
+                        label="Retry preview"
+                        onClick={() => {
+                          filePicker.current?.focus();
+                          void previewFile(csv.file);
+                        }}
+                      />
+                    </Stack>
                   )}
                   {csv?.preview && <CsvPreview preview={csv.preview} />}
                 </Stack>
               )}
-              <WriteFeedback operation={operation} />
+              {!inlineConflict && <WriteFeedback operation={operation} />}
               <Stack
                 direction="horizontal"
                 gap={2}
@@ -366,7 +463,9 @@ function SegmentForm({ appId, segmentId }: { appId: string; segmentId?: string }
                   }
 
                   isLoading={operation.pending()}
-                  isDisabled={operation.blocked() || (!segmentId && !!csv && !matched?.length)}
+                  isDisabled={
+                    operation.blocked() || !!nameError || (!segmentId && !!csv && !matched?.length)
+                  }
                 />
                 {segmentId && (
                   <Button

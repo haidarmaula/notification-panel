@@ -263,6 +263,9 @@ test('reviews and confirms a CSV segment import through the real BFF', async ({ 
     buffer: Buffer.from('external_id\nfixture-recipient\nfixture-recipient\n000404\n'),
   });
   const preview = page.getByRole('table', { name: 'CSV import preview' });
+  await expect(
+    page.getByRole('status').filter({ hasText: '1 matched · 1 duplicate · 1 not found' }),
+  ).toBeVisible();
   await expect(preview.getByRole('row', { name: 'fixture-recipient Matched' })).toBeVisible();
   await expect(preview.getByRole('row', { name: 'fixture-recipient Duplicate' })).toBeVisible();
   await expect(preview.getByRole('row', { name: '000404 Not found' })).toBeVisible();
@@ -278,6 +281,107 @@ test('reviews and confirms a CSV segment import through the real BFF', async ({ 
   await confirm.getByRole('button', { name: 'Create segment' }).click();
   await expect(page.getByRole('button', { name: 'Remove Penerima Uji' })).toBeVisible();
   await expect(page.getByRole('button', { name: 'Add member' })).toBeVisible();
+});
+
+test('filters CSV preview rows and returns keyboard focus after removing the file', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 320, height: 844 });
+  await login(page);
+  await page.goto(`/apps/${app}/segments/new`);
+  const templateDownload = page.waitForEvent('download');
+  await page.getByRole('link', { name: 'Download CSV template' }).click();
+  expect((await templateDownload).suggestedFilename()).toBe('segment-members-template.csv');
+  await page.route('**/segments/import-preview', (route) =>
+    route.fulfill({
+      json: {
+        success: true,
+        data: {
+          matched: Array.from({ length: 23 }, (_, i) => `member-${i}`),
+          duplicates: ['member-0'],
+          not_found: ['000404'],
+        },
+      },
+    }),
+  );
+  await page.locator('input[type=file]').setInputFiles({
+    name: 'large.csv',
+    mimeType: 'text/csv',
+    buffer: Buffer.from('external_id\nfixture-recipient\n'),
+  });
+  const table = page.getByRole('table', { name: 'CSV import preview' });
+  await expect(table.getByRole('row', { name: '000404 Not found' })).toHaveCount(0);
+  await page.getByRole('button', { name: 'Next', exact: true }).click();
+  const filter = page.getByRole('combobox', { name: 'Filter preview results' });
+  await filter.click();
+  await page.getByRole('option', { name: 'Not found', exact: true }).click();
+  await expect(table.getByRole('row', { name: '000404 Not found' })).toBeVisible();
+  await expect(table.getByRole('row', { name: /Matched|Duplicate/ })).toHaveCount(0);
+  await filter.click();
+  await page.getByRole('option', { name: 'Duplicate', exact: true }).click();
+  await expect(table.getByRole('row', { name: 'member-0 Duplicate' })).toBeVisible();
+  await expect(table.getByRole('row', { name: /Matched|Not found/ })).toHaveCount(0);
+  await filter.click();
+  await page.getByRole('option', { name: 'All results', exact: true }).click();
+  await expect(table.getByRole('row', { name: 'member-0 Matched' })).toBeVisible();
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(320);
+  await page.getByRole('button', { name: 'Remove CSV' }).press('Enter');
+  await expect(page.getByRole('button', { name: 'Choose CSV' })).toBeFocused();
+  await expect(page.getByRole('status').filter({ hasText: 'CSV removed.' })).toBeVisible();
+  await page.locator('input[type=file]').setInputFiles({
+    name: 'bad-header.csv',
+    mimeType: 'text/csv',
+    buffer: Buffer.from('id\n123\n'),
+  });
+  await expect(
+    page
+      .getByRole('status')
+      .filter({ hasText: 'The CSV needs exactly one column named external_id.' }),
+  ).toHaveCount(1);
+});
+
+test('keeps a valid CSV preview on duplicate names and refreshes stale matches', async ({
+  page,
+}) => {
+  await login(page);
+  await page.goto(`/apps/${app}/segments/new`);
+  const name = page.getByLabel('Segment name');
+  await name.fill('CSV conflict fixture');
+  await page.locator('input[type=file]').setInputFiles({
+    name: 'members.csv',
+    mimeType: 'text/csv',
+    buffer: Buffer.from('external_id\nfixture-recipient\nfixture-recipient\n000404\n'),
+  });
+  const preview = page.getByRole('table', { name: 'CSV import preview' });
+  await expect(preview.getByRole('row', { name: 'fixture-recipient Matched' })).toBeVisible();
+  const conflicts = [
+    'segment name already exists',
+    'segment import matches changed; run the preview again',
+  ];
+  await page.route(`**/bff/api/apps/${app}/segments`, (route) => {
+    const message = conflicts.shift();
+    return message
+      ? route.fulfill({ status: 409, json: { success: false, message } })
+      : route.fallback();
+  });
+  const submit = async () => {
+    await page.getByRole('button', { name: 'Review and save' }).click();
+    await page.getByRole('alertdialog').getByRole('button', { name: 'Create segment' }).click();
+  };
+  await submit();
+  await expect(name).toBeFocused();
+  await expect(name).toHaveAttribute('aria-invalid', 'true');
+  await expect(preview.getByRole('row', { name: 'fixture-recipient Matched' })).toBeVisible();
+  await name.fill('CSV corrected name');
+  await submit();
+  await expect(preview).toHaveCount(0);
+  await expect(
+    page.getByRole('status').filter({ hasText: 'Some users changed after the preview.' }),
+  ).toHaveCount(1);
+  await page.getByRole('button', { name: 'Retry preview' }).click();
+  await expect(preview.getByRole('row', { name: 'fixture-recipient Matched' })).toBeVisible();
+  await submit();
+  await expect(page.getByRole('button', { name: 'Remove Penerima Uji' })).toBeVisible();
 });
 
 test('opens scoped device registrations and saves the staff profile', async ({ page }) => {
