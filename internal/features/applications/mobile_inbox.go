@@ -24,24 +24,32 @@ func (h mobileLifecycle) inbox(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	var body struct {
-		Before       string `json:"before"`
-		Delivery     string `json:"delivery_id"`
-		Installation string `json:"installation_id"`
-		OwnerEpoch   string `json:"owner_epoch"`
+		Before       string  `json:"before"`
+		Notification *string `json:"notification_id"`
+		Delivery     string  `json:"delivery_id"`
+		Installation string  `json:"installation_id"`
+		OwnerEpoch   string  `json:"owner_epoch"`
 	}
-	if !httprequest.DecodeStrictJSONObject(w, r, &body, httprequest.DefaultJSONLimit, "before", "delivery_id", "installation_id", "owner_epoch") {
+	if !httprequest.DecodeStrictJSONObject(w, r, &body, httprequest.DefaultJSONLimit, "before", "notification_id", "delivery_id", "installation_id", "owner_epoch") {
 		return
 	}
 	var query installation.InboxQuery
 	switch {
 	case body.Delivery != "" || body.Installation != "" || body.OwnerEpoch != "":
 		epoch, ok := campaignReferenceID(body.OwnerEpoch)
-		if !ok || body.Before != "" || !uuidPattern.MatchString(body.Delivery) || !uuidPattern.MatchString(body.Installation) ||
+		if !ok || body.Before != "" || body.Notification != nil || !uuidPattern.MatchString(body.Delivery) || !uuidPattern.MatchString(body.Installation) ||
 			query.Delivery.Scan(body.Delivery) != nil || query.Installation.Scan(body.Installation) != nil {
 			badBody(w)
 			return
 		}
 		query.OwnerEpoch = epoch.Int64
+	case body.Notification != nil:
+		notification, ok := campaignReferenceID(*body.Notification)
+		if !ok || body.Before != "" {
+			badBody(w)
+			return
+		}
+		query.Notification = notification
 	case body.Before != "":
 		before, ok := campaignReferenceID(body.Before)
 		if !ok {

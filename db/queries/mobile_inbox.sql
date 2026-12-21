@@ -1,14 +1,23 @@
 -- name: ListMobileInbox :many
-SELECT n.id,n.title,n.body
+SELECT n.id,n.title,n.body,(n.image_bytes IS NOT NULL)::boolean AS has_image
 FROM notifications n
 WHERE n.application_id=sqlc.arg(application_id)::bigint
   AND EXISTS (SELECT 1 FROM kaiapps_staging_push k WHERE k.application_id=n.application_id)
   AND (sqlc.narg(before_id)::bigint IS NULL OR n.id<sqlc.narg(before_id)::bigint)
   AND EXISTS (SELECT 1 FROM notification_delivery_intents d
     WHERE (d.application_id,d.notification_id,d.owner_user_id)=(n.application_id,n.id,sqlc.arg(user_id)::bigint))
-  AND NOT EXISTS (SELECT 1 FROM notification_targets t
-    WHERE (t.application_id,t.notification_id)=(n.application_id,n.id) AND t.target_type='BROADCAST')
+  AND (n.image_bytes IS NOT NULL OR NOT EXISTS (SELECT 1 FROM notification_targets t
+    WHERE (t.application_id,t.notification_id)=(n.application_id,n.id) AND t.target_type='BROADCAST'))
 ORDER BY n.id DESC LIMIT 50;
+
+-- name: GetMobileInboxImage :one
+SELECT n.id,n.title,n.body,n.image_bytes
+FROM notifications n
+WHERE n.application_id=sqlc.arg(application_id)::bigint AND n.id=sqlc.arg(notification_id)::bigint
+  AND n.image_bytes IS NOT NULL
+  AND EXISTS (SELECT 1 FROM kaiapps_staging_push k WHERE k.application_id=n.application_id)
+  AND EXISTS (SELECT 1 FROM notification_delivery_intents d
+    WHERE (d.application_id,d.notification_id,d.owner_user_id)=(n.application_id,n.id,sqlc.arg(user_id)::bigint));
 
 -- name: GetMobileInboxSignal :one
 SELECT n.id,n.title,n.body,n.image_bytes

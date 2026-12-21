@@ -101,9 +101,13 @@ can be reconciled at `/{installation_id}/state` with the installation proof,
 `owns_installation` for the authenticated user.
 
 `POST /api/v1/apps/{app_id}/mobile/inbox` accepts a mobile Bearer JWT and
-JSON. An empty object lists the latest 50 private messages in descending
+JSON. An empty object lists the latest 50 messages visible to the account in descending
 notification ID order. Pass the last returned ID as the decimal string
-`before` to fetch older items. An FCM private signal can be resolved by
+`before` to fetch older items. History includes private messages and image
+broadcasts with a committed delivery intent for the authenticated user.
+Rows with an image include `has_image: true`. To fetch one history image, send
+only its decimal string `notification_id`. That lookup returns 404 for an
+inaccessible or missing image. An FCM private signal can be resolved by
 passing `delivery_id`, `installation_id` and `owner_epoch` together.
 Signal resolution returns 404 when the authenticated user and current
 installation ownership do not match the committed recipient. Successful
@@ -119,6 +123,6 @@ the phone does not process the background signal.
 
 For an Android campaign with an attached image, Hello sends a private signal
 for individual, segment, and broadcast delivery. The exact authenticated
-delivery lookup may return an `image` property with standard base64 JPEG or
-PNG bytes. The history list and FCM payload omit the image. Android clients
+delivery lookup and the history image lookup may return an `image` property
+with standard base64 JPEG or PNG bytes. The history list and FCM payload omit the bytes. Android clients
 that cannot render the image display the campaign text.

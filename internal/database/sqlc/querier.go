@@ -295,6 +295,7 @@ type Querier interface {
 	GetExecutionProviderRoute(ctx context.Context, arg GetExecutionProviderRouteParams) (GetExecutionProviderRouteRow, error)
 	GetFrozenReceiptMetadata(ctx context.Context, arg GetFrozenReceiptMetadataParams) (GetFrozenReceiptMetadataRow, error)
 	GetLastApplicationOnboardingOperation(ctx context.Context, applicationID int64) (ApplicationOnboardingOperation, error)
+	GetMobileInboxImage(ctx context.Context, arg GetMobileInboxImageParams) (GetMobileInboxImageRow, error)
 	GetMobileInboxSignal(ctx context.Context, arg GetMobileInboxSignalParams) (GetMobileInboxSignalRow, error)
 	// ==========================================
 	// GET

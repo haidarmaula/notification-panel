@@ -131,8 +131,9 @@ func TestKaiappsStaging(t *testing.T) {
 	prepare(f.campaign, 2)
 
 	var private int64
-	require.NoError(t, f.pool.QueryRow(ctx, "INSERT INTO notifications(application_id,title,body,created_by) VALUES($1,'Budi','Private',$2) RETURNING id",
-		f.app, f.staff).Scan(&private))
+	image := []byte("image fixture")
+	require.NoError(t, f.pool.QueryRow(ctx, "INSERT INTO notifications(application_id,title,body,created_by,image_bytes) VALUES($1,'Budi','Private',$2,$3) RETURNING id",
+		f.app, f.staff, image).Scan(&private))
 	_, err = f.q.CreateScopedCampaignTarget(ctx, sqlc.CreateScopedCampaignTargetParams{
 		ApplicationID: f.app, NotificationID: private, TargetType: "INDIVIDUAL", UserID: pgtype.Int8{Int64: budi, Valid: true},
 	})
@@ -150,7 +151,11 @@ func TestKaiappsStaging(t *testing.T) {
 	}
 	checkInbox(budi, 1)
 	checkInbox(andi, 0)
-	checkKaiappsInboxHTTP(t, ctx, f, budi)
+	checkKaiappsInboxHTTP(t, ctx, f, budi, private, image)
+	_, err = f.q.GetMobileInboxImage(ctx, sqlc.GetMobileInboxImageParams{
+		ApplicationID: f.app, UserID: andi, NotificationID: private,
+	})
+	require.ErrorIs(t, err, pgx.ErrNoRows)
 
 	var delivery pgtype.UUID
 	require.NoError(t, f.pool.QueryRow(ctx, "SELECT id FROM notification_delivery_intents WHERE notification_id=$1", private).Scan(&delivery))
@@ -176,10 +181,14 @@ func TestKaiappsStaging(t *testing.T) {
 	require.ErrorIs(t, err, pgx.ErrNoRows)
 	checkInbox(budi, 1)
 	checkInbox(andi, 0)
+	_, err = f.pool.Exec(ctx, "UPDATE notifications SET image_bytes=$1 WHERE id=$2", image, f.campaign)
+	require.NoError(t, err)
+	checkInbox(budi, 2)
+	checkInbox(andi, 1)
 	checkKaiappsProvisioning(t, ctx, f, server)
 }
 
-func checkKaiappsInboxHTTP(t *testing.T, ctx context.Context, f replayRegistrationFixture, owner int64) {
+func checkKaiappsInboxHTTP(t *testing.T, ctx context.Context, f replayRegistrationFixture, owner int64, notification int64, image []byte) {
 	t.Helper()
 	key := ed25519.NewKeyFromSeed(bytes.Repeat([]byte{17}, ed25519.SeedSize))
 	const namespace = "kaiapps-fixture"
@@ -200,22 +209,35 @@ func checkKaiappsInboxHTTP(t *testing.T, ctx context.Context, f replayRegistrati
 	mux := http.NewServeMux()
 	applications.RegisterMobileLifecycle(mux, runtime)
 	token := lifecycleSessionBearer(t, key, time.Now().Add(time.Minute))
-	read := func() *httptest.ResponseRecorder {
-		request := httptest.NewRequestWithContext(ctx, http.MethodPost, "/api/v1/apps/"+f.project.String()+"/mobile/inbox", strings.NewReader("{}"))
+	read := func(body string) *httptest.ResponseRecorder {
+		request := httptest.NewRequestWithContext(ctx, http.MethodPost, "/api/v1/apps/"+f.project.String()+"/mobile/inbox", strings.NewReader(body))
 		request.Header.Set("Authorization", "Bearer "+token)
 		request.Header.Set("Content-Type", "application/json")
 		response := httptest.NewRecorder()
 		mux.ServeHTTP(response, request)
 		return response
 	}
-	require.Equal(t, http.StatusUnauthorized, read().Code)
+	require.Equal(t, http.StatusUnauthorized, read("{}").Code)
 	_, err = f.pool.Exec(ctx, "INSERT INTO mobile_identities(application_id,identity_namespace,subject,user_id) VALUES($1,$2,'owner',$3)",
 		f.app, namespace, owner)
 	require.NoError(t, err)
-	response := read()
+	response := read("{}")
 	require.Equal(t, http.StatusOK, response.Code, response.Body.String())
 	require.Contains(t, response.Body.String(), `"title":"Budi"`)
 	require.NotContains(t, response.Body.String(), `"title":"Replay"`)
+	require.Contains(t, response.Body.String(), `"has_image":true`)
+	require.NotContains(t, response.Body.String(), `"image":`)
+
+	find := read(fmt.Sprintf(`{"notification_id":"%d"}`, notification))
+	require.Equal(t, http.StatusOK, find.Code, find.Body.String())
+	require.Equal(t, "no-store", find.Header().Get("Cache-Control"))
+	var body struct {
+		Data []installation.InboxMessage `json:"data"`
+	}
+	require.NoError(t, json.Unmarshal(find.Body.Bytes(), &body))
+	require.Len(t, body.Data, 1)
+	require.Equal(t, image, body.Data[0].Image)
+	require.Equal(t, http.StatusBadRequest, read(fmt.Sprintf(`{"notification_id":"%d","before":"2"}`, notification)).Code)
 }
 
 func checkKaiappsProvisioning(t *testing.T, ctx context.Context, f replayRegistrationFixture, server *pgxpool.Pool) {

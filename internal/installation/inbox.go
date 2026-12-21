@@ -13,15 +13,17 @@ import (
 
 // InboxMessage is private content returned only to the current account.
 type InboxMessage struct {
-	ID    string `json:"id"`
-	Title string `json:"title"`
-	Body  string `json:"body"`
-	Image []byte `json:"image,omitempty"`
+	ID       string `json:"id"`
+	Title    string `json:"title"`
+	Body     string `json:"body"`
+	Image    []byte `json:"image,omitempty"`
+	HasImage bool   `json:"has_image,omitempty"`
 }
 
-// InboxQuery pages account history or resolves a signal for one exact installation epoch.
+// InboxQuery pages account history, fetches a history image, or resolves an exact installation signal.
 type InboxQuery struct {
 	Before       pgtype.Int8
+	Notification pgtype.Int8
 	Delivery     pgtype.UUID
 	Installation pgtype.UUID
 	OwnerEpoch   int64
@@ -68,6 +70,19 @@ func (r *Runtime) ReadInbox(ctx context.Context, session MobileSession, input In
 			result = []InboxMessage{{ID: strconv.FormatInt(row.ID, 10), Title: row.Title, Body: row.Body, Image: row.ImageBytes}}
 			return nil
 		}
+		if input.Notification.Valid {
+			row, err := q.GetMobileInboxImage(ctx, sqlc.GetMobileInboxImageParams{
+				ApplicationID: actor.ApplicationID, UserID: actor.UserID, NotificationID: input.Notification.Int64,
+			})
+			if errors.Is(err, pgx.ErrNoRows) {
+				return ErrNotFound
+			}
+			if err != nil {
+				return err
+			}
+			result = []InboxMessage{{ID: strconv.FormatInt(row.ID, 10), Title: row.Title, Body: row.Body, Image: row.ImageBytes}}
+			return nil
+		}
 		rows, err := q.ListMobileInbox(ctx, sqlc.ListMobileInboxParams{
 			ApplicationID: actor.ApplicationID, UserID: actor.UserID, BeforeID: input.Before,
 		})
@@ -76,7 +91,9 @@ func (r *Runtime) ReadInbox(ctx context.Context, session MobileSession, input In
 		}
 		result = make([]InboxMessage, 0, len(rows))
 		for _, row := range rows {
-			result = append(result, InboxMessage{ID: strconv.FormatInt(row.ID, 10), Title: row.Title, Body: row.Body})
+			result = append(result, InboxMessage{
+				ID: strconv.FormatInt(row.ID, 10), Title: row.Title, Body: row.Body, HasImage: row.HasImage,
+			})
 		}
 		return nil
 	})

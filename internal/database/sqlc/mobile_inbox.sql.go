@@ -11,6 +11,41 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 )
 
+const getMobileInboxImage = `-- name: GetMobileInboxImage :one
+SELECT n.id,n.title,n.body,n.image_bytes
+FROM notifications n
+WHERE n.application_id=$1::bigint AND n.id=$2::bigint
+  AND n.image_bytes IS NOT NULL
+  AND EXISTS (SELECT 1 FROM kaiapps_staging_push k WHERE k.application_id=n.application_id)
+  AND EXISTS (SELECT 1 FROM notification_delivery_intents d
+    WHERE (d.application_id,d.notification_id,d.owner_user_id)=(n.application_id,n.id,$3::bigint))
+`
+
+type GetMobileInboxImageParams struct {
+	ApplicationID  int64 `db:"application_id"`
+	NotificationID int64 `db:"notification_id"`
+	UserID         int64 `db:"user_id"`
+}
+
+type GetMobileInboxImageRow struct {
+	ID         int64  `db:"id"`
+	Title      string `db:"title"`
+	Body       string `db:"body"`
+	ImageBytes []byte `db:"image_bytes"`
+}
+
+func (q *Queries) GetMobileInboxImage(ctx context.Context, arg GetMobileInboxImageParams) (GetMobileInboxImageRow, error) {
+	row := q.db.QueryRow(ctx, getMobileInboxImage, arg.ApplicationID, arg.NotificationID, arg.UserID)
+	var i GetMobileInboxImageRow
+	err := row.Scan(
+		&i.ID,
+		&i.Title,
+		&i.Body,
+		&i.ImageBytes,
+	)
+	return i, err
+}
+
 const getMobileInboxSignal = `-- name: GetMobileInboxSignal :one
 SELECT n.id,n.title,n.body,n.image_bytes
 FROM notification_delivery_intents d
@@ -59,15 +94,15 @@ func (q *Queries) GetMobileInboxSignal(ctx context.Context, arg GetMobileInboxSi
 }
 
 const listMobileInbox = `-- name: ListMobileInbox :many
-SELECT n.id,n.title,n.body
+SELECT n.id,n.title,n.body,(n.image_bytes IS NOT NULL)::boolean AS has_image
 FROM notifications n
 WHERE n.application_id=$1::bigint
   AND EXISTS (SELECT 1 FROM kaiapps_staging_push k WHERE k.application_id=n.application_id)
   AND ($2::bigint IS NULL OR n.id<$2::bigint)
   AND EXISTS (SELECT 1 FROM notification_delivery_intents d
     WHERE (d.application_id,d.notification_id,d.owner_user_id)=(n.application_id,n.id,$3::bigint))
-  AND NOT EXISTS (SELECT 1 FROM notification_targets t
-    WHERE (t.application_id,t.notification_id)=(n.application_id,n.id) AND t.target_type='BROADCAST')
+  AND (n.image_bytes IS NOT NULL OR NOT EXISTS (SELECT 1 FROM notification_targets t
+    WHERE (t.application_id,t.notification_id)=(n.application_id,n.id) AND t.target_type='BROADCAST'))
 ORDER BY n.id DESC LIMIT 50
 `
 
@@ -78,9 +113,10 @@ type ListMobileInboxParams struct {
 }
 
 type ListMobileInboxRow struct {
-	ID    int64  `db:"id"`
-	Title string `db:"title"`
-	Body  string `db:"body"`
+	ID       int64  `db:"id"`
+	Title    string `db:"title"`
+	Body     string `db:"body"`
+	HasImage bool   `db:"has_image"`
 }
 
 func (q *Queries) ListMobileInbox(ctx context.Context, arg ListMobileInboxParams) ([]ListMobileInboxRow, error) {
@@ -92,7 +128,12 @@ func (q *Queries) ListMobileInbox(ctx context.Context, arg ListMobileInboxParams
 	items := []ListMobileInboxRow{}
 	for rows.Next() {
 		var i ListMobileInboxRow
-		if err := rows.Scan(&i.ID, &i.Title, &i.Body); err != nil {
+		if err := rows.Scan(
+			&i.ID,
+			&i.Title,
+			&i.Body,
+			&i.HasImage,
+		); err != nil {
 			return nil, err
 		}
 		items = append(items, i)
