@@ -14,14 +14,15 @@ Deliveries read only modern `notification_delivery_intents`, strictly scoped to
 the application and campaign. Legacy `notification_deliveries` / `device_tokens`
 records do not appear, even when they have application attribution.
 
-Delivery fields are `id`, `user_id`, `installation_id`, `status`, `sent_at`,
-`delivered_at` and `opened_at`:
+Delivery fields are `id`, `user_id`, `external_id`, `installation_id`, `status`,
+`sent_at`, `delivered_at` and `opened_at`:
 
 - `id` is the delivery intent UUID; `installation_id` is the public installation
   UUID, not an internal BIGINT or legacy device-token ID. `device_id` is removed.
 - `user_id` is a decimal string from the intent's frozen `owner_user_id`.
-  Installation owner switches or retired bindings do not hide or reattribute
-  history to the current owner.
+  `external_id` is the identifier of that same user in the application.
+  Installation owner switches or retired bindings preserve both identifiers
+  for the original recipient.
 - All stored statuses appear: `PENDING`, `SENT`, `DELIVERED`, `OPENED`, `FAILED`.
 - `sent_at` maps to `provider_accepted_at` (provider acknowledgement, not proof of
   device delivery). `delivered_at` and `opened_at` map to
@@ -46,6 +47,7 @@ returns data shaped as:
   "items": [{
     "id": "12345678-abcd-4000-8000-000000000001",
     "user_id": "9007199254740993",
+    "external_id": "000042",
     "installation_id": "12345678-abcd-4000-8000-000000000003",
     "status": "SENT",
     "sent_at": "2026-11-07T08:00:00Z",
@@ -56,12 +58,13 @@ returns data shaped as:
 }
 ```
 
-## Read history (unchanged)
+## Read history
 
 Reads retain the project user **decimal** cursor contract (`after_id` omitted or
-`0` starts the page). Read fields are `id`, `user_id` and `read_at`; both IDs are
-decimal strings. The delivery UUID cursor does not change this endpoint or any
-other list endpoint.
+`0` starts the page). Read fields are `id`, `user_id`, `external_id` and
+`read_at`. The record ID and internal user ID are decimal strings.
+`external_id` identifies the user who opened the notification in the same
+application and is returned as a string.
 
 ## Modern campaign statistics
 

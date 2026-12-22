@@ -737,6 +737,8 @@ export interface components {
             /** Format: uuid */
             id: string;
             user_id: components["schemas"]["BusinessId"];
+            /** @description Application External ID for the original recipient recorded on the delivery intent. */
+            external_id: string;
             /**
              * Format: uuid
              * @description Public installation UUID, not an internal installation or legacy device-token ID.
@@ -754,6 +756,8 @@ export interface components {
         CampaignRead: {
             id: components["schemas"]["BusinessId"];
             user_id: components["schemas"]["BusinessId"];
+            /** @description Application External ID for the user who opened the notification. */
+            external_id: string;
             /** Format: date-time */
             read_at: string;
         };
@@ -2619,6 +2623,7 @@ export interface operations {
                      *           {
                      *             "id": "12345678-abcd-4000-8000-000000000001",
                      *             "user_id": "9007199254740993",
+                     *             "external_id": "000042",
                      *             "installation_id": "12345678-abcd-4000-8000-000000000003",
                      *             "status": "SENT",
                      *             "sent_at": "2026-11-07T08:00:00Z",
@@ -2678,6 +2683,7 @@ export interface operations {
                      *           {
                      *             "id": "32",
                      *             "user_id": "9007199254740993",
+                     *             "external_id": "000042",
                      *             "read_at": "2026-11-07T08:00:00Z"
                      *           }
                      *         ],

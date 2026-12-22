@@ -184,6 +184,83 @@ test('draft results skip delivery requests and refresh into real result states',
   await expect(page.getByRole('heading', { name: 'No open records yet' })).toBeVisible();
 });
 
+test('results show the External ID in deliveries and opens', async ({ page }) => {
+  await login(page);
+  await page.route(`**/bff/api${campaign}`, async (route) => {
+    const response = await route.fetch();
+    const payload = await response.json();
+    payload.data.status = 'COMPLETED';
+    await route.fulfill({ response, json: payload });
+  });
+  const externalId = '000042';
+  const longId = 'recipient'.repeat(11);
+  const installationId = '12345678-abcd-4000-8000-000000000003';
+  await page.route(`**/bff/api${campaign}/deliveries?*`, (route) =>
+    route.fulfill({
+      json: {
+        success: true,
+        data: {
+          items: [
+            {
+              id: '12345678-abcd-4000-8000-000000000001',
+              user_id: '9007199254740993',
+              external_id: externalId,
+              installation_id: installationId,
+              status: 'DELIVERED',
+              sent_at: '2026-11-07T08:00:00Z',
+              delivered_at: '2026-11-07T08:00:10Z',
+              opened_at: null,
+            },
+          ],
+          next_after_id: null,
+        },
+      },
+    }),
+  );
+  await page.route(`**/bff/api${campaign}/reads?*`, (route) =>
+    route.fulfill({
+      json: {
+        success: true,
+        data: {
+          items: [
+            {
+              id: '32',
+              user_id: '9007199254740993',
+              external_id: externalId,
+              read_at: '2026-11-07T08:02:00Z',
+            },
+            { id: '33', user_id: '42', external_id: longId, read_at: '2026-11-07T08:02:30Z' },
+            { id: '34', user_id: '43', read_at: '2026-11-07T08:03:00Z' },
+          ],
+          next_after_id: null,
+        },
+      },
+    }),
+  );
+  await page.goto(`${campaign}/results`);
+  const userCell = page.getByRole('cell').filter({ hasText: `External ID: ${externalId}` });
+  await expect(userCell).toContainText('User #9007199254740993');
+  await expect(userCell).toContainText(`Installation ${installationId}`);
+  await page.screenshot({
+    path: 'test-results/results-deliveries-external-id.png',
+    animations: 'disabled',
+  });
+
+  await page.getByRole('radio', { name: 'Opens', exact: true }).click();
+  await expect(userCell).toContainText('Record #32');
+  await expect(userCell).not.toContainText('Installation');
+  await expect(page.getByRole('cell').filter({ hasText: 'User #43' })).toContainText('Record #34');
+  for (const width of [390, 320]) {
+    await page.setViewportSize({ width, height: 844 });
+    await expect(page.getByText(`External ID: ${longId}`, { exact: true })).toBeVisible();
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(width);
+  }
+  await page.screenshot({
+    path: 'test-results/results-opens-external-id.png',
+    animations: 'disabled',
+  });
+});
+
 test('campaign lookup errors stay retryable without requesting delivery data', async ({ page }) => {
   await login(page);
   let unavailable = true;

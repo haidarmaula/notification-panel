@@ -1547,6 +1547,7 @@
                       {
                         "id": "12345678-abcd-4000-8000-000000000001",
                         "user_id": "9007199254740993",
+                        "external_id": "000042",
                         "installation_id": "12345678-abcd-4000-8000-000000000003",
                         "status": "SENT",
                         "sent_at": "2026-11-07T08:00:00Z",
@@ -1607,6 +1608,7 @@
                       {
                         "id": "32",
                         "user_id": "9007199254740993",
+                        "external_id": "000042",
                         "read_at": "2026-11-07T08:00:00Z"
                       }
                     ],
@@ -3079,6 +3081,7 @@
         "properties": {
           "id": { "type": "string", "format": "uuid" },
           "user_id": { "$ref": "#/components/schemas/BusinessId" },
+          "external_id": { "type": "string", "description": "Application External ID for the original recipient recorded on the delivery intent." },
           "installation_id": { "type": "string", "format": "uuid", "description": "Public installation UUID, not an internal installation or legacy device-token ID." },
           "status": {
             "type": "string",
@@ -3109,6 +3112,7 @@
         "required": [
           "id",
           "user_id",
+          "external_id",
           "installation_id",
           "status",
           "sent_at",
@@ -3122,6 +3126,7 @@
         "properties": {
           "id": { "$ref": "#/components/schemas/BusinessId" },
           "user_id": { "$ref": "#/components/schemas/BusinessId" },
+          "external_id": { "type": "string", "description": "Application External ID for the user who opened the notification." },
           "read_at": {
             "type": "string",
             "format": "date-time"
@@ -3130,6 +3135,7 @@
         "required": [
           "id",
           "user_id",
+          "external_id",
           "read_at"
         ],
         "additionalProperties": false

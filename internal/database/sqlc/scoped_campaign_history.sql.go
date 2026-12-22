@@ -29,12 +29,13 @@ func (q *Queries) GetScopedCampaignID(ctx context.Context, arg GetScopedCampaign
 }
 
 const listScopedCampaignDeliveries = `-- name: ListScopedCampaignDeliveries :many
-SELECT d.id, d.owner_user_id AS user_id, i.public_id AS installation_id, d.status,
+SELECT d.id, d.owner_user_id AS user_id, u.external_id, i.public_id AS installation_id, d.status,
        d.provider_accepted_at AS sent_at, d.observed_delivered_at AS delivered_at,
        d.observed_opened_at AS opened_at
 FROM notification_delivery_intents d
 JOIN notifications n ON n.application_id = d.application_id AND n.id = d.notification_id
 JOIN mobile_installations i ON i.application_id = d.application_id AND i.id = d.installation_id
+JOIN users u ON u.application_id = d.application_id AND u.id = d.owner_user_id
 WHERE d.application_id = $1::bigint
   AND d.notification_id = $2::bigint AND d.id > $3::uuid
 ORDER BY d.id
@@ -51,6 +52,7 @@ type ListScopedCampaignDeliveriesParams struct {
 type ListScopedCampaignDeliveriesRow struct {
 	ID             pgtype.UUID        `db:"id"`
 	UserID         int64              `db:"user_id"`
+	ExternalID     string             `db:"external_id"`
 	InstallationID pgtype.UUID        `db:"installation_id"`
 	Status         string             `db:"status"`
 	SentAt         pgtype.Timestamptz `db:"sent_at"`
@@ -75,6 +77,7 @@ func (q *Queries) ListScopedCampaignDeliveries(ctx context.Context, arg ListScop
 		if err := rows.Scan(
 			&i.ID,
 			&i.UserID,
+			&i.ExternalID,
 			&i.InstallationID,
 			&i.Status,
 			&i.SentAt,
@@ -92,7 +95,7 @@ func (q *Queries) ListScopedCampaignDeliveries(ctx context.Context, arg ListScop
 }
 
 const listScopedCampaignReads = `-- name: ListScopedCampaignReads :many
-SELECT r.id, r.user_id, r.read_at
+SELECT r.id, r.user_id, u.external_id, r.read_at
 FROM notification_reads r
 JOIN notifications n ON n.application_id = r.application_id AND n.id = r.notification_id
 JOIN users u ON u.application_id = r.application_id AND u.id = r.user_id
@@ -110,9 +113,10 @@ type ListScopedCampaignReadsParams struct {
 }
 
 type ListScopedCampaignReadsRow struct {
-	ID     int64              `db:"id"`
-	UserID int64              `db:"user_id"`
-	ReadAt pgtype.Timestamptz `db:"read_at"`
+	ID         int64              `db:"id"`
+	UserID     int64              `db:"user_id"`
+	ExternalID string             `db:"external_id"`
+	ReadAt     pgtype.Timestamptz `db:"read_at"`
 }
 
 func (q *Queries) ListScopedCampaignReads(ctx context.Context, arg ListScopedCampaignReadsParams) ([]ListScopedCampaignReadsRow, error) {
@@ -129,7 +133,12 @@ func (q *Queries) ListScopedCampaignReads(ctx context.Context, arg ListScopedCam
 	items := []ListScopedCampaignReadsRow{}
 	for rows.Next() {
 		var i ListScopedCampaignReadsRow
-		if err := rows.Scan(&i.ID, &i.UserID, &i.ReadAt); err != nil {
+		if err := rows.Scan(
+			&i.ID,
+			&i.UserID,
+			&i.ExternalID,
+			&i.ReadAt,
+		); err != nil {
 			return nil, err
 		}
 		items = append(items, i)

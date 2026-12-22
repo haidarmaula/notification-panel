@@ -12,10 +12,11 @@ import { Link } from '@astryxdesign/core/Link';
 import { Grid } from '@astryxdesign/core/Grid';
 import { SegmentedControl, SegmentedControlItem } from '@astryxdesign/core/SegmentedControl';
 import { HStack, VStack } from '@astryxdesign/core/Stack';
-import { Table, proportional } from '@astryxdesign/core/Table';
+import { Table, proportional, type TableColumn } from '@astryxdesign/core/Table';
 import { Text } from '@astryxdesign/core/Text';
 import { data } from '../../lib/api/client';
 import type { Campaign, Page } from '../../lib/api/types';
+import type { components } from '../../lib/api/generated/staff';
 import { Failure, Loading, Status } from '../../components/ui/Feedback';
 import { PageFrame } from '../../components/ui/PageFrame';
 import { ListEmptyState } from '../../components/ui/ListEmptyState';
@@ -28,17 +29,40 @@ type Statistics = {
   observation_coverage: string;
   counts: null | Record<string, number>;
 };
-type Delivery = {
+type Delivery = components['schemas']['Delivery'];
+type Read = components['schemas']['CampaignRead'];
+type HistoryRow = Record<string, unknown> & {
   id: string;
   user_id: string;
-  installation_id: string | null;
-  status: string;
-  sent_at: string | null;
-  delivered_at: string | null;
-  opened_at: string | null;
+  external_id?: string;
+  installation_id?: string | null;
 };
-type Read = { id: string; user_id: string; read_at: string };
-type HistoryRow = Record<string, unknown> & { id: string; user_id: string };
+
+const userColumn: TableColumn<HistoryRow> = {
+  key: 'user_id',
+  header: 'User',
+  width: proportional(1, { minWidth: 160 }),
+  renderCell: (item) => (
+    <VStack gap={1}>
+      <Text weight="semibold">
+        {item.external_id ? `External ID: ${item.external_id}` : `User #${item.user_id}`}
+      </Text>
+      {item.external_id && (
+        <Text type="supporting" color="secondary">
+          User #{item.user_id}
+        </Text>
+      )}
+      <Text type="supporting" color="secondary">
+        Record #{item.id}
+      </Text>
+      {item.installation_id && (
+        <Text type="supporting" color="secondary">
+          Installation {item.installation_id}
+        </Text>
+      )}
+    </VStack>
+  ),
+};
 
 const activePhases: Record<string, { title: string; description: string } | undefined> = {
   SCHEDULED: {
@@ -298,24 +322,7 @@ export default function Results() {
               columns={
                 tab === 'deliveries'
                   ? [
-                      {
-                        key: 'user_id',
-                        header: 'User',
-                        width: proportional(1, { minWidth: 140 }),
-                        renderCell: (item) => (
-                          <VStack gap={1}>
-                            <Text>#{item.user_id}</Text>
-                            <Text type="supporting" color="secondary">
-                              Record #{item.id}
-                            </Text>
-                            {(item as Delivery).installation_id && (
-                              <Text type="supporting" color="secondary">
-                                Installation {(item as Delivery).installation_id}
-                              </Text>
-                            )}
-                          </VStack>
-                        ),
-                      },
+                      userColumn,
                       {
                         key: 'status',
                         header: 'Device status',
@@ -343,17 +350,7 @@ export default function Results() {
                       },
                     ]
                   : [
-                      {
-                        key: 'user_id',
-                        header: 'User',
-                        width: proportional(1, { minWidth: 140 }),
-                        renderCell: (item) => (
-                          <VStack gap={0}>
-                            <Text>#{item.user_id}</Text>
-                            <Text color="secondary">Record #{item.id}</Text>
-                          </VStack>
-                        ),
-                      },
+                      userColumn,
                       {
                         key: 'read_at',
                         header: 'Open time',

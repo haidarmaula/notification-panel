@@ -15,6 +15,7 @@ import (
 type deliveryDTO struct {
 	ID             string             `json:"id"`
 	UserID         string             `json:"user_id"`
+	ExternalID     string             `json:"external_id"`
 	InstallationID string             `json:"installation_id"`
 	Status         string             `json:"status"`
 	SentAt         pgtype.Timestamptz `json:"sent_at"`
@@ -23,9 +24,10 @@ type deliveryDTO struct {
 }
 
 type campaignReadDTO struct {
-	ID     string             `json:"id"`
-	UserID string             `json:"user_id"`
-	ReadAt pgtype.Timestamptz `json:"read_at"`
+	ID         string             `json:"id"`
+	UserID     string             `json:"user_id"`
+	ExternalID string             `json:"external_id"`
+	ReadAt     pgtype.Timestamptz `json:"read_at"`
 }
 
 func (s *Service) campaignHistoryScope(ctx context.Context, id pgtype.UUID, campaignID int64) (int64, error) {
@@ -101,7 +103,7 @@ func (h *Handler) ListCampaignDeliveries(w http.ResponseWriter, r *http.Request)
 	}
 	result := makeReadPage(rows, page.limit, func(row sqlc.ListScopedCampaignDeliveriesRow) (deliveryDTO, string) {
 		item := deliveryDTO{
-			ID: row.ID.String(), UserID: strconv.FormatInt(row.UserID, 10),
+			ID: row.ID.String(), UserID: strconv.FormatInt(row.UserID, 10), ExternalID: row.ExternalID,
 			InstallationID: row.InstallationID.String(), Status: row.Status,
 			SentAt: row.SentAt, DeliveredAt: row.DeliveredAt, OpenedAt: row.OpenedAt,
 		}
@@ -128,7 +130,10 @@ func (h *Handler) ListCampaignReads(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	result := makeReadPage(rows, page.limit, func(row sqlc.ListScopedCampaignReadsRow) (campaignReadDTO, string) {
-		item := campaignReadDTO{strconv.FormatInt(row.ID, 10), strconv.FormatInt(row.UserID, 10), row.ReadAt}
+		item := campaignReadDTO{
+			ID: strconv.FormatInt(row.ID, 10), UserID: strconv.FormatInt(row.UserID, 10),
+			ExternalID: row.ExternalID, ReadAt: row.ReadAt,
+		}
 		return item, item.ID
 	})
 	response.JSON(w, http.StatusOK, result, "success")

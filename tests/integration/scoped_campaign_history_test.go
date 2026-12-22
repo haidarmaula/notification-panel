@@ -42,6 +42,7 @@ func TestScopedCampaignHistoryModernLedger(t *testing.T) {
 	type item struct {
 		ID             string     `json:"id"`
 		UserID         string     `json:"user_id"`
+		ExternalID     string     `json:"external_id"`
 		InstallationID string     `json:"installation_id"`
 		Status         string     `json:"status"`
 		SentAt         *time.Time `json:"sent_at"`
@@ -74,8 +75,8 @@ func TestScopedCampaignHistoryModernLedger(t *testing.T) {
 			}
 			require.NoError(t, json.Unmarshal(w.Body.Bytes(), &fields))
 			for _, fields := range fields.Data.Items {
-				require.Len(t, fields, 7)
-				for _, name := range []string{"id", "user_id", "installation_id", "status", "sent_at", "delivered_at", "opened_at"} {
+				require.Len(t, fields, 8)
+				for _, name := range []string{"id", "user_id", "external_id", "installation_id", "status", "sent_at", "delivered_at", "opened_at"} {
 					require.Contains(t, fields, name)
 				}
 			}
@@ -112,6 +113,7 @@ func TestScopedCampaignHistoryModernLedger(t *testing.T) {
 			}
 			found = true
 			require.Equal(t, fmt.Sprint(f.user), got.UserID)
+			require.Equal(t, "execution-user", got.ExternalID)
 			require.Equal(t, f.enrollment.State.PublicID.String(), got.InstallationID)
 			require.Equal(t, "OPENED", got.Status)
 			require.NotNil(t, got.SentAt)

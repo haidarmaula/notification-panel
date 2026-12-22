@@ -245,8 +245,9 @@ func TestScopedSegmentWrites(t *testing.T) {
 		w = request(http.MethodGet, historyPath+"/deliveries?limit=1", "", 200)
 		require.NoError(t, json.Unmarshal(w.Body.Bytes(), &deliveries))
 		require.Len(t, deliveries.Data.Items, 1)
-		require.Len(t, deliveries.Data.Items[0], 7)
+		require.Len(t, deliveries.Data.Items[0], 8)
 		require.Equal(t, delivery, deliveries.Data.Items[0]["id"])
+		require.Equal(t, "scoped-write-user", deliveries.Data.Items[0]["external_id"])
 		require.Equal(t, installationPublic, deliveries.Data.Items[0]["installation_id"])
 		require.Equal(t, "PENDING", deliveries.Data.Items[0]["status"])
 		for _, hidden := range []string{"device_id", "private-fixture-token", "private-provider-id", "private-failure-detail", "private-address", "proof_verifier"} {
@@ -257,6 +258,7 @@ func TestScopedSegmentWrites(t *testing.T) {
 		require.NoError(t, json.Unmarshal(w.Body.Bytes(), &reads))
 		require.Len(t, reads.Data.Items, 1)
 		require.Equal(t, fmt.Sprint(user), reads.Data.Items[0]["user_id"])
+		require.Equal(t, "scoped-write-user", reads.Data.Items[0]["external_id"])
 
 		// Phase: upload batch/row listing redacts filenames, subjects and errors.
 		uploads := "/api/v1/apps/" + public + "/uploads"

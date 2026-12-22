@@ -86,7 +86,10 @@ func TestCampaignDeliveryHTTP(t *testing.T) {
 	require.NoError(t, second.Scan("12345678-abcd-4000-8000-000000000002"))
 	require.NoError(t, installation.Scan("12345678-abcd-4000-8000-000000000003"))
 	stamp := pgtype.Timestamptz{Time: time.Date(2026, 11, 7, 8, 0, 0, 0, time.UTC), Valid: true}
-	row := sqlc.ListScopedCampaignDeliveriesRow{ID: first, UserID: 9007199254740993, InstallationID: installation, Status: "OPENED", SentAt: stamp, DeliveredAt: stamp, OpenedAt: stamp}
+	row := sqlc.ListScopedCampaignDeliveriesRow{
+		ID: first, UserID: 9007199254740993, ExternalID: "000042",
+		InstallationID: installation, Status: "OPENED", SentAt: stamp, DeliveredAt: stamp, OpenedAt: stamp,
+	}
 	for _, tc := range []struct {
 		name, campaign, query string
 		rows                  []sqlc.ListScopedCampaignDeliveriesRow
@@ -125,7 +128,7 @@ func TestCampaignDeliveryHTTP(t *testing.T) {
 			if tc.name == "limit plus one" {
 				require.Equal(t, first.String(), *result.Data.NextAfterID)
 				require.Len(t, result.Data.Items, 1)
-				require.JSONEq(t, `{"id":"12345678-abcd-4000-8000-000000000001","user_id":"9007199254740993","installation_id":"12345678-abcd-4000-8000-000000000003","status":"OPENED","sent_at":"2026-11-07T08:00:00Z","delivered_at":"2026-11-07T08:00:00Z","opened_at":"2026-11-07T08:00:00Z"}`, mustHistoryJSON(t, result.Data.Items[0]))
+				require.JSONEq(t, `{"id":"12345678-abcd-4000-8000-000000000001","user_id":"9007199254740993","external_id":"000042","installation_id":"12345678-abcd-4000-8000-000000000003","status":"OPENED","sent_at":"2026-11-07T08:00:00Z","delivered_at":"2026-11-07T08:00:00Z","opened_at":"2026-11-07T08:00:00Z"}`, mustHistoryJSON(t, result.Data.Items[0]))
 			} else {
 				require.Nil(t, result.Data.NextAfterID)
 				if tc.name == "empty" {
