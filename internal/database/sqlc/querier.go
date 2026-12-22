@@ -197,6 +197,7 @@ type Querier interface {
 	DeleteScopedCampaignDraft(ctx context.Context, arg DeleteScopedCampaignDraftParams) (int64, error)
 	DeleteScopedSegment(ctx context.Context, arg DeleteScopedSegmentParams) error
 	DeleteScopedSegmentMember(ctx context.Context, arg DeleteScopedSegmentMemberParams) (int64, error)
+	DeleteScopedTemplate(ctx context.Context, arg DeleteScopedTemplateParams) error
 	// ==========================================
 	// DELETE
 	// ==========================================
@@ -517,6 +518,7 @@ type Querier interface {
 	LockScopedCampaign(ctx context.Context, arg LockScopedCampaignParams) (string, error)
 	LockScopedCampaignTemplate(ctx context.Context, arg LockScopedCampaignTemplateParams) (string, error)
 	LockScopedSegment(ctx context.Context, arg LockScopedSegmentParams) (LockScopedSegmentRow, error)
+	LockScopedTemplate(ctx context.Context, arg LockScopedTemplateParams) (LockScopedTemplateRow, error)
 	LockSendLogSource(ctx context.Context, id pgtype.UUID) (NotificationLogSource, error)
 	LockStaffAdministration(ctx context.Context) (bool, error)
 	LockStaffMutationLineage(ctx context.Context) (pgtype.UUID, error)
@@ -588,6 +590,7 @@ type Querier interface {
 	StoreSendKey(ctx context.Context, arg StoreSendKeyParams) error
 	SupersedeApplicationOnboardingMutations(ctx context.Context, applicationID int64) error
 	SupersedeUnusableOnboardingRelease(ctx context.Context, arg SupersedeUnusableOnboardingReleaseParams) error
+	TemplateHasCampaignReferences(ctx context.Context, templateID int64) (bool, error)
 	TouchMobileInstallation(ctx context.Context, arg TouchMobileInstallationParams) error
 	// ==========================================
 	// UPDATE

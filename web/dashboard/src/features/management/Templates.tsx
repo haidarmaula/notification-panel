@@ -1,5 +1,8 @@
 import { AndroidNotificationPreview } from '../campaigns/AndroidNotificationPreview';
 import { CreateAction, SubmitAction } from '../../components/ui/Actions';
+import { AlertDialog } from '@astryxdesign/core/AlertDialog';
+import { Banner } from '@astryxdesign/core/Banner';
+import { Button } from '@astryxdesign/core/Button';
 import { CheckboxInput } from '@astryxdesign/core/CheckboxInput';
 import { DocumentDuplicateIcon } from '@heroicons/react/24/outline';
 import { FormLayout } from '@astryxdesign/core/FormLayout';
@@ -33,6 +36,7 @@ import { Status } from '../../components/ui/Feedback';
 type Template = components['schemas']['Template'];
 const byteLength = (value: string) => new TextEncoder().encode(value).length;
 const startDraftLabel = 'Start campaign draft';
+const templateReferenced = 'template is still referenced';
 
 function draftFromTemplate(appId: string, templateId: string) {
   return `/apps/${appId}/campaigns/new?template=${templateId}`;
@@ -125,13 +129,20 @@ export function TemplateEditor() {
   const [title, setTitle] = useState('');
   const [body, setBody] = useState('');
   const [active, setActive] = useState(true);
+  const [confirmingDelete, setConfirmingDelete] = useState(false);
+  const [writeIntent, setWriteIntent] = useState<'save' | 'delete'>('save');
+  const activeInput = useRef<HTMLInputElement>(null);
+  const deletePending = confirmingDelete && operation.pending();
+  const deleteConflict = operation.status() === 409 && operation.error() === templateReferenced;
   const nameBytes = useMemo(() => byteLength(name), [name]);
   const titleBytes = useMemo(() => byteLength(title), [title]);
   const bodyBytes = useMemo(() => byteLength(body), [body]);
   const loaded = useRef(false);
+  const destination = `/apps/${appId}/templates`;
+  const templateKey = ['template', appId, templateId];
   const query = useQuery({
-    queryKey: ['template', appId, templateId],
-    queryFn: ({ signal }) => data<Template>(`/apps/${appId}/templates/${templateId}`, signal),
+    queryKey: templateKey,
+    queryFn: ({ signal }) => data<Template>(`${destination}/${templateId}`, signal),
     enabled: !!templateId,
   });
   const formQuery = {
@@ -151,7 +162,7 @@ export function TemplateEditor() {
   }, [query.data]);
   async function save(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    const destination = `/apps/${appId}/templates`;
+    setWriteIntent('save');
     const origin = window.location.pathname;
     const result = await operation.write<{ data: Template }>(
       `${destination}${templateId ? `/${templateId}` : ''}`,
@@ -165,10 +176,23 @@ export function TemplateEditor() {
       if (window.location.pathname === origin) navigate(destination);
     }
   }
+  async function remove() {
+    if (!templateId) return;
+    setWriteIntent('delete');
+    const origin = window.location.pathname;
+    const result = await operation.write(`${destination}/${templateId}`, 'DELETE');
+    setConfirmingDelete(false);
+    if (result) {
+      setDirty(false);
+      client.removeQueries({ queryKey: templateKey, exact: true });
+      await client.invalidateQueries({ queryKey: ['directory', destination] });
+      if (window.location.pathname === origin) navigate(destination);
+    }
+  }
   return (
     <PageFrame
       title={templateId ? 'Edit template' : 'Create template'}
-      back={{ label: 'Back to templates', href: `/apps/${appId}/templates` }}
+      back={{ label: 'Back to templates', href: destination }}
       actions={
         templateId && query.data?.is_active ? (
           <CreateAction label={startDraftLabel} href={draftFromTemplate(appId, templateId)} />
@@ -206,19 +230,55 @@ export function TemplateEditor() {
                 isDisabled={operation.blocked()}
               />
               <CheckboxInput
+                ref={activeInput}
                 label="Active for new campaigns"
                 value={active}
                 onChange={setActive}
                 isDisabled={operation.blocked()}
               />
-              <WriteFeedback operation={operation} />
+              {deleteConflict ? (
+                <Banner
+                  role="alert"
+                  status="error"
+                  title="This template is used by a campaign"
+                  description={
+                    query.data?.is_active
+                      ? 'To stop using it in new campaigns, clear Active for new campaigns and save. Existing campaign references are kept.'
+                      : 'This template is already inactive. Existing campaigns still reference it.'
+                  }
+                  endContent={
+                    query.data?.is_active ? (
+                      <Button
+                        type="button"
+                        label="Review active setting"
+                        variant="secondary"
+                        onClick={() => activeInput.current?.focus()}
+                      />
+                    ) : undefined
+                  }
+                />
+              ) : (
+                <WriteFeedback
+                  operation={operation}
+                  errorTitle={writeIntent === 'delete' ? 'Unable to delete template' : undefined}
+                />
+              )}
               <Stack direction="horizontal" gap={2} wrap="wrap">
                 <SubmitAction
-                  label={operation.pending() ? 'Saving…' : 'Save template'}
+                  label={operation.pending() && !deletePending ? 'Saving…' : 'Save template'}
 
-                  isLoading={operation.pending()}
+                  isLoading={operation.pending() && !deletePending}
                   isDisabled={operation.blocked()}
                 />
+                {templateId && (
+                  <Button
+                    label="Delete template"
+                    type="button"
+                    variant="destructive"
+                    onClick={() => setConfirmingDelete(true)}
+                    isDisabled={operation.blocked()}
+                  />
+                )}
               </Stack>
             </FormLayout>
             <Stack gap={4}>
@@ -233,6 +293,17 @@ export function TemplateEditor() {
           </Grid>
         </form>
       </QueryState>
+      <AlertDialog
+        isOpen={confirmingDelete}
+        onOpenChange={(open) => {
+          if (!open && !operation.pending()) setConfirmingDelete(false);
+        }}
+        title={`Delete template “${query.data?.name ?? ''}”?`}
+        description="This permanently deletes the template. If a campaign still uses it, you can make it inactive to prevent future use."
+        actionLabel="Delete template"
+        isActionLoading={deletePending}
+        onAction={() => void remove()}
+      />
     </PageFrame>
   );
 }

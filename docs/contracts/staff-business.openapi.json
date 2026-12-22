@@ -1866,6 +1866,43 @@
           "500": { "$ref": "#/components/responses/Error500" },
           "503": { "$ref": "#/components/responses/Error503" }
         }
+      },
+      "delete": {
+        "tags": ["Templates"],
+        "operationId": "deleteTemplate",
+        "summary": "Delete an unreferenced template",
+        "description": "Returns 409 with `template is still referenced` while any campaign references the template. Set is_active to false to prevent future use while preserving campaign references.",
+        "x-required-permission": "notifications.draft.write",
+        "x-active-project-grant": true,
+        "x-reject-unknown-query-parameters": true,
+        "parameters": [
+          { "$ref": "#/components/parameters/AppId" },
+          { "$ref": "#/components/parameters/templateId" }
+        ],
+        "x-requires-empty-body": true,
+        "x-max-body-bytes": 65536,
+        "responses": {
+          "204": {
+            "description": "No response body.",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "const": "no-store"
+                }
+              }
+            }
+          },
+          "400": { "$ref": "#/components/responses/Error400" },
+          "401": { "$ref": "#/components/responses/Error401" },
+          "403": { "$ref": "#/components/responses/Error403" },
+          "404": { "$ref": "#/components/responses/Error404" },
+          "409": { "$ref": "#/components/responses/Error409" },
+          "413": { "$ref": "#/components/responses/Error413" },
+          "429": { "$ref": "#/components/responses/Error429" },
+          "500": { "$ref": "#/components/responses/Error500" },
+          "503": { "$ref": "#/components/responses/Error503" }
+        }
       }
     },
     "/api/v1/apps/{app_id}/uploads": {

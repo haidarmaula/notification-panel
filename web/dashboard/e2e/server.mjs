@@ -66,14 +66,14 @@ function matchesSearch(url, ...values) {
   const term = url.searchParams.get('q')?.trim().toLowerCase() ?? '';
   return !term || values.some((value) => value?.toLowerCase().includes(term));
 }
-function send(response, status, data) {
+function send(response, status, data, message = status < 400 ? 'success' : 'not available') {
   response.writeHead(status, { 'Content-Type': 'application/json' });
   response.end(
     status === 204
       ? undefined
       : JSON.stringify({
           success: status < 400,
-          message: status < 400 ? 'success' : 'not available',
+          message,
           data,
         }),
   );
@@ -230,8 +230,15 @@ const api = createServer(
         return;
       }
       if (request.method === 'DELETE') {
+        if (
+          directory[1] === 'templates' &&
+          campaigns.some((campaign) => campaign.template_id === id)
+        ) {
+          send(response, 409, null, 'template is still referenced');
+          return;
+        }
         collection.splice(collection.indexOf(item), 1);
-        members.delete(id);
+        if (directory[1] === 'segments') members.delete(id);
         send(response, 204);
         return;
       }

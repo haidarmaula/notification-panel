@@ -613,7 +613,7 @@ func allowed(method, path string) bool {
 		return item[3] == "" || item[1] == "campaigns" && (item[3] == "statistics" || item[3] == "deliveries" || item[3] == "reads")
 	}
 	if item[1] != "campaigns" {
-		return item[3] == "" && (method == "PUT" && (item[1] == "templates" || item[1] == "segments") || method == "DELETE" && item[1] == "segments")
+		return item[3] == "" && (method == "PUT" || method == "DELETE") && (item[1] == "templates" || item[1] == "segments")
 	}
 	return (method == "PUT" || method == "DELETE") && item[3] == "" || method == "POST" && (item[3] == "send" || item[3] == "schedule")
 }

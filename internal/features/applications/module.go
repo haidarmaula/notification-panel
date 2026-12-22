@@ -61,6 +61,7 @@ func (m *Module) RegisterRoutes(mux *http.ServeMux) {
 	register("GET "+prefix+"/{app_id}/templates/{template_id}", authz.NotificationsRead, m.handler.GetTemplate)
 	register("POST "+prefix+"/{app_id}/templates", authz.NotificationsWrite, m.handler.WriteTemplate)
 	register("PUT "+prefix+"/{app_id}/templates/{template_id}", authz.NotificationsWrite, m.handler.WriteTemplate)
+	register("DELETE "+prefix+"/{app_id}/templates/{template_id}", authz.NotificationsWrite, m.handler.DeleteTemplate)
 	register("GET "+prefix+"/{app_id}/uploads", authz.NotificationsRead, m.handler.ListUploadBatches)
 	register("GET "+prefix+"/{app_id}/uploads/{batch_id}/rows", authz.NotificationsRead, m.handler.ListUploadRows)
 	register("GET "+prefix+"/{app_id}/audit-logs", authz.AuditRead, m.handler.ListProjectAudit)

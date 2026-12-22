@@ -222,6 +222,92 @@ test('finds a saved template from a new campaign and saves a prefilled draft', a
   await expect(page.getByText('Draft', { exact: true })).toBeVisible();
 });
 
+test('protects referenced templates and deletes them after the campaign is removed', async ({
+  page,
+}) => {
+  const list = `/apps/${app}/templates`;
+  const savedName = 'Template deletion fixture';
+  await login(page);
+  await page.goto(list);
+  await page.getByRole('link', { name: 'Create template', exact: true }).click();
+  await page.getByLabel('Template name').fill(savedName);
+  await page.getByLabel('Notification title').fill('Template draft fixture');
+  await page.getByRole('textbox', { name: /^Message/ }).fill('Draft fixture message.');
+  await page.getByRole('button', { name: 'Save template', exact: true }).click();
+  await page.getByRole('link', { name: savedName, exact: true }).click();
+  await expect(page.getByRole('heading', { name: 'Edit template' })).toBeVisible();
+  const templatePath = new URL(page.url()).pathname;
+  await page.getByRole('link', { name: 'Start campaign draft' }).click();
+  await page.getByRole('button', { name: 'Add Penerima Uji #42' }).click();
+  await page.getByRole('button', { name: 'Save draft', exact: true }).click();
+  await expect(
+    page.getByRole('heading', { name: 'Template draft fixture', exact: true, level: 1 }),
+  ).toBeVisible();
+  const campaignPath = new URL(page.url()).pathname;
+
+  await page.goto(templatePath);
+  const name = page.getByLabel('Template name');
+  await name.fill('Unsaved template name');
+  const remove = page.getByRole('button', { name: 'Delete template', exact: true });
+  const dialog = page.getByRole('alertdialog', { name: `Delete template “${savedName}”?` });
+  const confirm = dialog.getByRole('button', { name: 'Delete template', exact: true });
+  await remove.click();
+  await expect(dialog.getByRole('button', { name: 'Cancel' })).toBeFocused();
+  await page.screenshot({
+    path: 'test-results/template-delete-desktop.png',
+    animations: 'disabled',
+  });
+  await page.keyboard.press('Escape');
+  await expect(dialog).toBeHidden();
+  await expect(remove).toBeFocused();
+
+  await page.setViewportSize({ width: 320, height: 844 });
+  await remove.click();
+  await expect(confirm).toBeInViewport();
+  await page.screenshot({
+    path: 'test-results/template-delete-mobile.png',
+    animations: 'disabled',
+  });
+  await confirm.click();
+  const conflict = page
+    .getByRole('alert')
+    .filter({ hasText: 'This template is used by a campaign' });
+  await expect(conflict).toContainText('clear Active for new campaigns and save');
+  await expect(name).toHaveValue('Unsaved template name');
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(320);
+  await page.screenshot({
+    path: 'test-results/template-delete-conflict.png',
+    animations: 'disabled',
+  });
+  const active = page.getByRole('checkbox', { name: 'Active for new campaigns' });
+  await page.getByRole('button', { name: 'Review active setting' }).click();
+  await expect(active).toBeFocused();
+  await active.uncheck();
+  await name.fill(savedName);
+  await page.getByRole('button', { name: 'Save template', exact: true }).click();
+  await expect(page.getByRole('row').filter({ hasText: savedName })).toContainText('Inactive');
+
+  await page.goto(templatePath);
+  await remove.click();
+  await confirm.click();
+  await expect(conflict).toContainText('This template is already inactive.');
+  await page.goto(campaignPath);
+  await page.getByRole('button', { name: 'Delete draft', exact: true }).click();
+  await page
+    .getByRole('dialog', { name: 'Delete this draft?' })
+    .getByRole('button', { name: 'Delete draft', exact: true })
+    .click();
+  await expect(page.getByRole('heading', { name: 'Campaigns', exact: true })).toBeVisible();
+
+  await page.goto(templatePath);
+  await remove.click();
+  await confirm.click();
+  await expect(page).toHaveURL(list);
+  await expect(page.getByRole('link', { name: savedName, exact: true })).toHaveCount(0);
+  const deleted = await page.request.get(`/bff/api${templatePath}`);
+  expect(deleted.status()).toBe(404);
+});
+
 test('manages a manual segment and its membership through the real BFF', async ({ page }) => {
   await login(page);
   await page.goto(`/apps/${app}/segments`);

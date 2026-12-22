@@ -17,8 +17,9 @@ import (
 )
 
 var (
-	errTemplateNotFound  = errors.New("template not found")
-	errInvalidTemplateID = errors.New("invalid template id")
+	errTemplateNotFound   = errors.New("template not found")
+	errInvalidTemplateID  = errors.New("invalid template id")
+	errTemplateReferenced = errors.New("template is still referenced")
 )
 
 type templateInput struct {
@@ -33,6 +34,11 @@ type templateDTO struct {
 	Name   string `json:"name"`
 	Title  string `json:"title_template"`
 	Body   string `json:"body_template"`
+	Active bool   `json:"is_active"`
+}
+
+type templateAuditSnapshot struct {
+	Name   string `json:"name"`
 	Active bool   `json:"is_active"`
 }
 
@@ -82,13 +88,32 @@ func (s *Service) saveTemplate(ctx context.Context, id pgtype.UUID, templateID i
 			}
 			result = sqlc.GetScopedTemplateRow(row)
 		}
-		snapshot := struct {
-			Name   string `json:"name"`
-			Active bool   `json:"is_active"`
-		}{result.Name, result.IsActive}
+		snapshot := templateAuditSnapshot{Name: result.Name, Active: result.IsActive}
 		return logChange(ctx, q, app, action, audit.ENTITY_TYPE_TEMPLATE, result.ID, nil, snapshot)
 	})
 	return result, err
+}
+
+func (s *Service) deleteTemplate(ctx context.Context, id pgtype.UUID, templateID int64) error {
+	return s.writeInProject(ctx, id, authz.NotificationsWrite, func(ctx context.Context, q *sqlc.Queries, app sqlc.Application, _ authz.Principal) error {
+		row, err := q.LockScopedTemplate(ctx, sqlc.LockScopedTemplateParams{ApplicationID: app.ID, TemplateID: templateID})
+		if err != nil {
+			return templateLookupError(err)
+		}
+		// Check after locking so concurrent references cannot be cleared by ON DELETE SET NULL.
+		referenced, err := q.TemplateHasCampaignReferences(ctx, templateID)
+		if err != nil {
+			return err
+		}
+		if referenced {
+			return errTemplateReferenced
+		}
+		if err := q.DeleteScopedTemplate(ctx, sqlc.DeleteScopedTemplateParams{ApplicationID: app.ID, TemplateID: templateID}); err != nil {
+			return err
+		}
+		snapshot := templateAuditSnapshot{Name: row.Name, Active: row.IsActive}
+		return logChange(ctx, q, app, audit.ACTION_TEMPLATE_DELETE, audit.ENTITY_TYPE_TEMPLATE, templateID, snapshot, nil)
+	})
 }
 
 func readTemplateID(r *http.Request) (int64, error) {
@@ -183,4 +208,30 @@ func (h *Handler) WriteTemplate(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	response.JSON(w, status, templateView(row), "success")
+}
+
+// DeleteTemplate permanently removes an unreferenced template from its application.
+func (h *Handler) DeleteTemplate(w http.ResponseWriter, r *http.Request) {
+	id, err := pathID(r)
+	if err != nil {
+		writeError(w, err)
+		return
+	}
+	if _, err := query(r); err != nil {
+		writeError(w, err)
+		return
+	}
+	templateID, err := readTemplateID(r)
+	if err != nil {
+		writeError(w, err)
+		return
+	}
+	if !httprequest.RequireEmptyBody(w, r, httprequest.DefaultJSONLimit) {
+		return
+	}
+	if err := h.service.deleteTemplate(r.Context(), id, templateID); err != nil {
+		writeError(w, err)
+		return
+	}
+	w.WriteHeader(http.StatusNoContent)
 }

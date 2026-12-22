@@ -43,11 +43,17 @@ export function QueryState({
   if (query.isError) return <Failure error={query.error} retry={() => void query.refetch()} />;
   return children;
 }
-export function WriteFeedback({ operation }: { operation: ReturnType<typeof useWrite> }) {
+export function WriteFeedback({
+  operation,
+  errorTitle = 'Unable to save changes',
+}: {
+  operation: ReturnType<typeof useWrite>;
+  errorTitle?: string;
+}) {
   return (
     <>
       {operation.error() && (
-        <Banner status="error" title="Unable to save changes" description={operation.error()} />
+        <Banner status="error" title={errorTitle} description={operation.error()} />
       )}
       {operation.uncertain() && (
         <Banner

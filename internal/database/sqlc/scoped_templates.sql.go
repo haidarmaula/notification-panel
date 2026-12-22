@@ -53,6 +53,21 @@ func (q *Queries) CreateScopedTemplate(ctx context.Context, arg CreateScopedTemp
 	return i, err
 }
 
+const deleteScopedTemplate = `-- name: DeleteScopedTemplate :exec
+DELETE FROM templates
+WHERE application_id = $1::bigint AND id = $2::bigint
+`
+
+type DeleteScopedTemplateParams struct {
+	ApplicationID int64 `db:"application_id"`
+	TemplateID    int64 `db:"template_id"`
+}
+
+func (q *Queries) DeleteScopedTemplate(ctx context.Context, arg DeleteScopedTemplateParams) error {
+	_, err := q.db.Exec(ctx, deleteScopedTemplate, arg.ApplicationID, arg.TemplateID)
+	return err
+}
+
 const getScopedTemplate = `-- name: GetScopedTemplate :one
 SELECT id, name, title_template, body_template, is_active
 FROM templates
@@ -133,6 +148,30 @@ func (q *Queries) ListScopedTemplates(ctx context.Context, arg ListScopedTemplat
 	return items, nil
 }
 
+const lockScopedTemplate = `-- name: LockScopedTemplate :one
+SELECT name, is_active
+FROM templates
+WHERE application_id = $1::bigint AND id = $2::bigint
+FOR UPDATE
+`
+
+type LockScopedTemplateParams struct {
+	ApplicationID int64 `db:"application_id"`
+	TemplateID    int64 `db:"template_id"`
+}
+
+type LockScopedTemplateRow struct {
+	Name     string `db:"name"`
+	IsActive bool   `db:"is_active"`
+}
+
+func (q *Queries) LockScopedTemplate(ctx context.Context, arg LockScopedTemplateParams) (LockScopedTemplateRow, error) {
+	row := q.db.QueryRow(ctx, lockScopedTemplate, arg.ApplicationID, arg.TemplateID)
+	var i LockScopedTemplateRow
+	err := row.Scan(&i.Name, &i.IsActive)
+	return i, err
+}
+
 const replaceScopedTemplate = `-- name: ReplaceScopedTemplate :one
 UPDATE templates
 SET name = $1, title_template = $2,
@@ -176,4 +215,15 @@ func (q *Queries) ReplaceScopedTemplate(ctx context.Context, arg ReplaceScopedTe
 		&i.IsActive,
 	)
 	return i, err
+}
+
+const templateHasCampaignReferences = `-- name: TemplateHasCampaignReferences :one
+SELECT EXISTS (SELECT 1 FROM notifications WHERE template_id = $1::bigint)
+`
+
+func (q *Queries) TemplateHasCampaignReferences(ctx context.Context, templateID int64) (bool, error) {
+	row := q.db.QueryRow(ctx, templateHasCampaignReferences, templateID)
+	var exists bool
+	err := row.Scan(&exists)
+	return exists, err
 }

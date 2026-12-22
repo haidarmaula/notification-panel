@@ -22,3 +22,15 @@ SET name = sqlc.arg(name), title_template = sqlc.arg(title_template),
     body_template = sqlc.arg(body_template), is_active = sqlc.arg(is_active), updated_at = now()
 WHERE application_id = sqlc.arg(application_id)::bigint AND id = sqlc.arg(template_id)::bigint
 RETURNING id, name, title_template, body_template, is_active;
+-- name: LockScopedTemplate :one
+SELECT name, is_active
+FROM templates
+WHERE application_id = sqlc.arg(application_id)::bigint AND id = sqlc.arg(template_id)::bigint
+FOR UPDATE;
+
+-- name: TemplateHasCampaignReferences :one
+SELECT EXISTS (SELECT 1 FROM notifications WHERE template_id = sqlc.arg(template_id)::bigint);
+
+-- name: DeleteScopedTemplate :exec
+DELETE FROM templates
+WHERE application_id = sqlc.arg(application_id)::bigint AND id = sqlc.arg(template_id)::bigint;

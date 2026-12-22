@@ -188,6 +188,10 @@ Before sending notifications, the worker replaces placeholders with actual user-
 - Belongs to one `staff_user` (creator)
 - Can be referenced by many `notifications`
 
+The scoped application API locks a template and rejects deletion while any
+notification references it. This preserves campaign references that the
+foreign keys would otherwise clear on deletion.
+
 ### Columns
 
 | Column          | Type          | Description                                    |
@@ -566,6 +570,7 @@ not evidence that production history, replicas or backups have been cleaned.
 | `STAFF_UPDATE`            | A staff user was updated                       |
 | `STAFF_DELETE`            | A staff user was deleted                       |
 | `SEGMENT_CREATE`          | A new segment was created                      |
+| `TEMPLATE_DELETE`         | An unreferenced template was deleted           |
 | `NOTIFICATION_SEND`       | A notification was sent                        |
 
 ---
