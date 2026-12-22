@@ -18,6 +18,7 @@ import { IconButton } from '@astryxdesign/core/IconButton';
 import { Icon } from '@astryxdesign/core/Icon';
 import { Avatar } from '@astryxdesign/core/Avatar';
 import { EmptyState } from '@astryxdesign/core/EmptyState';
+import { ListEmptyState } from '../components/ui/ListEmptyState';
 import { Banner } from '@astryxdesign/core/Banner';
 import { Tooltip } from '@astryxdesign/core/Tooltip';
 import { Divider } from '@astryxdesign/core/Divider';
@@ -430,9 +431,11 @@ export default function Applications() {
       ) : query.isError ? (
         <Failure error={query.error} retry={() => void query.refetch()} />
       ) : !query.data?.items.length ? (
-        <EmptyState
+        <ListEmptyState
+          icon={Squares2X2Icon}
           title="No applications yet"
           description="Ask your administrator to grant application access."
+          onFirstPage={page > 1 ? () => setPage(1) : undefined}
         />
       ) : (
         <Table density="balanced" hasHover data={query.data.items} columns={columns} idKey="id" />

@@ -1,10 +1,10 @@
 import { useEffect, useRef, useState } from 'react';
 import { useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { UsersIcon } from '@heroicons/react/24/outline';
 import { AlertDialog } from '@astryxdesign/core/AlertDialog';
 import { Banner } from '@astryxdesign/core/Banner';
 import { Button } from '@astryxdesign/core/Button';
-import { EmptyState } from '@astryxdesign/core/EmptyState';
 import { HStack, VStack } from '@astryxdesign/core/Stack';
 import { Heading } from '@astryxdesign/core/Heading';
 import { Link } from '@astryxdesign/core/Link';
@@ -20,6 +20,7 @@ import { useWrite } from '../management/data-hooks';
 import { WriteFeedback } from '../management/shared';
 import { useUnsaved } from '../../app/unsaved';
 import { PageFrame } from '../../components/ui/PageFrame';
+import { ListEmptyState } from '../../components/ui/ListEmptyState';
 import { CreateAction, SubmitAction } from '../../components/ui/Actions';
 
 type StaffId = number | string;
@@ -88,6 +89,7 @@ function ConfirmDeactivation({
 
 export default function Staff() {
   const [params, setParams] = useSearchParams();
+  const searchInput = useRef<HTMLInputElement>(null);
   const [term, setTerm] = useState(() => (params.get('search') ?? '').slice(0, 255));
   const pageNumber = (() => {
     const value = Number(params.get('page') ?? '1');
@@ -179,6 +181,7 @@ export default function Staff() {
           <form onSubmit={applySearch} role="search">
             <HStack gap={2} wrap="wrap" align="end">
               <TextInput
+                ref={searchInput}
                 label="Search staff"
                 type="search"
                 value={term}
@@ -194,24 +197,28 @@ export default function Staff() {
           ) : page.isError ? (
             <Failure error={page.error} retry={() => void page.refetch()} />
           ) : rows.length === 0 ? (
-            <EmptyState
-              title={search ? 'No matching staff accounts' : 'No staff accounts yet'}
-              description={
+            <ListEmptyState
+              icon={UsersIcon}
+              title="No staff accounts yet"
+              description="Add an account to give a team member access to the dashboard."
+              action={<CreateAction label="Add a staff account" href="/apps/admin/staff/new" />}
+              filtered={
                 search
-                  ? 'Try a different search term.'
-                  : 'Create a staff account to provide dashboard access.'
+                  ? {
+                      title: 'No matching staff accounts',
+                      description: 'Try a different name or email address.',
+                      onClear: () => {
+                        setTerm('');
+                        setParams({}, { replace: true });
+                        searchInput.current?.focus();
+                      },
+                    }
+                  : undefined
               }
-              actions={
-                search ? (
-                  <Button
-                    label="Clear search"
-                    variant="secondary"
-                    onClick={() => {
-                      setTerm('');
-                      setParams({}, { replace: true });
-                    }}
-                  />
-                ) : undefined
+              onFirstPage={
+                pageNumber > 1
+                  ? () => setParams(search ? { search } : {}, { replace: true })
+                  : undefined
               }
             />
           ) : (

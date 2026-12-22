@@ -73,6 +73,11 @@ their own pagination directly after the corresponding table. Hide it during
 loading/error and on a first empty page; keep Previous available for an empty
 later page. Cursor and numbered pagination retain their own API contracts.
 
+Use ListEmptyState for full-page lists. An empty first page explains how data
+arrives or offers the relevant create action. A filter with zero matches offers
+Clear filters. An empty later page offers a return to the first page. Keep nested
+panels compact and use the actions already available in the panel.
+
 Use AndroidNotificationPreview in campaign creation, review, and template editing.
 Its context selects the workflow guidance; it never sends or saves data.
 My account is the destination title in the account menu and its page header.

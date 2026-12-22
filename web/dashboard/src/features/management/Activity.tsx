@@ -1,6 +1,11 @@
 import { Text } from '@astryxdesign/core/Text';
 import { Link } from '@astryxdesign/core/Link';
-import { EmptyState } from '@astryxdesign/core/EmptyState';
+import {
+  ArrowUpTrayIcon,
+  ClipboardDocumentListIcon,
+  DocumentTextIcon,
+} from '@heroicons/react/24/outline';
+import { Button } from '@astryxdesign/core/Button';
 import { Token } from '@astryxdesign/core/Token';
 import { Section } from '@astryxdesign/core/Section';
 import {
@@ -16,6 +21,7 @@ import type { components } from '../../lib/api/generated/staff';
 import { date, hasPageNavigation, usePage } from './data-hooks';
 import { Pager, QueryState } from './shared';
 import { PageFrame } from '../../components/ui/PageFrame';
+import { ListEmptyState } from '../../components/ui/ListEmptyState';
 type Upload = components['schemas']['Upload'];
 type UploadRow = components['schemas']['UploadRow'];
 type Audit = components['schemas']['Audit'];
@@ -63,9 +69,12 @@ export default function Uploads() {
             </Table>
           </Section>
         ) : (
-          <EmptyState
+          <ListEmptyState
+            icon={ArrowUpTrayIcon}
             title="No upload history"
-            description="Upload batches will appear here after they are recorded through the application integration."
+            description="Batches appear here after the application integration records them."
+            action={<Button label="View API reference" variant="secondary" href="/docs/" />}
+            onFirstPage={page.cursors().length ? () => page.setCursors(() => []) : undefined}
           />
         )}
       </QueryState>
@@ -111,10 +120,18 @@ export function UploadRows() {
             </Table>
           </Section>
         ) : (
-          <EmptyState
+          <ListEmptyState
+            icon={DocumentTextIcon}
             title="No rows recorded"
             description="This batch has no recorded rows."
-            isCompact
+            action={
+              <Button
+                label="View upload history"
+                variant="secondary"
+                href={`/apps/${appId}/uploads`}
+              />
+            }
+            onFirstPage={page.cursors().length ? () => page.setCursors(() => []) : undefined}
           />
         )}
       </QueryState>
@@ -172,9 +189,11 @@ export function AuditLog() {
             </Table>
           </Section>
         ) : (
-          <EmptyState
+          <ListEmptyState
+            icon={ClipboardDocumentListIcon}
             title="No activity recorded"
-            description="Application actions will appear here when the backend records them."
+            description="Recorded changes to campaigns, segments, and other application data appear here."
+            onFirstPage={page.cursors().length ? () => page.setCursors(() => []) : undefined}
           />
         )}
       </QueryState>

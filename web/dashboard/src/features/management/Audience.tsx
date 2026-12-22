@@ -18,6 +18,7 @@ import { useQuery } from '@tanstack/react-query';
 import { data } from '../../lib/api/client';
 import type { components } from '../../lib/api/generated/staff';
 import { PageFrame } from '../../components/ui/PageFrame';
+import { ListEmptyState } from '../../components/ui/ListEmptyState';
 import { Status } from '../../components/ui/Feedback';
 import { date, hasPageNavigation, useDirectoryFilter, usePage } from './data-hooks';
 import { Pager, QueryState } from './shared';
@@ -26,6 +27,7 @@ type Device = components['schemas']['Device'];
 export default function Audience() {
   const { appId = '' } = useParams();
   const filter = useDirectoryFilter();
+  const searchInput = useRef<HTMLInputElement>(null);
   const page = usePage<User>(`/apps/${appId}/users`, { keyword: filter.keyword });
   return (
     <PageFrame
@@ -40,6 +42,7 @@ export default function Audience() {
     >
       <Stack width="100%" maxWidth={420}>
         <TextInput
+          ref={searchInput}
           label="Search users"
           type="search"
           placeholder="Name, external ID, or user ID"
@@ -80,13 +83,25 @@ export default function Audience() {
             </Table>
           </Section>
         ) : (
-          <EmptyState
-            title={filter.keyword.trim() ? 'No matching users' : 'No users available'}
-            description={
+          <ListEmptyState
+            icon={UsersIcon}
+            title="No users available"
+            description="Users appear after syncing through the application integration."
+            action={<Button label="View API reference" variant="secondary" href="/docs/" />}
+            filtered={
               filter.keyword.trim()
-                ? 'Try a different name or ID.'
-                : 'Users appear after syncing through the application integration.'
+                ? {
+                    title: 'No matching users',
+                    description: 'Try a different name or ID.',
+                    onClear: () => {
+                      page.setCursors(() => []);
+                      filter.setKeyword('');
+                      searchInput.current?.focus();
+                    },
+                  }
+                : undefined
             }
+            onFirstPage={page.cursors().length ? () => page.setCursors(() => []) : undefined}
           />
         )}
       </QueryState>
@@ -162,3 +177,6 @@ export function UserDetail() {
     </PageFrame>
   );
 }
+import { useRef } from 'react';
+import { UsersIcon } from '@heroicons/react/24/outline';
+import { Button } from '@astryxdesign/core/Button';

@@ -554,6 +554,7 @@ export default function TestDevices() {
                 <EmptyState
                   title="No test devices enrolled"
                   description="Create a pairing QR to enroll the local Android test app."
+                  isCompact
                 />
               )}
             </Stack>
@@ -633,6 +634,7 @@ export default function TestDevices() {
                 <EmptyState
                   title="No test result recorded"
                   description="Send a test notification to begin collecting local receipt evidence."
+                  isCompact
                 />
               )}
             </Stack>

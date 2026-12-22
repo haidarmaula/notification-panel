@@ -1,6 +1,7 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useLocation, useNavigate, useParams } from 'react-router-dom';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { Squares2X2Icon } from '@heroicons/react/24/outline';
 import { AlertDialog } from '@astryxdesign/core/AlertDialog';
 import { Banner } from '@astryxdesign/core/Banner';
 import { Button } from '@astryxdesign/core/Button';
@@ -22,7 +23,8 @@ import { QueryState, WriteFeedback } from '../management/shared';
 import { useUnsaved } from '../../app/unsaved';
 import { Failure, Status } from '../../components/ui/Feedback';
 import { PageFrame } from '../../components/ui/PageFrame';
-import { SubmitAction } from '../../components/ui/Actions';
+import { ListEmptyState } from '../../components/ui/ListEmptyState';
+import { CreateAction, SubmitAction } from '../../components/ui/Actions';
 
 type Application = components['schemas']['Application'];
 type Grant = components['schemas']['StaffGrant'];
@@ -63,6 +65,8 @@ export default function Registry() {
   const [key, setKey] = useState('');
   const [name, setName] = useState('');
   const [formError, setFormError] = useState('');
+  const filterField = useRef<HTMLInputElement>(null);
+  const applicationKeyField = useRef<HTMLInputElement>(null);
   const list = useQuery({
     queryKey: ['managed-applications', page, keyFilter],
     queryFn: ({ signal }) => {
@@ -71,6 +75,13 @@ export default function Registry() {
       return data<AppList>(`/admin/apps?${query.toString()}`, signal);
     },
   });
+
+  function clearFilter() {
+    setKeyFilter('');
+    setFilterInput('');
+    setPage(1);
+    filterField.current?.focus();
+  }
 
   async function createApp(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -141,21 +152,14 @@ export default function Registry() {
           >
             <HStack gap={2} wrap="wrap" align="end">
               <TextInput
+                ref={filterField}
                 label="Filter by application key"
                 value={filterInput}
                 onChange={setFilterInput}
               />
               <Button label="Apply filter" type="submit" />
-              {keyFilter && (
-                <Button
-                  label="Clear filter"
-                  variant="ghost"
-                  onClick={() => {
-                    setKeyFilter('');
-                    setFilterInput('');
-                    setPage(1);
-                  }}
-                />
+              {keyFilter && (!list.isSuccess || list.data.items.length > 0 || page > 1) && (
+                <Button label="Clear filter" variant="ghost" onClick={clearFilter} />
               )}
             </HStack>
           </form>
@@ -197,15 +201,27 @@ export default function Registry() {
                 hasHover
               />
             ) : (
-              <EmptyState
-                title={
-                  keyFilter ? 'No applications match this filter' : 'No applications registered'
+              <ListEmptyState
+                icon={Squares2X2Icon}
+                title="No applications registered"
+                description="Register an application to manage its identity and staff access."
+                action={
+                  <CreateAction
+                    label="Register your first application"
+                    isDisabled={operation.blocked()}
+                    onClick={() => applicationKeyField.current?.focus()}
+                  />
                 }
-                description={
+                filtered={
                   keyFilter
-                    ? 'Clear the filter to see every registered application.'
-                    : 'Create an application registry below to begin managing it.'
+                    ? {
+                        title: 'No applications match this filter',
+                        description: 'Try a different application key.',
+                        onClear: clearFilter,
+                      }
+                    : undefined
                 }
+                onFirstPage={page > 1 ? () => setPage(1) : undefined}
               />
             )}
           </QueryState>
@@ -222,6 +238,7 @@ export default function Registry() {
             <VStack gap={3} maxWidth={720} width="100%">
               <FormLayout>
                 <TextInput
+                  ref={applicationKeyField}
                   label="Application key"
                   value={key}
                   onChange={setKey}
@@ -719,6 +736,7 @@ export function RegistryDetail() {
                   <EmptyState
                     title="No access grants"
                     description="There are no staff access grants yet."
+                    isCompact
                   />
                 )}
               </QueryState>

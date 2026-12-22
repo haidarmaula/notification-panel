@@ -1,4 +1,5 @@
 import { CreateAction, SubmitAction } from '../../components/ui/Actions';
+import { UserGroupIcon } from '@heroicons/react/24/outline';
 import { AlertDialog } from '@astryxdesign/core/AlertDialog';
 import { Banner } from '@astryxdesign/core/Banner';
 import { Button } from '@astryxdesign/core/Button';
@@ -32,22 +33,26 @@ import { Pager, QueryState, WriteFeedback } from './shared';
 import { limitSearchTerm } from '../../components/ui/useSearchTerm';
 import { useUnsaved } from '../../app/unsaved';
 import { PageFrame } from '../../components/ui/PageFrame';
+import { ListEmptyState } from '../../components/ui/ListEmptyState';
 type Segment = components['schemas']['Segment'];
 type Member = components['schemas']['Member'];
 type User = components['schemas']['User'];
 export default function Segments() {
   const { appId = '' } = useParams();
   const filter = useDirectoryFilter();
+  const searchInput = useRef<HTMLInputElement>(null);
   const page = usePage<Segment>(`/apps/${appId}/segments`, { keyword: filter.keyword });
+  const createHref = `/apps/${appId}/segments/new`;
   return (
     <PageFrame
       footer={hasPageNavigation(page) ? <Pager page={page} /> : undefined}
       title="Segments"
       description="Recipient groups whose members you manage manually."
-      actions={<CreateAction label="Create segment" href={`/apps/${appId}/segments/new`} />}
+      actions={<CreateAction label="Create segment" href={createHref} />}
     >
       <Stack width="100%" maxWidth={420}>
         <TextInput
+          ref={searchInput}
           label="Search segments"
           type="search"
           placeholder="Name or segment ID"
@@ -86,13 +91,25 @@ export default function Segments() {
             </Table>
           </Section>
         ) : (
-          <EmptyState
-            title={filter.keyword.trim() ? 'No matching segments' : 'No segments yet'}
-            description={
+          <ListEmptyState
+            icon={UserGroupIcon}
+            title="No segments yet"
+            description="Create a segment to group recipients for your campaigns."
+            action={<CreateAction label="Create your first segment" href={createHref} />}
+            filtered={
               filter.keyword.trim()
-                ? 'Try a different name or ID.'
-                : 'Create a group and add users as members.'
+                ? {
+                    title: 'No matching segments',
+                    description: 'Try a different name or ID.',
+                    onClear: () => {
+                      page.setCursors(() => []);
+                      filter.setKeyword('');
+                      searchInput.current?.focus();
+                    },
+                  }
+                : undefined
             }
+            onFirstPage={page.cursors().length ? () => page.setCursors(() => []) : undefined}
           />
         )}
       </QueryState>

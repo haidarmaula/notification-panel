@@ -87,6 +87,7 @@ export default function Overview() {
                 <EmptyState
                   title="No campaigns yet"
                   description="Create a draft campaign to start preparing a delivery."
+                  isCompact
                   actions={
                     <CreateAction
                       label="Create campaign"

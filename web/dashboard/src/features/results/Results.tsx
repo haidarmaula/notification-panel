@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { useParams, useSearchParams } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
-import { ArrowRightIcon, ArrowPathIcon } from '@heroicons/react/24/outline';
+import { ArrowRightIcon, ArrowPathIcon, QueueListIcon } from '@heroicons/react/24/outline';
 import { Button } from '@astryxdesign/core/Button';
 import { Banner } from '@astryxdesign/core/Banner';
 import { Card } from '@astryxdesign/core/Card';
@@ -18,6 +18,7 @@ import { data } from '../../lib/api/client';
 import type { Campaign, Page } from '../../lib/api/types';
 import { Failure, Loading, Status } from '../../components/ui/Feedback';
 import { PageFrame } from '../../components/ui/PageFrame';
+import { ListEmptyState } from '../../components/ui/ListEmptyState';
 
 import { campaignNavigation } from '../campaigns/navigation';
 
@@ -179,10 +180,11 @@ export default function Results() {
       ) : campaign.isError ? (
         <Failure error={campaign.error} retry={() => void campaign.refetch()} />
       ) : campaign.data?.status === 'DRAFT' ? (
-        <EmptyState
+        <ListEmptyState
+          icon={QueueListIcon}
           title="Campaign has not been sent"
           description="Send or schedule this campaign from its detail page."
-          actions={
+          action={
             <Link href={detailHref}>
               Review campaign <Icon icon={ArrowRightIcon} size="sm" />
             </Link>
@@ -273,12 +275,19 @@ export default function Results() {
             <Failure error={history.error} retry={() => void history.refetch()} />
           ) : items.length === 0 ? (
             <EmptyState
-              title={`No ${tab === 'reads' ? 'open' : 'delivery'} records yet`}
-              description={
-                tab === 'reads'
-                  ? 'Open records appear when the recipient app reports that someone opened the notification.'
-                  : 'Delivery records appear when the campaign is processed for its target devices.'
+              title={
+                cursors.length
+                  ? 'No records on this page'
+                  : `No ${tab === 'reads' ? 'open' : 'delivery'} records yet`
               }
+              description={
+                cursors.length
+                  ? 'Use Previous to see earlier records.'
+                  : tab === 'reads'
+                    ? 'Open records appear when the recipient app reports that someone opened the notification.'
+                    : 'Delivery records appear when the campaign is processed for its target devices.'
+              }
+              isCompact
             />
           ) : (
             <Table

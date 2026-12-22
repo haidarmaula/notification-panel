@@ -1,14 +1,12 @@
 import { CreateAction } from '../../components/ui/Actions';
-import { useState, type FormEvent } from 'react';
+import { useRef, useState, type FormEvent } from 'react';
 import { useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
 import { MegaphoneIcon } from '@heroicons/react/24/outline';
 import { Button } from '@astryxdesign/core/Button';
 import { Collapsible } from '@astryxdesign/core/Collapsible';
-import { EmptyState } from '@astryxdesign/core/EmptyState';
 import { Grid } from '@astryxdesign/core/Grid';
 import { Heading } from '@astryxdesign/core/Heading';
-import { Icon } from '@astryxdesign/core/Icon';
 import { Link } from '@astryxdesign/core/Link';
 import { Layout, LayoutContent, LayoutFooter, LayoutHeader } from '@astryxdesign/core/Layout';
 import { HStack, VStack } from '@astryxdesign/core/Stack';
@@ -19,6 +17,7 @@ import { TextInput } from '@astryxdesign/core/TextInput';
 import { data } from '../../lib/api/client';
 import type { CampaignSummary, Page } from '../../lib/api/types';
 import { Failure, Loading, Status } from '../../components/ui/Feedback';
+import { ListEmptyState } from '../../components/ui/ListEmptyState';
 
 import { usePageFocus } from '../../components/ui/usePageFocus';
 import { limitSearchTerm, useSearchTerm } from '../../components/ui/useSearchTerm';
@@ -47,6 +46,7 @@ export default function Campaigns({ results = false }: { results?: boolean }) {
   const { appId = '' } = useParams();
   const navigate = useNavigate();
   const [search, setSearch] = useSearchParams();
+  const searchInput = useRef<HTMLInputElement>(null);
   const navigation = campaignNavigation(appId, search, results);
   const options = [
     { value: 'all', label: 'All statuses' },
@@ -181,6 +181,7 @@ export default function Campaigns({ results = false }: { results?: boolean }) {
           <VStack width="100%" maxWidth={420}>
             <Grid columns={{ minWidth: 150, max: 2 }} columnGap={3} rowGap={3}>
               <TextInput
+                ref={searchInput}
                 label="Search campaigns"
                 type="search"
                 value={keyword}
@@ -233,36 +234,41 @@ export default function Campaigns({ results = false }: { results?: boolean }) {
           ) : query.isError ? (
             <Failure error={query.error} retry={() => void query.refetch()} />
           ) : rows.length === 0 ? (
-            <EmptyState
-              icon={<Icon icon={MegaphoneIcon} size="md" />}
-              title={
-                filtered
-                  ? 'No matching campaigns'
-                  : results
-                    ? 'No delivery activity yet'
-                    : 'Start with your first message'
-              }
+            <ListEmptyState
+              icon={MegaphoneIcon}
+              title={results ? 'No delivery activity yet' : 'Start with your first message'}
               description={
-                filtered
-                  ? 'Try a different title or status.'
-                  : results
-                    ? 'Campaigns appear here after they are submitted for delivery.'
-                    : 'Create a draft, choose recipients, then review before sending.'
+                results
+                  ? 'Campaigns appear here after they are submitted for delivery.'
+                  : 'Create a draft, choose recipients, then review before sending.'
               }
-              actions={
-                filtered ? (
+              action={
+                results ? (
                   <Button
-                    label="Clear filters"
+                    label="View campaigns"
                     variant="secondary"
-                    onClick={() => setSearch({}, { replace: true })}
+                    href={`/apps/${appId}/campaigns`}
                   />
-                ) : !results ? (
+                ) : (
                   <CreateAction
                     label="Create your first campaign"
                     href={navigation.withContext(`/apps/${appId}/campaigns/new`)}
                   />
-                ) : undefined
+                )
               }
+              filtered={
+                filtered
+                  ? {
+                      title: 'No matching campaigns',
+                      description: 'Try a different title or status.',
+                      onClear: () => {
+                        setSearch({}, { replace: true });
+                        searchInput.current?.focus();
+                      },
+                    }
+                  : undefined
+              }
+              onFirstPage={cursors.length ? () => setCursors([]) : undefined}
             />
           ) : (
             <Table

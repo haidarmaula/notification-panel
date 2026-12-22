@@ -1,7 +1,7 @@
 import { AndroidNotificationPreview } from '../campaigns/AndroidNotificationPreview';
 import { CreateAction, SubmitAction } from '../../components/ui/Actions';
 import { CheckboxInput } from '@astryxdesign/core/CheckboxInput';
-import { EmptyState } from '@astryxdesign/core/EmptyState';
+import { DocumentDuplicateIcon } from '@heroicons/react/24/outline';
 import { FormLayout } from '@astryxdesign/core/FormLayout';
 import { Grid } from '@astryxdesign/core/Grid';
 import { Heading, Text } from '@astryxdesign/core/Text';
@@ -28,6 +28,7 @@ import { hasPageNavigation, usePage, useWrite } from './data-hooks';
 import { Pager, QueryState, WriteFeedback } from './shared';
 import { useUnsaved } from '../../app/unsaved';
 import { PageFrame } from '../../components/ui/PageFrame';
+import { ListEmptyState } from '../../components/ui/ListEmptyState';
 import { Status } from '../../components/ui/Feedback';
 type Template = components['schemas']['Template'];
 const byteLength = (value: string) => new TextEncoder().encode(value).length;
@@ -53,12 +54,13 @@ function truncateToBytes(value: string, maxBytes: number) {
 export default function Templates() {
   const { appId = '' } = useParams();
   const page = usePage<Template>(`/apps/${appId}/templates`);
+  const createHref = `/apps/${appId}/templates/new`;
   return (
     <PageFrame
       footer={hasPageNavigation(page) ? <Pager page={page} /> : undefined}
       title="Templates"
       description="Start a campaign draft with a saved title and message."
-      actions={<CreateAction label="Create template" href={`/apps/${appId}/templates/new`} />}
+      actions={<CreateAction label="Create template" href={createHref} />}
     >
       <QueryState query={page.query}>
         {page.query.data?.items.length ? (
@@ -96,9 +98,12 @@ export default function Templates() {
             </Table>
           </Section>
         ) : (
-          <EmptyState
+          <ListEmptyState
+            icon={DocumentDuplicateIcon}
             title="No templates yet"
             description="Create a template to reuse message content."
+            action={<CreateAction label="Create your first template" href={createHref} />}
+            onFirstPage={page.cursors().length ? () => page.setCursors(() => []) : undefined}
           />
         )}
       </QueryState>
