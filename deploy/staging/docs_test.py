@@ -73,7 +73,7 @@ class DocsTests(unittest.TestCase):
             self.assertNotIn('__ENVIRONMENT__',html)
             self.assertNotIn('__DOCS_BASE__',html)
             self.assertNotIn('https://',html)
-            catalog=json.load(t.extractfile('catalog.json'));self.assertEqual(sum(g['operations'] for g in catalog['guides']),59)
+            catalog=json.load(t.extractfile('catalog.json'));self.assertEqual(sum(g['operations'] for g in catalog['guides']),61)
     def test_tampered_or_wrong_release_artifact_is_rejected(self):
         data,_=self.bundle()
         with self.assertRaises(ValueError):validate_bundle(data,'0'*64,'test-reference')
