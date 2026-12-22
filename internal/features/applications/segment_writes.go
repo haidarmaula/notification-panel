@@ -116,13 +116,14 @@ func (s *Service) deleteSegment(ctx context.Context, id pgtype.UUID, segmentID i
 		if err != nil {
 			return err
 		}
-		referenced, err := q.ScopedSegmentHasReferences(ctx, segmentID)
+		referenced, err := q.ScopedSegmentHasCampaignTargets(ctx, segmentID)
 		if err != nil {
 			return err
 		}
 		if referenced {
 			return errSegmentReferenced
 		}
+		// The foreign key cascades membership removal in this transaction.
 		if err := q.DeleteScopedSegment(ctx, sqlc.DeleteScopedSegmentParams{ApplicationID: app.ID, SegmentID: segmentID}); err != nil {
 			return err
 		}

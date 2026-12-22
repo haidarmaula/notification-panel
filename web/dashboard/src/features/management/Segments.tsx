@@ -104,6 +104,7 @@ type ImportPreview = ImportPreviewResponse['data'];
 // The segment API sends these domain conflicts as distinct 409 messages.
 const segmentNameTaken = 'segment name already exists';
 const segmentImportChanged = 'segment import matches changed; run the preview again';
+const segmentReferenced = 'segment is still referenced';
 
 type CsvSelection = {
   file: File;
@@ -214,6 +215,7 @@ function SegmentForm({ appId, segmentId }: { appId: string; segmentId?: string }
   const previewing = !!csv && !csv.preview && !csv.error;
   const matched = csv?.preview?.matched;
   const knownConflict = operation.status() === 409 ? operation.error() : '';
+  const deletePending = confirmingDelete && operation.pending();
   const inlineConflict =
     knownConflict === segmentNameTaken || knownConflict === segmentImportChanged;
   const [csvRemoved, setCsvRemoved] = useState(false);
@@ -446,7 +448,16 @@ function SegmentForm({ appId, segmentId }: { appId: string; segmentId?: string }
                   {csv?.preview && <CsvPreview preview={csv.preview} />}
                 </Stack>
               )}
-              {!inlineConflict && <WriteFeedback operation={operation} />}
+              {knownConflict === segmentReferenced ? (
+                <Banner
+                  role="alert"
+                  status="error"
+                  title="This segment is used by a campaign"
+                  description="The segment and its members are still in place. If the campaign is a draft, remove the segment from its audience and try again."
+                />
+              ) : (
+                !inlineConflict && <WriteFeedback operation={operation} />
+              )}
               <Stack
                 direction="horizontal"
                 gap={2}
@@ -455,14 +466,14 @@ function SegmentForm({ appId, segmentId }: { appId: string; segmentId?: string }
               >
                 <SubmitAction
                   label={
-                    operation.pending()
+                    operation.pending() && !deletePending
                       ? 'Saving…'
                       : matched?.length
                         ? 'Review and save'
                         : 'Save segment'
                   }
 
-                  isLoading={operation.pending()}
+                  isLoading={operation.pending() && !deletePending}
                   isDisabled={
                     operation.blocked() || !!nameError || (!segmentId && !!csv && !matched?.length)
                   }
@@ -497,12 +508,12 @@ function SegmentForm({ appId, segmentId }: { appId: string; segmentId?: string }
       <AlertDialog
         isOpen={confirmingDelete}
         onOpenChange={(open) => {
-          if (!open) setConfirmingDelete(false);
+          if (!open && !operation.pending()) setConfirmingDelete(false);
         }}
-        title={`Delete segment “${name}”?`}
-        description="This cannot be undone. A segment that still has members or is targeted by a campaign cannot be deleted."
+        title={`Delete segment “${query.data?.name ?? ''}”?`}
+        description="This permanently deletes the segment and removes all its memberships. Users stay in the application."
         actionLabel="Delete segment"
-        isActionLoading={operation.pending()}
+        isActionLoading={deletePending}
         onAction={() => void remove()}
       />
     </PageFrame>

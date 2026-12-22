@@ -40,8 +40,11 @@ Segment writes use `segments.write`, and membership writes use
 Segment POST and PUT accept a JSON object with name and optional nullable
 description. Names are trimmed and follow the registry name validation.
 Omitting description in PUT clears it. An exact name conflict in the project
-returns 409. DELETE returns 409 if any membership or campaign target still
-references the segment. Membership PUT and both DELETE routes require empty
-bodies. A duplicate membership returns 409. A missing or foreign parent or
+returns 409. Deleting a segment removes its memberships and records the
+segment deletion audit event in the same transaction. The users remain in the
+application. DELETE returns 409 if any campaign still targets that segment,
+including draft and previously sent campaigns. Membership PUT and both DELETE
+routes require empty bodies. A duplicate membership returns 409.
+A missing or foreign parent or
 user, or a missing scoped membership on DELETE, returns 404. Write routes
 reject query parameters. Mutations and their audit events commit together.

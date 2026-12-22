@@ -23,9 +23,10 @@ SET name = sqlc.arg(name), description = sqlc.narg(description), updated_at = no
 WHERE application_id = sqlc.arg(application_id)::bigint AND id = sqlc.arg(segment_id)::bigint
 RETURNING id, name, description, created_at, updated_at;
 
--- name: ScopedSegmentHasReferences :one
-SELECT (EXISTS (SELECT 1 FROM segment_members WHERE segment_id = sqlc.arg(segment_id)::bigint)
-    OR EXISTS (SELECT 1 FROM notification_targets WHERE segment_id = sqlc.arg(segment_id)::bigint))::boolean;
+-- name: ScopedSegmentHasCampaignTargets :one
+SELECT EXISTS (
+    SELECT 1 FROM notification_targets WHERE segment_id = sqlc.arg(segment_id)::bigint
+);
 
 -- name: DeleteScopedSegment :exec
 DELETE FROM segments

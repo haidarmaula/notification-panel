@@ -244,11 +244,56 @@ test('manages a manual segment and its membership through the real BFF', async (
     .getByRole('button', { name: 'Remove member', exact: true })
     .click();
   await expect(page.getByRole('heading', { name: 'No members in this segment' })).toBeVisible();
-  await page.getByRole('button', { name: 'Delete segment', exact: true }).click();
-  await page
-    .getByRole('alertdialog')
-    .getByRole('button', { name: 'Delete segment', exact: true })
-    .click();
+  await page.getByRole('button', { name: 'Add Penerima Uji', exact: true }).click();
+  const member = page.getByRole('button', { name: 'Remove Penerima Uji', exact: true });
+  await expect(member).toBeVisible();
+
+  const name = page.getByLabel('Segment name');
+  await name.fill('Unsaved name');
+  const remove = page.getByRole('button', { name: 'Delete segment', exact: true });
+  const confirmation = page.getByRole('alertdialog', { name: 'Delete segment “Pilot internal”?' });
+  await remove.click();
+  await expect(confirmation.getByRole('button', { name: 'Cancel' })).toBeFocused();
+  await expect(confirmation).toHaveAccessibleDescription(
+    'This permanently deletes the segment and removes all its memberships. Users stay in the application.',
+  );
+  await page.screenshot({
+    path: 'test-results/dashboard-segment-delete-desktop.png',
+    animations: 'disabled',
+  });
+  await page.keyboard.press('Escape');
+  await expect(confirmation).toBeHidden();
+  await expect(remove).toBeFocused();
+  await expect(member).toBeVisible();
+
+  await page.route(`**/bff/api${new URL(page.url()).pathname}`, (route) => {
+    if (route.request().method() !== 'DELETE') return route.fallback();
+    return route.fulfill({
+      status: 409,
+      json: { success: false, message: 'segment is still referenced' },
+    });
+  });
+  await remove.click();
+  for (const width of [390, 320]) {
+    await page.setViewportSize({ width, height: 844 });
+    await expect(confirmation).toBeVisible();
+    expect(await confirmation.evaluate((dialog) => dialog.scrollWidth)).toBeLessThanOrEqual(width);
+    await expect(confirmation.getByRole('button', { name: 'Cancel' })).toBeInViewport();
+  }
+  await page.screenshot({
+    path: 'test-results/dashboard-segment-delete-mobile.png',
+    animations: 'disabled',
+  });
+  await confirmation.getByRole('button', { name: 'Delete segment', exact: true }).click();
+  await expect(
+    page.getByRole('alert').filter({ hasText: 'This segment is used by a campaign' }),
+  ).toBeVisible();
+  await expect(member).toBeVisible();
+  await expect(name).toHaveValue('Unsaved name');
+  await page.unroute(`**/bff/api${new URL(page.url()).pathname}`);
+
+  await remove.click();
+  await confirmation.getByRole('button', { name: 'Delete segment', exact: true }).click();
   await expect(page.getByRole('heading', { name: 'Segments', exact: true })).toBeVisible();
   await expect(page.getByRole('link', { name: 'Pilot internal', exact: true })).toHaveCount(0);
 });

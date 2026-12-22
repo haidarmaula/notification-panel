@@ -254,16 +254,17 @@ func (q *Queries) ReplaceScopedSegment(ctx context.Context, arg ReplaceScopedSeg
 	return i, err
 }
 
-const scopedSegmentHasReferences = `-- name: ScopedSegmentHasReferences :one
-SELECT (EXISTS (SELECT 1 FROM segment_members WHERE segment_id = $1::bigint)
-    OR EXISTS (SELECT 1 FROM notification_targets WHERE segment_id = $1::bigint))::boolean
+const scopedSegmentHasCampaignTargets = `-- name: ScopedSegmentHasCampaignTargets :one
+SELECT EXISTS (
+    SELECT 1 FROM notification_targets WHERE segment_id = $1::bigint
+)
 `
 
-func (q *Queries) ScopedSegmentHasReferences(ctx context.Context, segmentID int64) (bool, error) {
-	row := q.db.QueryRow(ctx, scopedSegmentHasReferences, segmentID)
-	var column_1 bool
-	err := row.Scan(&column_1)
-	return column_1, err
+func (q *Queries) ScopedSegmentHasCampaignTargets(ctx context.Context, segmentID int64) (bool, error) {
+	row := q.db.QueryRow(ctx, scopedSegmentHasCampaignTargets, segmentID)
+	var exists bool
+	err := row.Scan(&exists)
+	return exists, err
 }
 
 const scopedSegmentNameTaken = `-- name: ScopedSegmentNameTaken :one

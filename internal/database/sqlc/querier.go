@@ -559,7 +559,7 @@ type Querier interface {
 	RunRetentionBatch(ctx context.Context, arg RunRetentionBatchParams) (RunRetentionBatchRow, error)
 	SaveApplicationOnboardingRequest(ctx context.Context, arg SaveApplicationOnboardingRequestParams) error
 	ScheduleScopedCampaign(ctx context.Context, arg ScheduleScopedCampaignParams) (ScheduleScopedCampaignRow, error)
-	ScopedSegmentHasReferences(ctx context.Context, segmentID int64) (bool, error)
+	ScopedSegmentHasCampaignTargets(ctx context.Context, segmentID int64) (bool, error)
 	ScopedSegmentNameTaken(ctx context.Context, arg ScopedSegmentNameTakenParams) (bool, error)
 	// ==========================================
 	// SEARCH

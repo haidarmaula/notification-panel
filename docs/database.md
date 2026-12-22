@@ -268,6 +268,10 @@ Defines the relationship between segments and users.
 
 The combination `(segment_id, user_id)` is unique.
 
+The scoped segment foreign key cascades membership removal on segment deletion.
+The API locks the segment and checks for campaign targets before deleting it,
+then commits the deletion and its audit event in one transaction.
+
 ---
 
 ## 8. Notifications
