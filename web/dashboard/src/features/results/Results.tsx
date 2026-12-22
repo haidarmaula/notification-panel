@@ -38,30 +38,22 @@ type HistoryRow = Record<string, unknown> & {
   installation_id?: string | null;
 };
 
-const userColumn: TableColumn<HistoryRow> = {
-  key: 'user_id',
-  header: 'User',
-  width: proportional(1, { minWidth: 160 }),
+const externalIDColumn: TableColumn<HistoryRow> = {
+  key: 'external_id',
+  header: 'External ID',
+  width: proportional(1, { minWidth: 136 }),
   renderCell: (item) => (
-    <VStack gap={1}>
-      <Text weight="semibold">
-        {item.external_id ? `External ID: ${item.external_id}` : `User #${item.user_id}`}
-      </Text>
-      {item.external_id && (
-        <Text type="supporting" color="secondary">
-          User #{item.user_id}
-        </Text>
-      )}
-      <Text type="supporting" color="secondary">
-        Record #{item.id}
-      </Text>
-      {item.installation_id && (
-        <Text type="supporting" color="secondary">
-          Installation {item.installation_id}
-        </Text>
-      )}
-    </VStack>
+    <Text weight="semibold" display="block">
+      {item.external_id || '—'}
+    </Text>
   ),
+};
+
+const userIDColumn: TableColumn<HistoryRow> = {
+  key: 'user_id',
+  header: 'User ID',
+  width: proportional(1, { minWidth: 144 }),
+  renderCell: (item) => <Text color="secondary">{item.user_id}</Text>,
 };
 
 const activePhases: Record<string, { title: string; description: string } | undefined> = {
@@ -89,6 +81,70 @@ function timestamp(value: string | null | undefined) {
   const date = new Date(value);
   return Number.isFinite(date.getTime()) ? timestampFormatter.format(date) : '—';
 }
+
+function deliveryColumnWidth(minWidth: number) {
+  // Grow in proportion to each column's readable width when space is available.
+  return proportional(minWidth, { minWidth });
+}
+
+const deliveryColumns: TableColumn<HistoryRow>[] = [
+  { ...externalIDColumn, width: deliveryColumnWidth(148) },
+  {
+    key: 'status',
+    header: 'Device status',
+    width: deliveryColumnWidth(184),
+    renderCell: (item) => <Status value={(item as Delivery).status} />,
+  },
+  {
+    key: 'sent_at',
+    header: 'Provider accepted',
+    width: deliveryColumnWidth(200),
+    renderCell: (item) => timestamp((item as Delivery).sent_at),
+  },
+  {
+    key: 'delivered_at',
+    header: 'Device receipt',
+    width: deliveryColumnWidth(156),
+    renderCell: (item) => timestamp((item as Delivery).delivered_at),
+  },
+  {
+    key: 'opened_at',
+    header: 'Opened at',
+    width: deliveryColumnWidth(156),
+    renderCell: (item) => timestamp((item as Delivery).opened_at),
+  },
+  { ...userIDColumn, width: deliveryColumnWidth(172) },
+  {
+    key: 'id',
+    header: 'Record ID',
+    width: deliveryColumnWidth(184),
+    renderCell: (item) => <Text color="secondary">{item.id}</Text>,
+  },
+  {
+    key: 'installation_id',
+    header: 'Installation ID',
+    width: deliveryColumnWidth(192),
+    renderCell: (item) => <Text color="secondary">{item.installation_id || '—'}</Text>,
+  },
+];
+
+const openColumns: TableColumn<HistoryRow>[] = [
+  externalIDColumn,
+  {
+    key: 'read_at',
+    header: 'Opened at',
+    width: proportional(1, { minWidth: 156 }),
+    renderCell: (item) => timestamp((item as Read).read_at),
+  },
+  userIDColumn,
+  {
+    key: 'id',
+    header: 'Record ID',
+    width: proportional(1, { minWidth: 144 }),
+    renderCell: (item) => <Text color="secondary">{item.id}</Text>,
+  },
+];
+
 function count(value: number | undefined) {
   return value !== undefined && Number.isSafeInteger(value) && value >= 0
     ? value.toLocaleString('en-GB')
@@ -315,50 +371,13 @@ export default function Results() {
             />
           ) : (
             <Table
+              key={tab}
+              aria-label={tab === 'deliveries' ? 'Delivery records' : 'Open records'}
               density="balanced"
               hasHover
               data={items}
               idKey="id"
-              columns={
-                tab === 'deliveries'
-                  ? [
-                      userColumn,
-                      {
-                        key: 'status',
-                        header: 'Device status',
-                        width: proportional(1, { minWidth: 160 }),
-                        renderCell: (item) => <Status value={(item as Delivery).status} />,
-                      },
-                      {
-                        key: 'sent_at',
-                        header: 'Delivery timeline',
-                        width: proportional(2, { minWidth: 220 }),
-                        renderCell: (item) => {
-                          const delivery = item as Delivery;
-                          return (
-                            <VStack gap={1}>
-                              <Text type="supporting">
-                                Provider accepted: {timestamp(delivery.sent_at)}
-                              </Text>
-                              <Text type="supporting">
-                                Device receipt: {timestamp(delivery.delivered_at)}
-                              </Text>
-                              <Text type="supporting">Opened: {timestamp(delivery.opened_at)}</Text>
-                            </VStack>
-                          );
-                        },
-                      },
-                    ]
-                  : [
-                      userColumn,
-                      {
-                        key: 'read_at',
-                        header: 'Open time',
-                        width: proportional(1, { minWidth: 160 }),
-                        renderCell: (item) => timestamp((item as Read).read_at),
-                      },
-                    ]
-              }
+              columns={tab === 'deliveries' ? deliveryColumns : openColumns}
             />
           )}
         </VStack>

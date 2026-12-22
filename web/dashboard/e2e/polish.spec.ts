@@ -184,7 +184,8 @@ test('draft results skip delivery requests and refresh into real result states',
   await expect(page.getByRole('heading', { name: 'No open records yet' })).toBeVisible();
 });
 
-test('results show the External ID in deliveries and opens', async ({ page }) => {
+test('results separate columns and scroll to technical IDs on narrow screens', async ({ page }) => {
+  await page.setViewportSize({ width: 1680, height: 900 });
   await login(page);
   await page.route(`**/bff/api${campaign}`, async (route) => {
     const response = await route.fetch();
@@ -194,6 +195,7 @@ test('results show the External ID in deliveries and opens', async ({ page }) =>
   });
   const externalId = '000042';
   const longId = 'recipient'.repeat(11);
+  let showLongId = false;
   const installationId = '12345678-abcd-4000-8000-000000000003';
   await page.route(`**/bff/api${campaign}/deliveries?*`, (route) =>
     route.fulfill({
@@ -210,6 +212,16 @@ test('results show the External ID in deliveries and opens', async ({ page }) =>
               sent_at: '2026-11-07T08:00:00Z',
               delivered_at: '2026-11-07T08:00:10Z',
               opened_at: null,
+            },
+            {
+              id: '12345678-abcd-4000-8000-000000000002',
+              user_id: '42',
+              external_id: '000128',
+              installation_id: '12345678-abcd-4000-8000-000000000004',
+              status: 'OPENED',
+              sent_at: '2026-11-07T08:00:00Z',
+              delivered_at: '2026-11-07T08:01:10Z',
+              opened_at: '2026-11-07T08:14:00Z',
             },
           ],
           next_after_id: null,
@@ -229,7 +241,12 @@ test('results show the External ID in deliveries and opens', async ({ page }) =>
               external_id: externalId,
               read_at: '2026-11-07T08:02:00Z',
             },
-            { id: '33', user_id: '42', external_id: longId, read_at: '2026-11-07T08:02:30Z' },
+            {
+              id: '33',
+              user_id: '42',
+              external_id: showLongId ? longId : '000128',
+              read_at: '2026-11-07T08:14:00Z',
+            },
             { id: '34', user_id: '43', read_at: '2026-11-07T08:03:00Z' },
           ],
           next_after_id: null,
@@ -238,27 +255,105 @@ test('results show the External ID in deliveries and opens', async ({ page }) =>
     }),
   );
   await page.goto(`${campaign}/results`);
-  const userCell = page.getByRole('cell').filter({ hasText: `External ID: ${externalId}` });
-  await expect(userCell).toContainText('User #9007199254740993');
-  await expect(userCell).toContainText(`Installation ${installationId}`);
+  const deliveries = page.getByRole('table', { name: 'Delivery records' });
+  await expect(deliveries.getByRole('columnheader')).toHaveText([
+    'External ID',
+    'Device status',
+    'Provider accepted',
+    'Device receipt',
+    'Opened at',
+    'User ID',
+    'Record ID',
+    'Installation ID',
+  ]);
+  const delivered = deliveries.getByRole('row').filter({
+    has: page.getByRole('cell', { name: externalId, exact: true }),
+  });
+  await expect(delivered.getByRole('cell').nth(4)).toHaveText('—');
+  await expect(delivered.getByRole('cell').nth(5)).toHaveText('9007199254740993');
+  await expect(delivered.getByRole('cell').nth(7)).toHaveText(installationId);
+  await expect(deliveries.getByRole('columnheader', { name: 'Installation ID' })).toBeInViewport({
+    ratio: 1,
+  });
   await page.screenshot({
-    path: 'test-results/results-deliveries-external-id.png',
+    path: 'test-results/results-deliveries-columns.png',
     animations: 'disabled',
   });
 
-  await page.getByRole('radio', { name: 'Opens', exact: true }).click();
-  await expect(userCell).toContainText('Record #32');
-  await expect(userCell).not.toContainText('Installation');
-  await expect(page.getByRole('cell').filter({ hasText: 'User #43' })).toContainText('Record #34');
+  const deliveryScroll = page.getByRole('group', { name: 'Delivery records', exact: true });
   for (const width of [390, 320]) {
     await page.setViewportSize({ width, height: 844 });
-    await expect(page.getByText(`External ID: ${longId}`, { exact: true })).toBeVisible();
+    await expect(deliveryScroll).toHaveAttribute('tabindex', '0');
+    await deliveryScroll.scrollIntoViewIfNeeded();
+    if (width === 390) {
+      await page.screenshot({
+        path: 'test-results/results-deliveries-mobile.png',
+        animations: 'disabled',
+      });
+    }
+    await deliveryScroll.hover();
+    await page.mouse.wheel(1800, 0);
+    await expect
+      .poll(() =>
+        deliveryScroll.evaluate((area) => area.scrollWidth - area.clientWidth - area.scrollLeft),
+      )
+      .toBeLessThan(2);
+    await expect(
+      deliveries.getByRole('columnheader', { name: 'Installation ID' }),
+    ).toBeInViewport();
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(width);
+    await deliveryScroll.focus();
+    await deliveryScroll.press('ArrowLeft');
+    await expect
+      .poll(() =>
+        deliveryScroll.evaluate((area) => area.scrollWidth - area.clientWidth - area.scrollLeft),
+      )
+      .toBeGreaterThan(2);
   }
+  await deliveryScroll.hover();
+  await page.mouse.wheel(1800, 0);
+  await expect(deliveries.getByRole('cell', { name: installationId })).toBeInViewport();
   await page.screenshot({
-    path: 'test-results/results-opens-external-id.png',
+    path: 'test-results/results-deliveries-mobile-scrolled.png',
     animations: 'disabled',
   });
+
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.getByRole('radio', { name: 'Opens', exact: true }).click();
+  const opens = page.getByRole('table', { name: 'Open records' });
+  await expect(opens.getByRole('columnheader')).toHaveText([
+    'External ID',
+    'Opened at',
+    'User ID',
+    'Record ID',
+  ]);
+  const opened = opens.getByRole('row').filter({
+    has: page.getByRole('cell', { name: externalId, exact: true }),
+  });
+  await expect(opened.getByRole('cell').nth(2)).toHaveText('9007199254740993');
+  await expect(opened.getByRole('cell').nth(3)).toHaveText('32');
+  const missingID = opens.getByRole('row').filter({
+    has: page.getByRole('cell', { name: '43', exact: true }),
+  });
+  await expect(missingID.getByRole('cell').first()).toHaveText('—');
+  await page.screenshot({
+    path: 'test-results/results-opens-columns.png',
+    animations: 'disabled',
+  });
+
+  showLongId = true;
+  await page.getByRole('button', { name: 'Refresh', exact: true }).click();
+  const openScroll = page.getByRole('group', { name: 'Open records', exact: true });
+  for (const width of [390, 320]) {
+    await page.setViewportSize({ width, height: 844 });
+    await expect(opens.getByRole('cell', { name: longId, exact: true })).toHaveCount(1);
+    await expect(openScroll).toHaveAttribute('tabindex', '0');
+    await openScroll.scrollIntoViewIfNeeded();
+    await openScroll.hover();
+    await page.mouse.wheel(800, 0);
+    await expect(opens.getByRole('columnheader', { name: 'Record ID' })).toBeInViewport();
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(width);
+  }
 });
 
 test('campaign lookup errors stay retryable without requesting delivery data', async ({ page }) => {
