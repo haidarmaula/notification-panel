@@ -32,6 +32,43 @@ for (const width of [320, 390, 1440]) {
     await expect(table.getByRole('row').filter({ hasText: '260531' }).getByRole('cell')).toHaveText(
       ['260531', '1', '1', '1', '0', 'Device no longer registered'],
     );
+    const trigger = table.getByRole('button', {
+      name: 'View 1 failed device for External ID 260531',
+    });
+    await expect(
+      table.getByRole('row').filter({ hasText: '260530' }).getByRole('button'),
+    ).toHaveCount(0);
+    const detailRequest = page.waitForRequest((request) => {
+      const url = new URL(request.url());
+      return (
+        url.pathname.endsWith('/deliveries') &&
+        url.searchParams.get('user_id') === '1001' &&
+        url.searchParams.get('status') === 'FAILED'
+      );
+    });
+    await trigger.focus();
+    await trigger.press('Enter');
+    await detailRequest;
+    const dialog = page.getByRole('dialog', { name: 'Failed devices' });
+    await expect(dialog.getByText('External ID 260531', { exact: true })).toBeVisible();
+    await expect(dialog.getByRole('listitem')).toHaveCount(1);
+    await expect(dialog.getByText('Failed', { exact: true })).toBeVisible();
+    await expect(dialog.getByText('Device no longer registered', { exact: true })).toBeVisible();
+    await expect(
+      dialog.getByText('12345678-abcd-4000-8000-000000000022', { exact: true }),
+    ).toBeVisible();
+    await expect(
+      dialog.getByText('12345678-abcd-4000-8000-000000000011', { exact: true }),
+    ).toHaveCount(0);
+    expect(await dialog.evaluate((node) => node.scrollWidth <= node.clientWidth)).toBe(true);
+    await dialog.getByRole('heading', { name: 'Failed devices' }).blur();
+    await page.screenshot({
+      path: info.outputPath(`failed-devices-${width}.png`),
+      animations: 'disabled',
+    });
+    await page.keyboard.press('Escape');
+    await expect(dialog).toBeHidden();
+    await expect(trigger).toBeFocused();
     await page.evaluate(async () => {
       await document.fonts.ready;
       if (document.activeElement instanceof HTMLElement) document.activeElement.blur();

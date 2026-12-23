@@ -33,6 +33,9 @@ func TestDeliveryPagination(t *testing.T) {
 		{"?limit=0", false}, {"?limit=101", false}, {"?limit=-1", false},
 		{"?limit=01", false}, {"?limit=2147483648", false}, {"?limit=", false},
 		{"?limit=1&limit=2", false}, {"?unexpected=1", false},
+		{"?user_id=9007199254740993&status=FAILED", true}, {"?user_id=0", false},
+		{"?user_id=01", false}, {"?user_id=9223372036854775808", false},
+		{"?status=failed", false}, {"?status=", false}, {"?status=FAILED&status=SENT", false},
 	} {
 		t.Run(tc.query, func(t *testing.T) {
 			p, err := deliveryPagination(httptest.NewRequest(http.MethodGet, "/"+tc.query, nil))
@@ -58,10 +61,12 @@ func TestDeliveryPagination(t *testing.T) {
 
 type historyFixture struct {
 	scopedReadFixture
-	t     *testing.T
-	rows  []sqlc.ListScopedCampaignDeliveriesRow
-	after pgtype.UUID
-	fail  bool
+	t      *testing.T
+	rows   []sqlc.ListScopedCampaignDeliveriesRow
+	after  pgtype.UUID
+	userID int64
+	status string
+	fail   bool
 }
 
 func (q historyFixture) GetScopedCampaignID(_ context.Context, arg sqlc.GetScopedCampaignIDParams) (int64, error) {
@@ -72,7 +77,9 @@ func (q historyFixture) GetScopedCampaignID(_ context.Context, arg sqlc.GetScope
 }
 
 func (q historyFixture) ListScopedCampaignDeliveries(_ context.Context, arg sqlc.ListScopedCampaignDeliveriesParams) ([]sqlc.ListScopedCampaignDeliveriesRow, error) {
-	require.Equal(q.t, sqlc.ListScopedCampaignDeliveriesParams{ApplicationID: 42, CampaignID: 9, AfterID: q.after, PageSize: 2}, arg)
+	require.Equal(q.t, sqlc.ListScopedCampaignDeliveriesParams{
+		ApplicationID: 42, CampaignID: 9, AfterID: q.after, UserID: q.userID, Status: q.status, PageSize: 2,
+	}, arg)
 	if q.fail {
 		return nil, pgx.ErrTxClosed
 	}
@@ -98,7 +105,7 @@ func TestCampaignDeliveryHTTP(t *testing.T) {
 		fail                  bool
 	}{
 		{"limit plus one", "9", "?limit=1", []sqlc.ListScopedCampaignDeliveriesRow{row, {ID: second}}, pgtype.UUID{Valid: true}, 200, false},
-		{"terminal", "9", "?limit=1&after_id=" + first.String(), []sqlc.ListScopedCampaignDeliveriesRow{{ID: second, InstallationID: installation, Status: "FAILED"}}, first, 200, false},
+		{"terminal", "9", "?limit=1&after_id=" + first.String() + "&user_id=9007199254740993&status=FAILED", []sqlc.ListScopedCampaignDeliveriesRow{{ID: second, UserID: 9007199254740993, InstallationID: installation, Status: "FAILED", FailureReason: pgtype.Text{String: "ttl_expired", Valid: true}}}, first, 200, false},
 		{"empty", "9", "?limit=1", nil, pgtype.UUID{Valid: true}, 200, false},
 		{"foreign campaign", "10", "?limit=1", nil, pgtype.UUID{Valid: true}, 404, false},
 		{"bad cursor", "9", "?after_id=24", nil, pgtype.UUID{}, 400, false},
@@ -106,6 +113,10 @@ func TestCampaignDeliveryHTTP(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			q := historyFixture{scopedReadFixture: scopedReadFixture{id: app, status: "ACTIVE", grant: true}, t: t, rows: tc.rows, after: tc.after, fail: tc.fail}
+			if tc.name == "terminal" {
+				q.userID = 9007199254740993
+				q.status = "FAILED"
+			}
 			h := NewHandler(&Service{q: q})
 			r := httptest.NewRequest(http.MethodGet, "/deliveries"+tc.query, nil)
 			r.SetPathValue("app_id", app.String())
@@ -134,6 +145,11 @@ func TestCampaignDeliveryHTTP(t *testing.T) {
 				if tc.name == "empty" {
 					require.NotNil(t, result.Data.Items)
 					require.Empty(t, result.Data.Items)
+				}
+				if tc.name == "terminal" {
+					require.Len(t, result.Data.Items, 1)
+					require.Equal(t, "ttl_expired", result.Data.Items[0]["failure_reason"])
+					require.Equal(t, installation.String(), result.Data.Items[0]["installation_id"])
 				}
 			}
 		})

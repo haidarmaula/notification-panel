@@ -31,21 +31,25 @@ func (q *Queries) GetScopedCampaignID(ctx context.Context, arg GetScopedCampaign
 const listScopedCampaignDeliveries = `-- name: ListScopedCampaignDeliveries :many
 SELECT d.id, d.owner_user_id AS user_id, u.external_id, i.public_id AS installation_id, d.status,
        d.provider_accepted_at AS sent_at, d.observed_delivered_at AS delivered_at,
-       d.observed_opened_at AS opened_at
+       d.observed_opened_at AS opened_at, d.terminal_reason AS failure_reason
 FROM notification_delivery_intents d
 JOIN notifications n ON n.application_id = d.application_id AND n.id = d.notification_id
 JOIN mobile_installations i ON i.application_id = d.application_id AND i.id = d.installation_id
 JOIN users u ON u.application_id = d.application_id AND u.id = d.owner_user_id
 WHERE d.application_id = $1::bigint
   AND d.notification_id = $2::bigint AND d.id > $3::uuid
+  AND ($4::bigint = 0 OR d.owner_user_id = $4::bigint)
+  AND ($5::text = '' OR d.status = $5::text)
 ORDER BY d.id
-LIMIT greatest(0, least($4::integer, 101))
+LIMIT greatest(0, least($6::integer, 101))
 `
 
 type ListScopedCampaignDeliveriesParams struct {
 	ApplicationID int64       `db:"application_id"`
 	CampaignID    int64       `db:"campaign_id"`
 	AfterID       pgtype.UUID `db:"after_id"`
+	UserID        int64       `db:"user_id"`
+	Status        string      `db:"status"`
 	PageSize      int32       `db:"page_size"`
 }
 
@@ -58,6 +62,7 @@ type ListScopedCampaignDeliveriesRow struct {
 	SentAt         pgtype.Timestamptz `db:"sent_at"`
 	DeliveredAt    pgtype.Timestamptz `db:"delivered_at"`
 	OpenedAt       pgtype.Timestamptz `db:"opened_at"`
+	FailureReason  pgtype.Text        `db:"failure_reason"`
 }
 
 func (q *Queries) ListScopedCampaignDeliveries(ctx context.Context, arg ListScopedCampaignDeliveriesParams) ([]ListScopedCampaignDeliveriesRow, error) {
@@ -65,6 +70,8 @@ func (q *Queries) ListScopedCampaignDeliveries(ctx context.Context, arg ListScop
 		arg.ApplicationID,
 		arg.CampaignID,
 		arg.AfterID,
+		arg.UserID,
+		arg.Status,
 		arg.PageSize,
 	)
 	if err != nil {
@@ -83,6 +90,7 @@ func (q *Queries) ListScopedCampaignDeliveries(ctx context.Context, arg ListScop
 			&i.SentAt,
 			&i.DeliveredAt,
 			&i.OpenedAt,
+			&i.FailureReason,
 		); err != nil {
 			return nil, err
 		}

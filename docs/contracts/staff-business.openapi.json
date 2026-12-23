@@ -1523,7 +1523,9 @@
           { "$ref": "#/components/parameters/AppId" },
           { "$ref": "#/components/parameters/campaignId" },
           { "$ref": "#/components/parameters/DeliveryAfter" },
-          { "$ref": "#/components/parameters/Limit" }
+          { "$ref": "#/components/parameters/Limit" },
+          { "name": "user_id", "in": "query", "description": "Filter by the original recipient's user ID.", "schema": { "$ref": "#/components/schemas/BusinessId" } },
+          { "name": "status", "in": "query", "description": "Filter by stored device delivery status.", "schema": { "type": "string", "enum": ["PENDING", "SENT", "DELIVERED", "OPENED", "FAILED"] } }
         ],
         "responses": {
           "200": {
@@ -3137,6 +3139,7 @@
           "user_id": { "$ref": "#/components/schemas/BusinessId" },
           "external_id": { "type": "string", "description": "Application External ID for the original recipient recorded on the delivery intent." },
           "installation_id": { "type": "string", "format": "uuid", "description": "Public installation UUID, not an internal installation or legacy device-token ID." },
+          "failure_reason": { "type": "string", "description": "Terminal reason code when available for a failed delivery. Omitted otherwise." },
           "status": {
             "type": "string",
             "enum": ["PENDING", "SENT", "DELIVERED", "OPENED", "FAILED"]

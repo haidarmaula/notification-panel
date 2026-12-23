@@ -764,6 +764,8 @@ export interface components {
              * @description Public installation UUID, not an internal installation or legacy device-token ID.
              */
             installation_id: string;
+            /** @description Terminal reason code when available for a failed delivery. Omitted otherwise. */
+            failure_reason?: string;
             /** @enum {string} */
             status: "PENDING" | "SENT" | "DELIVERED" | "OPENED" | "FAILED";
             /** Format: date-time */
@@ -2624,6 +2626,10 @@ export interface operations {
                 after_id?: components["parameters"]["DeliveryAfter"];
                 /** @description Maximum items per page. */
                 limit?: components["parameters"]["Limit"];
+                /** @description Filter by the original recipient's user ID. */
+                user_id?: components["schemas"]["BusinessId"];
+                /** @description Filter by stored device delivery status. */
+                status?: "PENDING" | "SENT" | "DELIVERED" | "OPENED" | "FAILED";
             };
             header?: never;
             path: {

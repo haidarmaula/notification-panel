@@ -9,6 +9,7 @@ import (
 
 	"hello/internal/database/sqlc"
 
+	"github.com/jackc/pgx/v5/pgtype"
 	"github.com/stretchr/testify/require"
 )
 
@@ -23,6 +24,26 @@ func TestCampaignRecipientDeviceOutcomes(t *testing.T) {
 	executionSQL(t, ctx, f, `UPDATE notification_delivery_intents
 		SET status='FAILED', failed_at=clock_timestamp(), terminal_reason='ttl_expired'
 		WHERE id=$1`, f.deliveries[1])
+	detail := sqlc.ListScopedCampaignDeliveriesParams{
+		ApplicationID: f.app, CampaignID: f.campaign, UserID: f.user, Status: "FAILED",
+		AfterID: pgtype.UUID{Valid: true}, PageSize: 21,
+	}
+	failed, err := f.q.ListScopedCampaignDeliveries(ctx, detail)
+	require.NoError(t, err)
+	require.Len(t, failed, 1)
+	require.Equal(t, f.deliveries[1], failed[0].ID)
+	require.Equal(t, "FAILED", failed[0].Status)
+	require.Equal(t, pgtype.Text{String: "ttl_expired", Valid: true}, failed[0].FailureReason)
+	var installation pgtype.UUID
+	require.NoError(t, f.pool.QueryRow(ctx, `SELECT i.public_id
+		FROM mobile_installations i JOIN notification_delivery_intents d ON (d.application_id,d.installation_id)=(i.application_id,i.id)
+		WHERE d.id=$1`, f.deliveries[1]).Scan(&installation))
+	require.Equal(t, installation, failed[0].InstallationID)
+	detail.UserID++
+	failed, err = f.q.ListScopedCampaignDeliveries(ctx, detail)
+	require.NoError(t, err)
+	require.Empty(t, failed)
+
 	stats, err := f.q.GetCampaignStatistics(ctx, sqlc.GetCampaignStatisticsParams{
 		ApplicationID: f.app, NotificationID: f.campaign,
 	})

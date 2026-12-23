@@ -252,6 +252,7 @@ export default function Results() {
               void statistics.refetch({ cancelRefetch: false });
               if (tab !== 'recipients') void history.refetch({ cancelRefetch: false });
               void queryClient.invalidateQueries({ queryKey: ['campaign-recipients', path] });
+              void queryClient.invalidateQueries({ queryKey: ['campaign-failed-devices', path] });
             }
           }}
         />

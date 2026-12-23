@@ -1,8 +1,9 @@
 import { useEffect, useRef, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
-import { ArrowDownTrayIcon } from '@heroicons/react/24/outline';
+import { ArrowDownTrayIcon, ChevronRightIcon } from '@heroicons/react/24/outline';
 import { Banner } from '@astryxdesign/core/Banner';
 import { Button } from '@astryxdesign/core/Button';
+import { Dialog, DialogHeader } from '@astryxdesign/core/Dialog';
 import { EmptyState } from '@astryxdesign/core/EmptyState';
 import { Grid } from '@astryxdesign/core/Grid';
 import { Icon } from '@astryxdesign/core/Icon';
@@ -18,6 +19,8 @@ import type { components } from '../../lib/api/generated/staff';
 import type { Page } from '../../lib/api/types';
 import { csvCell } from '../../lib/csv';
 import { downloadFile } from '../../lib/download';
+import { FailedDevices } from './FailedDevices';
+import { failureReasonLabel } from './failure-reason';
 
 type Recipient = components['schemas']['CampaignRecipient'];
 type Filters = { search: string; outcome: string };
@@ -38,38 +41,47 @@ const deviceColumns = [
   { key: 'pending_devices', label: 'Pending' },
 ] as const;
 
-const failureLabels = new Map([
-  ['unregistered', 'Device no longer registered'],
-  ['ttl_expired', 'Delivery expired'],
-  ['retry_budget_exhausted', 'Retry limit reached'],
-]);
-
-const columns: TableColumn<Recipient>[] = [
-  {
-    key: 'external_id',
-    header: 'External ID',
-    width: proportional(2, { minWidth: 148 }),
-    renderCell: (recipient) => <Text weight="semibold">{recipient.external_id || '—'}</Text>,
-  },
-  ...deviceColumns.map(({ key, label }) => ({
-    key,
-    header: label,
-    width: proportional(1, { minWidth: 96 }),
-    renderCell: (recipient: Recipient) => recipient[key].toLocaleString('en-GB'),
-  })),
-  {
-    key: 'failure_reasons',
-    header: 'Failure reason',
-    width: proportional(2, { minWidth: 180 }),
-    renderCell: (recipient) => (
-      <Text color="secondary">
-        {recipient.failure_reasons
-          .map((reason) => failureLabels.get(reason) ?? reason.replaceAll('_', ' '))
-          .join(', ') || '—'}
-      </Text>
-    ),
-  },
-];
+function recipientColumns(showFailures: (recipient: Recipient) => void): TableColumn<Recipient>[] {
+  return [
+    {
+      key: 'external_id',
+      header: 'External ID',
+      width: proportional(2, { minWidth: 148 }),
+      renderCell: (recipient) => <Text weight="semibold">{recipient.external_id || '—'}</Text>,
+    },
+    ...deviceColumns.map(({ key, label }) => ({
+      key,
+      header: label,
+      width: proportional(1, { minWidth: 96 }),
+      renderCell: (recipient: Recipient) => {
+        const count = recipient[key].toLocaleString('en-GB');
+        if (key !== 'failed_devices') return count;
+        if (!recipient.failed_devices) return <Text color="secondary">{count}</Text>;
+        return (
+          <Button
+            label={count}
+            aria-label={`View ${count} failed ${recipient.failed_devices === 1 ? 'device' : 'devices'} for External ID ${recipient.external_id || recipient.user_id}`}
+            aria-haspopup="dialog"
+            variant="secondary"
+            size="sm"
+            endContent={<Icon icon={ChevronRightIcon} size="sm" />}
+            onClick={() => showFailures(recipient)}
+          />
+        );
+      },
+    })),
+    {
+      key: 'failure_reasons',
+      header: 'Failure reason',
+      width: proportional(2, { minWidth: 180 }),
+      renderCell: (recipient) => (
+        <Text color="secondary">
+          {recipient.failure_reasons.map(failureReasonLabel).join(', ') || '—'}
+        </Text>
+      ),
+    },
+  ];
+}
 
 function fetchRecipients(
   path: string,
@@ -120,6 +132,7 @@ export function Recipients({ path, campaignId }: { path: string; campaignId: str
   const [outcome, setOutcome] = useState('all');
   const [cursors, setCursors] = useState<string[]>([]);
   const [exporting, setExporting] = useState<ExportFormat>();
+  const [selected, setSelected] = useState<Recipient>();
   const [feedback, setFeedback] = useState<{ message: string; error?: boolean }>();
   const request = useRef<AbortController | null>(null);
   const { term, isSettling } = useSearchTerm(input);
@@ -134,6 +147,10 @@ export function Recipients({ path, campaignId }: { path: string; campaignId: str
   const rows = recipients.data?.items ?? [];
 
   useEffect(() => () => request.current?.abort(), []);
+
+  function changeFailureDialog(open: boolean) {
+    if (!open) setSelected(undefined);
+  }
 
   function clearFilters() {
     setInput('');
@@ -278,7 +295,7 @@ export function Recipients({ path, campaignId }: { path: string; campaignId: str
           density="balanced"
           hasHover
           data={rows}
-          columns={columns}
+          columns={recipientColumns(setSelected)}
           idKey="user_id"
         />
       )}
@@ -309,6 +326,27 @@ export function Recipients({ path, campaignId }: { path: string; campaignId: str
             </HStack>
           </HStack>
         )}
+      <Dialog
+        aria-label="Failed devices"
+        isOpen={!!selected}
+        onOpenChange={changeFailureDialog}
+        width={480}
+      >
+        {selected && (
+          <VStack gap={4}>
+            <DialogHeader
+              title="Failed devices"
+              subtitle={
+                <Text as="span" wordBreak="break-word" color="secondary">
+                  External ID {selected.external_id || 'unavailable'}
+                </Text>
+              }
+              onOpenChange={changeFailureDialog}
+            />
+            <FailedDevices key={selected.user_id} path={path} userId={selected.user_id} />
+          </VStack>
+        )}
+      </Dialog>
     </VStack>
   );
 }

@@ -28,6 +28,8 @@ Delivery fields are `id`, `user_id`, `external_id`, `installation_id`, `status`,
 - `sent_at` maps to `provider_accepted_at` (provider acknowledgement, not proof of
   device delivery). `delivered_at` and `opened_at` map to
   `observed_delivered_at` and `observed_opened_at`. Absent timestamps are null.
+- `failure_reason` is included for failed delivery intents with a recorded
+  terminal reason code.
 - Provider addresses, provider message IDs, installation proofs, credentials,
   binding internals and raw provider errors are never included.
 
@@ -39,6 +41,11 @@ UUID order (`id > after_id`), **not chronological order**. The query fetches
 `limit + 1`; `next_after_id` is the last returned UUID only when another row is
 available, otherwise null. Pagination is not a cross-request snapshot; new
 random UUIDs below a previously returned cursor can be missed.
+
+Optional `user_id` (positive decimal string) matches the original recipient
+recorded on the intent. Optional `status` matches one stored status exactly.
+Filters apply before pagination. For example, `?user_id=42&status=FAILED`
+shows failed installations for user 42 within this application and campaign.
 
 Example: `GET /api/v1/apps/{app_id}/campaigns/{campaign_id}/deliveries?limit=1`
 returns data shaped as:

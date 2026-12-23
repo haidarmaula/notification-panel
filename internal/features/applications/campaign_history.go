@@ -18,6 +18,7 @@ type deliveryDTO struct {
 	ExternalID     string             `json:"external_id"`
 	InstallationID string             `json:"installation_id"`
 	Status         string             `json:"status"`
+	FailureReason  string             `json:"failure_reason,omitempty"`
 	SentAt         pgtype.Timestamptz `json:"sent_at"`
 	DeliveredAt    pgtype.Timestamptz `json:"delivered_at"`
 	OpenedAt       pgtype.Timestamptz `json:"opened_at"`
@@ -44,7 +45,14 @@ func (s *Service) listCampaignDeliveries(ctx context.Context, id pgtype.UUID, ca
 	if err != nil {
 		return nil, err
 	}
-	return s.q.ListScopedCampaignDeliveries(ctx, sqlc.ListScopedCampaignDeliveriesParams{ApplicationID: appID, CampaignID: campaignID, AfterID: page.after, PageSize: page.limit + 1})
+	return s.q.ListScopedCampaignDeliveries(ctx, sqlc.ListScopedCampaignDeliveriesParams{
+		ApplicationID: appID,
+		CampaignID:    campaignID,
+		AfterID:       page.after,
+		UserID:        page.userID,
+		Status:        page.status,
+		PageSize:      page.limit + 1,
+	})
 }
 
 func (s *Service) listCampaignReads(ctx context.Context, id pgtype.UUID, campaignID int64, page userReadPage) ([]sqlc.ListScopedCampaignReadsRow, error) {
@@ -56,13 +64,15 @@ func (s *Service) listCampaignReads(ctx context.Context, id pgtype.UUID, campaig
 }
 
 type deliveryReadPage struct {
-	after pgtype.UUID
-	limit int32
+	after  pgtype.UUID
+	limit  int32
+	userID int64
+	status string
 }
 
 // UUID order is not chronological; an omitted cursor starts at zero.
 func deliveryPagination(r *http.Request) (deliveryReadPage, error) {
-	v, err := query(r, "after_id", "limit")
+	v, err := query(r, "after_id", "limit", "user_id", "status")
 	p := deliveryReadPage{after: pgtype.UUID{Valid: true}, limit: 20}
 	if err != nil {
 		return p, err
@@ -80,6 +90,21 @@ func deliveryPagination(r *http.Request) (deliveryReadPage, error) {
 			return p, ErrInvalidPagination
 		}
 		p.limit = int32(n)
+	}
+	if v.Has("user_id") {
+		value := v.Get("user_id")
+		p.userID, err = strconv.ParseInt(value, 10, 64)
+		if err != nil || !staffIDPattern.MatchString(value) {
+			return p, errQuery
+		}
+	}
+	if v.Has("status") {
+		p.status = v.Get("status")
+		switch p.status {
+		case "PENDING", "SENT", "DELIVERED", "OPENED", "FAILED":
+		default:
+			return p, errQuery
+		}
 	}
 	return p, nil
 }
@@ -106,6 +131,9 @@ func (h *Handler) ListCampaignDeliveries(w http.ResponseWriter, r *http.Request)
 			ID: row.ID.String(), UserID: strconv.FormatInt(row.UserID, 10), ExternalID: row.ExternalID,
 			InstallationID: row.InstallationID.String(), Status: row.Status,
 			SentAt: row.SentAt, DeliveredAt: row.DeliveredAt, OpenedAt: row.OpenedAt,
+		}
+		if row.Status == "FAILED" && row.FailureReason.Valid {
+			item.FailureReason = row.FailureReason.String
 		}
 		return item, item.ID
 	})

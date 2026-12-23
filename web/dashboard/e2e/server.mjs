@@ -55,6 +55,39 @@ const reportRecipients = Array.from({ length: 104 }, (_, index) => {
     failure_reasons: failed ? [index === 1 ? 'unregistered' : 'ttl_expired'] : [],
   };
 });
+const mixedRecipientDeliveries = [
+  {
+    id: '12345678-abcd-4000-8000-000000000001',
+    installation_id: '12345678-abcd-4000-8000-000000000011',
+    status: 'DELIVERED',
+    sent_at: fixtureUpdatedAt,
+    delivered_at: fixtureUpdatedAt,
+  },
+  {
+    id: '12345678-abcd-4000-8000-000000000002',
+    installation_id: '12345678-abcd-4000-8000-000000000022',
+    status: 'FAILED',
+    failure_reason: 'unregistered',
+    sent_at: null,
+    delivered_at: null,
+  },
+].map((row) => ({ ...row, user_id: '1001', external_id: '260531', opened_at: null }));
+const reportDeliveries = [
+  ...mixedRecipientDeliveries,
+  ...reportRecipients
+    .filter((row) => row.user_id !== '1001' && row.failed_devices > 0)
+    .map((row) => ({
+      id: `12345678-abcd-4000-8000-${row.user_id.padStart(12, '0')}`,
+      user_id: row.user_id,
+      external_id: row.external_id,
+      installation_id: `12345678-abcd-4000-9000-${row.user_id.padStart(12, '0')}`,
+      status: 'FAILED',
+      failure_reason: row.failure_reasons[0],
+      sent_at: null,
+      delivered_at: null,
+      opened_at: null,
+    })),
+];
 const templates = [
   {
     id: '3',
@@ -400,6 +433,19 @@ const api = createServer(
           items,
           next_after_id: matches.length > limit ? items.at(-1).user_id : null,
         });
+        return;
+      }
+      if (match[2] === 'deliveries' && campaign.id === reportCampaignId) {
+        const owner = url.searchParams.get('user_id');
+        const status = url.searchParams.get('status');
+        const after = url.searchParams.get('after_id');
+        const items = reportDeliveries.filter(
+          (row) =>
+            (!owner || row.user_id === owner) &&
+            (!status || row.status === status) &&
+            (!after || row.id > after),
+        );
+        send(response, 200, { items, next_after_id: null });
         return;
       }
       if (match[2] === 'deliveries' || match[2] === 'reads' || match[2] === 'recipients') {
