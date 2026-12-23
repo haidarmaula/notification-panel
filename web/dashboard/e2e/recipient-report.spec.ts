@@ -23,18 +23,19 @@ for (const width of [320, 390, 1440]) {
       'Received',
       'Failed',
       'Pending',
-      'Failure reason',
     ]);
     await expect(page.getByText('Accepted by FCM', { exact: true })).toBeVisible();
     await expect(page.getByText('Devices · 82 users', { exact: true })).toBeVisible();
     await expect(page.getByText('Confirmed by the recipient app', { exact: true })).toBeVisible();
     await expect(page.getByText('Recorded delivery failures', { exact: true })).toBeVisible();
     await expect(table.getByRole('row').filter({ hasText: '260531' }).getByRole('cell')).toHaveText(
-      ['260531', '1', '1', '1', '0', 'Device no longer registered'],
+      ['260531', '1', '1', '1', '0'],
     );
     const trigger = table.getByRole('button', {
       name: 'View 1 failed device for External ID 260531',
     });
+    await expect(trigger).toHaveCSS('text-decoration-line', 'underline');
+    await expect(table.getByText('Device no longer registered', { exact: true })).toHaveCount(0);
     await expect(
       table.getByRole('row').filter({ hasText: '260530' }).getByRole('button'),
     ).toHaveCount(0);

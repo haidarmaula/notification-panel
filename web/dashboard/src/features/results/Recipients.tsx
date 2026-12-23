@@ -1,12 +1,13 @@
 import { useEffect, useRef, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
-import { ArrowDownTrayIcon, ChevronRightIcon } from '@heroicons/react/24/outline';
+import { ArrowDownTrayIcon } from '@heroicons/react/24/outline';
 import { Banner } from '@astryxdesign/core/Banner';
 import { Button } from '@astryxdesign/core/Button';
 import { Dialog, DialogHeader } from '@astryxdesign/core/Dialog';
 import { EmptyState } from '@astryxdesign/core/EmptyState';
 import { Grid } from '@astryxdesign/core/Grid';
 import { Icon } from '@astryxdesign/core/Icon';
+import { Link } from '@astryxdesign/core/Link';
 import { Selector } from '@astryxdesign/core/Selector';
 import { HStack, VStack } from '@astryxdesign/core/Stack';
 import { proportional, Table, type TableColumn } from '@astryxdesign/core/Table';
@@ -20,7 +21,6 @@ import type { Page } from '../../lib/api/types';
 import { csvCell } from '../../lib/csv';
 import { downloadFile } from '../../lib/download';
 import { FailedDevices } from './FailedDevices';
-import { failureReasonLabel } from './failure-reason';
 
 type Recipient = components['schemas']['CampaignRecipient'];
 type Filters = { search: string; outcome: string };
@@ -58,28 +58,17 @@ function recipientColumns(showFailures: (recipient: Recipient) => void): TableCo
         if (key !== 'failed_devices') return count;
         if (!recipient.failed_devices) return <Text color="secondary">{count}</Text>;
         return (
-          <Button
-            label={count}
+          <Link
             aria-label={`View ${count} failed ${recipient.failed_devices === 1 ? 'device' : 'devices'} for External ID ${recipient.external_id || recipient.user_id}`}
             aria-haspopup="dialog"
-            variant="secondary"
-            size="sm"
-            endContent={<Icon icon={ChevronRightIcon} size="sm" />}
+            hasUnderline
             onClick={() => showFailures(recipient)}
-          />
+          >
+            {count}
+          </Link>
         );
       },
     })),
-    {
-      key: 'failure_reasons',
-      header: 'Failure reason',
-      width: proportional(2, { minWidth: 180 }),
-      renderCell: (recipient) => (
-        <Text color="secondary">
-          {recipient.failure_reasons.map(failureReasonLabel).join(', ') || '—'}
-        </Text>
-      ),
-    },
   ];
 }
 
