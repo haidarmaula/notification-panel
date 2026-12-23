@@ -13,6 +13,7 @@ LIMIT greatest(0, least(sqlc.arg(page_size)::integer, 101));
 
 -- name: GetScopedCampaign :one
 SELECT n.id, n.title, n.body, n.status, n.updated_at, n.template_id, n.template_name, n.image_bytes,
+       retry.source_notification_id AS retry_source_id,
        coalesce((
            SELECT jsonb_agg(jsonb_build_object(
                'type', t.target_type,
@@ -26,6 +27,7 @@ SELECT n.id, n.title, n.body, n.status, n.updated_at, n.template_id, n.template_
            WHERE t.application_id = n.application_id AND t.notification_id = n.id
        ), '[]'::jsonb)::jsonb AS targets
 FROM notifications n
+LEFT JOIN notification_retries retry ON (retry.application_id,retry.notification_id)=(n.application_id,n.id)
 WHERE n.application_id = sqlc.arg(application_id)::bigint
   AND n.id = sqlc.arg(campaign_id)::bigint;
 

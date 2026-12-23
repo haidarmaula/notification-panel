@@ -41,6 +41,7 @@ type Querier interface {
 	// COUNT
 	// ==========================================
 	CountDeviceTokensByUser(ctx context.Context, userID int64) (int64, error)
+	CountEligibleCampaignRetryDevices(ctx context.Context, arg CountEligibleCampaignRetryDevicesParams) (int64, error)
 	CountExecutionOutcomes(ctx context.Context, arg CountExecutionOutcomesParams) (CountExecutionOutcomesRow, error)
 	CountMatchingStaff(ctx context.Context, keyword string) (int64, error)
 	// ==========================================
@@ -112,6 +113,8 @@ type Querier interface {
 	// CREATE
 	// ==========================================
 	CreateAuditLog(ctx context.Context, arg CreateAuditLogParams) error
+	CreateCampaignRetry(ctx context.Context, arg CreateCampaignRetryParams) error
+	CreateCampaignRetryDraft(ctx context.Context, arg CreateCampaignRetryDraftParams) (int64, error)
 	// ==========================================
 	// CREATE
 	// ==========================================
@@ -268,6 +271,7 @@ type Querier interface {
 	FinishApplicationOnboardingVerification(ctx context.Context, arg FinishApplicationOnboardingVerificationParams) (bool, error)
 	FinishOnboardingCohortTarget(ctx context.Context, arg FinishOnboardingCohortTargetParams) (int64, error)
 	FinishReplayAttempt(ctx context.Context, arg FinishReplayAttemptParams) (int64, error)
+	FreezeCampaignRetryTargets(ctx context.Context, arg FreezeCampaignRetryTargetsParams) (int64, error)
 	FreezeReceiptMetadata(ctx context.Context, arg FreezeReceiptMetadataParams) error
 	// Keep staff row when app/grant is absent, for correct 401/404 distinctions.
 	// No authorization/permission/status decision is implied by this data lookup.
@@ -285,6 +289,7 @@ type Querier interface {
 	// GET
 	// ==========================================
 	GetAuditLogByID(ctx context.Context, id int64) (GetAuditLogByIDRow, error)
+	GetCampaignRetry(ctx context.Context, arg GetCampaignRetryParams) (GetCampaignRetryRow, error)
 	GetCampaignStatistics(ctx context.Context, arg GetCampaignStatisticsParams) (GetCampaignStatisticsRow, error)
 	GetCompletePreparation(ctx context.Context, arg GetCompletePreparationParams) (NotificationPreparation, error)
 	// ==========================================
@@ -361,6 +366,7 @@ type Querier interface {
 	HoldCampaignPreparation(ctx context.Context, arg HoldCampaignPreparationParams) error
 	HoldResultDispatch(ctx context.Context, applicationID int64) error
 	InitializeOnboardingCohort(ctx context.Context, arg InitializeOnboardingCohortParams) (int64, error)
+	InsertCampaignRetryIntents(ctx context.Context, arg InsertCampaignRetryIntentsParams) (InsertCampaignRetryIntentsRow, error)
 	InsertDeliveryUpdate(ctx context.Context, arg InsertDeliveryUpdateParams) error
 	InsertInstallationBinding(ctx context.Context, arg InsertInstallationBindingParams) error
 	InsertPreparationIntents(ctx context.Context, arg InsertPreparationIntentsParams) (InsertPreparationIntentsRow, error)
@@ -371,6 +377,7 @@ type Querier interface {
 	InsertReplayRequest(ctx context.Context, arg InsertReplayRequestParams) (int64, error)
 	InsertSendOutbox(ctx context.Context, arg InsertSendOutboxParams) error
 	InsertSendQuarantine(ctx context.Context, arg InsertSendQuarantineParams) (int64, error)
+	IsCampaignRetry(ctx context.Context, arg IsCampaignRetryParams) (bool, error)
 	ListApplicationOnboardingApprovals(ctx context.Context, applicationID int64) ([]ApplicationOnboardingApproval, error)
 	ListApplicationProviderChecks(ctx context.Context, arg ListApplicationProviderChecksParams) ([]ApplicationProviderCheck, error)
 	// Includes revoked grants; application identity validated by owning service.

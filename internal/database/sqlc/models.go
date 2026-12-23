@@ -493,6 +493,18 @@ type DeviceToken struct {
 	ApplicationID  pgtype.Int8        `db:"application_id"`
 }
 
+type EligibleNotificationRetryDevice struct {
+	ApplicationID  int64       `db:"application_id"`
+	NotificationID int64       `db:"notification_id"`
+	ID             pgtype.UUID `db:"id"`
+	InstallationID int64       `db:"installation_id"`
+	BindingID      int64       `db:"binding_id"`
+	OwnerUserID    int64       `db:"owner_user_id"`
+	OwnerEpoch     int64       `db:"owner_epoch"`
+	RouteRevision  int32       `db:"route_revision"`
+	CohortID       pgtype.UUID `db:"cohort_id"`
+}
+
 type HelloDeliveryInternalOnboardingPilotAttempt struct {
 	ApplicationID     int64              `db:"application_id"`
 	DeliveryID        pgtype.UUID        `db:"delivery_id"`
@@ -740,6 +752,19 @@ type NotificationReplayRequest struct {
 	SelectionHash      []byte             `db:"selection_hash"`
 	ChangeReference    string             `db:"change_reference"`
 	CreatedAt          pgtype.Timestamptz `db:"created_at"`
+}
+
+type NotificationRetry struct {
+	ApplicationID        int64 `db:"application_id"`
+	SourceNotificationID int64 `db:"source_notification_id"`
+	NotificationID       int64 `db:"notification_id"`
+}
+
+type NotificationRetryTarget struct {
+	ApplicationID        int64       `db:"application_id"`
+	NotificationID       int64       `db:"notification_id"`
+	SourceNotificationID int64       `db:"source_notification_id"`
+	SourceDeliveryID     pgtype.UUID `db:"source_delivery_id"`
 }
 
 type NotificationRuntime struct {

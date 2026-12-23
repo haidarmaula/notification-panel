@@ -71,6 +71,7 @@ func (q *Queries) DeleteScopedCampaignDraft(ctx context.Context, arg DeleteScope
 
 const getScopedCampaign = `-- name: GetScopedCampaign :one
 SELECT n.id, n.title, n.body, n.status, n.updated_at, n.template_id, n.template_name, n.image_bytes,
+       retry.source_notification_id AS retry_source_id,
        coalesce((
            SELECT jsonb_agg(jsonb_build_object(
                'type', t.target_type,
@@ -84,6 +85,7 @@ SELECT n.id, n.title, n.body, n.status, n.updated_at, n.template_id, n.template_
            WHERE t.application_id = n.application_id AND t.notification_id = n.id
        ), '[]'::jsonb)::jsonb AS targets
 FROM notifications n
+LEFT JOIN notification_retries retry ON (retry.application_id,retry.notification_id)=(n.application_id,n.id)
 WHERE n.application_id = $1::bigint
   AND n.id = $2::bigint
 `
@@ -94,15 +96,16 @@ type GetScopedCampaignParams struct {
 }
 
 type GetScopedCampaignRow struct {
-	ID           int64              `db:"id"`
-	Title        string             `db:"title"`
-	Body         string             `db:"body"`
-	Status       string             `db:"status"`
-	UpdatedAt    pgtype.Timestamptz `db:"updated_at"`
-	TemplateID   pgtype.Int8        `db:"template_id"`
-	TemplateName pgtype.Text        `db:"template_name"`
-	ImageBytes   []byte             `db:"image_bytes"`
-	Targets      []byte             `db:"targets"`
+	ID            int64              `db:"id"`
+	Title         string             `db:"title"`
+	Body          string             `db:"body"`
+	Status        string             `db:"status"`
+	UpdatedAt     pgtype.Timestamptz `db:"updated_at"`
+	TemplateID    pgtype.Int8        `db:"template_id"`
+	TemplateName  pgtype.Text        `db:"template_name"`
+	ImageBytes    []byte             `db:"image_bytes"`
+	RetrySourceID pgtype.Int8        `db:"retry_source_id"`
+	Targets       []byte             `db:"targets"`
 }
 
 func (q *Queries) GetScopedCampaign(ctx context.Context, arg GetScopedCampaignParams) (GetScopedCampaignRow, error) {
@@ -117,6 +120,7 @@ func (q *Queries) GetScopedCampaign(ctx context.Context, arg GetScopedCampaignPa
 		&i.TemplateID,
 		&i.TemplateName,
 		&i.ImageBytes,
+		&i.RetrySourceID,
 		&i.Targets,
 	)
 	return i, err

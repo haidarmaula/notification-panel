@@ -42,6 +42,14 @@ queued work directly from PostgreSQL. See [architecture](architecture.md) for
 the full process boundaries and [notification journey](notification-journey.md)
 for state transitions.
 
+Migration 69 records a failed-device retry as a new campaign in
+`notification_retries`. Its unique source key makes repeated acceptance
+idempotent across staff sessions. `notification_retry_targets` freezes the
+original delivery intent IDs. Both tables use application-scoped foreign keys.
+Admission checks current binding and route evidence before copying the original
+device identities into new delivery intents. No user or segment targets are
+created for the retry.
+
 ## Historical schema reference: legacy tables 1–14
 
 The numbered table descriptions below are retained for historical context.

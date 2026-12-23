@@ -199,14 +199,19 @@ func (h *Handler) GetCampaign(w http.ResponseWriter, r *http.Request) {
 		value := strconv.FormatInt(row.TemplateID.Int64, 10)
 		templateID = &value
 	}
+	var retrySourceID string
+	if row.RetrySourceID.Valid {
+		retrySourceID = strconv.FormatInt(row.RetrySourceID.Int64, 10)
+	}
 	response.JSON(w, http.StatusOK, struct {
 		campaignSummary
-		Body         string          `json:"body"`
-		TemplateID   *string         `json:"template_id"`
-		TemplateName pgtype.Text     `json:"template_name"`
-		Targets      json.RawMessage `json:"targets"`
-		Image        []byte          `json:"image,omitempty"`
-	}{campaignSummaryFor(row.ID, row.Status, row.Title, row.UpdatedAt), row.Body, templateID, row.TemplateName, row.Targets, row.ImageBytes}, "success")
+		Body          string          `json:"body"`
+		TemplateID    *string         `json:"template_id"`
+		TemplateName  pgtype.Text     `json:"template_name"`
+		Targets       json.RawMessage `json:"targets"`
+		Image         []byte          `json:"image,omitempty"`
+		RetrySourceID string          `json:"retry_source_id,omitempty"`
+	}{campaignSummaryFor(row.ID, row.Status, row.Title, row.UpdatedAt), row.Body, templateID, row.TemplateName, row.Targets, row.ImageBytes, retrySourceID}, "success")
 }
 
 // MutateCampaign serves PUT and DELETE /api/v1/apps/{app_id}/campaigns/{campaign_id}.

@@ -1,0 +1,3 @@
+DROP VIEW eligible_notification_retry_devices;
+DROP TABLE notification_retry_targets;
+DROP TABLE notification_retries;

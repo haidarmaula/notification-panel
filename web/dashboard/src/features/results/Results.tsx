@@ -22,6 +22,7 @@ import { ListEmptyState } from '../../components/ui/ListEmptyState';
 
 import { campaignNavigation } from '../campaigns/navigation';
 import { Recipients } from './Recipients';
+import { RetryFailedDevices } from './RetryFailedDevices';
 
 type Statistics = {
   schema_version: number;
@@ -180,6 +181,10 @@ export default function Results() {
       ),
   });
   const phase = activePhases[campaign.data?.status ?? ''];
+  const failedDevices = statistics.data?.counts?.submission_failed_devices ?? 0;
+  const canRetry =
+    failedDevices > 0 &&
+    (campaign.data?.status === 'COMPLETED' || campaign.data?.status === 'FAILED');
   const metrics = [
     {
       key: 'provider_accepted_devices',
@@ -241,25 +246,44 @@ export default function Results() {
       }
       footer={historyFooter}
       actions={
-        <Button
-          label="Refresh"
-          variant="secondary"
-          icon={<Icon icon={ArrowPathIcon} size="sm" />}
-          isDisabled={campaign.isFetching || statistics.isFetching || history.isFetching}
-          onClick={async () => {
-            const refreshed = await campaign.refetch();
-            if (refreshed.isSuccess && refreshed.data.status !== 'DRAFT') {
-              void statistics.refetch({ cancelRefetch: false });
-              if (tab !== 'recipients') void history.refetch({ cancelRefetch: false });
-              void queryClient.invalidateQueries({ queryKey: ['campaign-recipients', path] });
-              void queryClient.invalidateQueries({ queryKey: ['campaign-failed-devices', path] });
-            }
-          }}
-        />
+        <>
+          <Button
+            label="Refresh"
+            variant="secondary"
+            icon={<Icon icon={ArrowPathIcon} size="sm" />}
+            isDisabled={campaign.isFetching || statistics.isFetching || history.isFetching}
+            onClick={async () => {
+              const refreshed = await campaign.refetch();
+              if (refreshed.isSuccess && refreshed.data.status !== 'DRAFT') {
+                void statistics.refetch({ cancelRefetch: false });
+                if (tab !== 'recipients') void history.refetch({ cancelRefetch: false });
+                void queryClient.invalidateQueries({ queryKey: ['campaign-recipients', path] });
+                void queryClient.invalidateQueries({ queryKey: ['campaign-failed-devices', path] });
+              }
+            }}
+          />
+          {canRetry && (
+            <RetryFailedDevices
+              key={path}
+              path={path}
+              failedDevices={failedDevices}
+              retryHref={(id) => navigation.withContext(`/apps/${appId}/campaigns/${id}/results`)}
+            />
+          )}
+        </>
       }
     >
       <HStack gap={2} wrap="wrap" vAlign="center">
         {navigation.fromLogs && <Link href={detailHref}>Campaign details</Link>}
+        {campaign.data?.retry_source_id && (
+          <Link
+            href={navigation.withContext(
+              `/apps/${appId}/campaigns/${campaign.data.retry_source_id}/results`,
+            )}
+          >
+            Original delivery results
+          </Link>
+        )}
         <Text type="supporting" color="secondary">
           Campaign #{campaignId}
         </Text>

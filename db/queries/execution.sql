@@ -119,4 +119,13 @@ WHERE d.application_id=sqlc.arg(application_id)::bigint AND d.notification_id=sq
     AND n.lease_owner=sqlc.arg(owner) AND n.lease_generation=sqlc.arg(generation)::bigint
     AND n.lease_until>clock_timestamp() AND n.deadline_at>clock_timestamp()
     AND octet_length(n.payload::text)<=65536 AND octet_length(n.title)<=4096 AND octet_length(n.body)<=4096
+    AND NOT EXISTS (
+        SELECT 1 FROM notification_retry_targets t
+        JOIN notification_delivery_intents original ON (original.application_id,original.notification_id,original.id)=
+            (t.application_id,t.source_notification_id,t.source_delivery_id)
+        WHERE (t.application_id,t.notification_id)=(d.application_id,d.notification_id)
+          AND original.binding_id=d.binding_id
+          AND (original.provider_accepted_at IS NOT NULL OR original.observed_delivered_at IS NOT NULL
+               OR original.observed_opened_at IS NOT NULL)
+    )
 FOR UPDATE OF d;

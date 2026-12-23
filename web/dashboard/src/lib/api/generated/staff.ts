@@ -369,6 +369,27 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/apps/{app_id}/campaigns/{campaign_id}/retry-failed": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Preview a Failed-Device Retry */
+        get: operations["previewFailedDeviceRetry"];
+        put?: never;
+        /**
+         * Queue a Campaign for Eligible Failed Devices
+         * @description The source campaign is the idempotency scope. Further submissions for the same source return the same retry campaign.
+         */
+        post: operations["retryFailedDevices"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/apps/{app_id}/campaigns/{campaign_id}/recipients": {
         parameters: {
             query?: never;
@@ -733,6 +754,8 @@ export interface components {
             targets: components["schemas"]["TargetInput"][];
         };
         Campaign: {
+            /** @description Original campaign ID for a failed-device retry. */
+            retry_source_id?: components["schemas"]["BusinessId"];
             /** @description Optional JPG or PNG. An empty string clears a draft image. */
             image?: string;
             id: components["schemas"]["BusinessId"];
@@ -2679,6 +2702,96 @@ export interface operations {
             404: components["responses"]["Error404"];
             409: components["responses"]["Error409"];
             429: components["responses"]["Error429"];
+            500: components["responses"]["Error500"];
+            503: components["responses"]["Error503"];
+        };
+    };
+    previewFailedDeviceRetry: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Public application UUID. */
+                app_id: components["parameters"]["AppId"];
+                /** @description Positive decimal business ID. */
+                campaign_id: components["parameters"]["campaignId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Preview or existing retry campaign. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @constant */
+                        success: true;
+                        message: string;
+                        data: {
+                            eligible_devices: number;
+                            retry_campaign_id?: components["schemas"]["BusinessId"];
+                            held?: boolean;
+                        };
+                    };
+                };
+            };
+            400: components["responses"]["Error400"];
+            401: components["responses"]["Error401"];
+            403: components["responses"]["Error403"];
+            404: components["responses"]["Error404"];
+            500: components["responses"]["Error500"];
+        };
+    };
+    retryFailedDevices: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Public application UUID. */
+                app_id: components["parameters"]["AppId"];
+                /** @description Positive decimal business ID. */
+                campaign_id: components["parameters"]["campaignId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    expected_devices: number;
+                };
+            };
+        };
+        responses: {
+            /** @description Retry accepted. */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @constant */
+                        success: true;
+                        message: string;
+                        data: {
+                            id: components["schemas"]["BusinessId"];
+                            /** @constant */
+                            status: "QUEUED";
+                            /** Format: date-time */
+                            queued_at: string;
+                            /** Format: date-time */
+                            deadline_at: string;
+                        };
+                    };
+                };
+            };
+            400: components["responses"]["Error400"];
+            401: components["responses"]["Error401"];
+            403: components["responses"]["Error403"];
+            404: components["responses"]["Error404"];
+            409: components["responses"]["Error409"];
             500: components["responses"]["Error500"];
             503: components["responses"]["Error503"];
         };

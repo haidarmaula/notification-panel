@@ -640,6 +640,8 @@
   ],
   "routes": [
     {"pattern": "POST /api/v1/apps/{app_id}/campaigns/{campaign_id}/send", "source": "internal/features/applications/module.go", "scope": "application-scoped", "disposition": "retain-scoped"},
+    {"pattern": "GET /api/v1/apps/{app_id}/campaigns/{campaign_id}/retry-failed", "source": "internal/features/applications/module.go", "scope": "application-scoped", "disposition": "retain-scoped"},
+    {"pattern": "POST /api/v1/apps/{app_id}/campaigns/{campaign_id}/retry-failed", "source": "internal/features/applications/module.go", "scope": "application-scoped", "disposition": "retain-scoped"},
     {"pattern": "POST /api/v1/apps/{app_id}/campaigns/{campaign_id}/schedule", "source": "internal/features/applications/module.go", "scope": "application-scoped", "disposition": "retain-scoped"},
     {"pattern": "POST /api/v1/apps/{app_id}/mobile/installations/{installation_id}/state", "source": "internal/features/applications/mobile_lifecycle.go", "scope": "application-scoped", "disposition": "configured-mobile"},
     {"pattern": "POST /api/v1/apps/{app_id}/mobile/installations", "source": "internal/features/applications/mobile_lifecycle.go", "scope": "application-scoped", "disposition": "configured-mobile"},

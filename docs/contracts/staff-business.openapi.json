@@ -1574,6 +1574,70 @@
         }
       }
     },
+    "/api/v1/apps/{app_id}/campaigns/{campaign_id}/retry-failed": {
+      "get": {
+        "tags": ["Campaigns"],
+        "operationId": "previewFailedDeviceRetry",
+        "summary": "Preview a Failed-Device Retry",
+        "x-required-permission": "notifications.send",
+        "x-active-project-grant": true,
+        "parameters": [
+          { "$ref": "#/components/parameters/AppId" },
+          { "$ref": "#/components/parameters/campaignId" }
+        ],
+        "responses": {
+          "200": { "description": "Preview or existing retry campaign.", "content": { "application/json": { "schema": {
+            "type": "object", "required": ["success", "message", "data"], "properties": {
+              "success": { "const": true }, "message": { "type": "string" },
+              "data": { "type": "object", "required": ["eligible_devices"], "properties": {
+                "eligible_devices": { "type": "integer", "minimum": 0 },
+                "retry_campaign_id": { "$ref": "#/components/schemas/BusinessId" },
+                "held": { "type": "boolean" }
+              } }
+            }
+          } } } },
+          "400": { "$ref": "#/components/responses/Error400" },
+          "401": { "$ref": "#/components/responses/Error401" },
+          "403": { "$ref": "#/components/responses/Error403" },
+          "404": { "$ref": "#/components/responses/Error404" },
+          "500": { "$ref": "#/components/responses/Error500" }
+        }
+      },
+      "post": {
+        "tags": ["Campaigns"],
+        "operationId": "retryFailedDevices",
+        "summary": "Queue a Campaign for Eligible Failed Devices",
+        "description": "The source campaign is the idempotency scope. Further submissions for the same source return the same retry campaign.",
+        "x-required-permission": "notifications.send",
+        "x-active-project-grant": true,
+        "parameters": [
+          { "$ref": "#/components/parameters/AppId" },
+          { "$ref": "#/components/parameters/campaignId" }
+        ],
+        "requestBody": { "required": true, "content": { "application/json": { "schema": {
+          "type": "object", "required": ["expected_devices"], "additionalProperties": false,
+          "properties": { "expected_devices": { "type": "integer", "minimum": 1 } }
+        } } } },
+        "responses": {
+          "202": { "description": "Retry accepted.", "content": { "application/json": { "schema": {
+            "type": "object", "required": ["success", "message", "data"], "properties": {
+              "success": { "const": true }, "message": { "type": "string" },
+              "data": { "type": "object", "required": ["id", "status", "queued_at", "deadline_at"], "properties": {
+                "id": { "$ref": "#/components/schemas/BusinessId" }, "status": { "const": "QUEUED" },
+                "queued_at": { "type": "string", "format": "date-time" }, "deadline_at": { "type": "string", "format": "date-time" }
+              } }
+            }
+          } } } },
+          "400": { "$ref": "#/components/responses/Error400" },
+          "401": { "$ref": "#/components/responses/Error401" },
+          "403": { "$ref": "#/components/responses/Error403" },
+          "404": { "$ref": "#/components/responses/Error404" },
+          "409": { "$ref": "#/components/responses/Error409" },
+          "500": { "$ref": "#/components/responses/Error500" },
+          "503": { "$ref": "#/components/responses/Error503" }
+        }
+      }
+    },
     "/api/v1/apps/{app_id}/campaigns/{campaign_id}/recipients": {
       "get": {
         "tags": ["Campaigns"],
@@ -3061,6 +3125,7 @@
       "Campaign": {
         "type": "object",
         "properties": {
+          "retry_source_id": { "$ref": "#/components/schemas/BusinessId", "description": "Original campaign ID for a failed-device retry." },
           "image": { "type": "string", "contentEncoding": "base64", "description": "Optional JPG or PNG. An empty string clears a draft image." },
           "id": { "$ref": "#/components/schemas/BusinessId" },
           "title": {

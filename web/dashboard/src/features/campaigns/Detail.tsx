@@ -265,19 +265,34 @@ export default function Detail() {
                   </Text>
                 )}
                 <Heading level={2}>Recipients</Heading>
-                <VStack gap={2} role="group" aria-label="Recipients">
-                  {campaign.targets.map((target, index) => (
-                    <RecipientLabel
-                      key={`${target.type}:${target.id ?? index}`}
-                      appId={appId}
-                      target={target}
-                    />
-                  ))}
-                </VStack>
-                <Text color="secondary">
-                  These targets are not an estimate of device count. The backend checks eligibility
-                  during preparation.
-                </Text>
+                {campaign.retry_source_id ? (
+                  <VStack gap={2}>
+                    <Text>Eligible failed devices from the original campaign.</Text>
+                    <Link
+                      href={navigation.withContext(
+                        `/apps/${appId}/campaigns/${campaign.retry_source_id}/results`,
+                      )}
+                    >
+                      View original delivery results
+                    </Link>
+                  </VStack>
+                ) : (
+                  <VStack gap={2} role="group" aria-label="Recipients">
+                    {campaign.targets.map((target, index) => (
+                      <RecipientLabel
+                        key={`${target.type}:${target.id ?? index}`}
+                        appId={appId}
+                        target={target}
+                      />
+                    ))}
+                  </VStack>
+                )}
+                {!campaign.retry_source_id && (
+                  <Text color="secondary">
+                    These targets are not an estimate of device count. The backend checks
+                    eligibility during preparation.
+                  </Text>
+                )}
               </VStack>
             </Section>
             <Section padding={6}>

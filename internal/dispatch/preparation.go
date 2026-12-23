@@ -192,11 +192,7 @@ func (p *Preparer) prepareOnce(ctx context.Context, event kafka.ScopedSendReques
 	if !policy.CoverageApproved {
 		return hold("audience_not_ready", ErrAdmissionHeld)
 	}
-	counts, err := q.InsertPreparationIntents(ctx, sqlc.InsertPreparationIntentsParams{
-		ApplicationID:  app.ID,
-		NotificationID: campaign.ID,
-		PilotCohort:    policy.PilotCohort,
-	})
+	counts, err := prepareCampaignAudience(ctx, q, app.ID, campaign.ID, policy.PilotCohort)
 	if err != nil {
 		return PreparationResult{}, err
 	}
@@ -230,6 +226,25 @@ func (p *Preparer) prepareOnce(ctx context.Context, event kafka.ScopedSendReques
 		return PreparationResult{}, err
 	}
 	return preparationResult(complete), nil
+}
+
+func prepareCampaignAudience(ctx context.Context, q *sqlc.Queries, appID, campaignID int64, pilotCohort pgtype.UUID) (sqlc.InsertPreparationIntentsRow, error) {
+	retry, err := q.IsCampaignRetry(ctx, sqlc.IsCampaignRetryParams{ApplicationID: appID, RetryID: campaignID})
+	if err != nil {
+		return sqlc.InsertPreparationIntentsRow{}, err
+	}
+	if !retry {
+		return q.InsertPreparationIntents(ctx, sqlc.InsertPreparationIntentsParams{
+			ApplicationID: appID, NotificationID: campaignID, PilotCohort: pilotCohort,
+		})
+	}
+	counts, err := q.InsertCampaignRetryIntents(ctx, sqlc.InsertCampaignRetryIntentsParams{
+		ApplicationID: appID, RetryID: campaignID, PilotCohort: pilotCohort,
+	})
+	return sqlc.InsertPreparationIntentsRow{
+		Supported: true, Covered: true, ResolvedUsers: counts.ResolvedUsers,
+		EligibleUsers: counts.EligibleUsers, EligibleDevices: counts.EligibleDevices,
+	}, err
 }
 
 // acceptedSendMatches is shared by admission and operator inspection so neither

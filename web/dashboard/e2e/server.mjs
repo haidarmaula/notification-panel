@@ -41,6 +41,7 @@ campaigns.push({
   targets: [{ type: 'INDIVIDUAL', id: '42' }],
 });
 const reportCampaignId = '9007199254740994';
+let retryCampaign;
 const reportRecipients = Array.from({ length: 104 }, (_, index) => {
   const failed = index % 7 === 3 || index === 1;
   const pending = index % 13 === 5;
@@ -369,7 +370,7 @@ const api = createServer(
       });
       return;
     }
-    const match = url.pathname.match(/\/campaigns\/(\d+)(?:\/(\w+))?$/);
+    const match = url.pathname.match(/\/campaigns\/(\d+)(?:\/([\w-]+))?$/);
     if (match) {
       const index = campaigns.findIndex((item) => item.id === match[1]);
       if (index === -1) {
@@ -377,6 +378,44 @@ const api = createServer(
         return;
       }
       const campaign = campaigns[index];
+      if (match[2] === 'retry-failed' && campaign.id === reportCampaignId) {
+        if (request.method === 'GET') {
+          send(
+            response,
+            200,
+            retryCampaign
+              ? { eligible_devices: 0, retry_campaign_id: retryCampaign.id }
+              : { eligible_devices: 15 },
+          );
+          return;
+        }
+        if (body?.expected_devices !== 15 && !retryCampaign) {
+          send(
+            response,
+            409,
+            {},
+            'eligible failed devices changed; review the updated retry count',
+          );
+          return;
+        }
+        if (!retryCampaign) {
+          retryCampaign = {
+            ...campaign,
+            id: '9007199254740995',
+            status: 'QUEUED',
+            retry_source_id: campaign.id,
+            targets: [],
+          };
+          campaigns.push(retryCampaign);
+        }
+        send(response, 202, {
+          id: retryCampaign.id,
+          status: 'QUEUED',
+          queued_at: fixtureUpdatedAt,
+          deadline_at: '2026-01-01T01:00:00Z',
+        });
+        return;
+      }
       if (match[2] === 'send' || match[2] === 'schedule') {
         if (campaign.title === 'Fixture acceptance') {
           campaign.status = 'QUEUED';

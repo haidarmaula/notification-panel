@@ -89,7 +89,27 @@ the last returned user ID in ascending order, with `limit` from 1 to 100
 (default 20). Requests do not share a database snapshot, so results can update
 while a campaign is processing or new device receipts arrive.
 
+## Retry eligible failed devices
+
+`GET /api/v1/apps/{app_id}/campaigns/{campaign_id}/retry-failed` returns the eligible
+device count, an existing retry campaign ID if queued, or the project hold state.
+The same path accepts POST with `{"expected_devices":1}` after staff confirmation.
+Both methods require `notifications.send` and an active application grant.
+If the confirmed count changes before acceptance, POST returns 409. A successful
+POST queues a separate campaign with the original content and a fresh deadline.
+Additional submissions for the same source return its existing retry campaign.
+
+Retry selection uses original FAILED delivery intents from a terminal campaign.
+It requires a current binding, original owner epoch and an approved FCM route.
+It excludes known provider acceptance and observations. If an attempt was
+reserved, its latest outcome must be resolved as rejected or not submitted.
+Admission rechecks eligibility
+against the frozen selection, so fewer devices may be prepared if eligibility
+changes. A late original receipt recorded before submission blocks that retry
+submission. Original campaign history and counts remain intact.
+
 ## Read history
+
 
 Reads retain the project user **decimal** cursor contract (`after_id` omitted or
 `0` starts the page). Read fields are `id`, `user_id`, `external_id` and
