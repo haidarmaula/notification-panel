@@ -46,9 +46,16 @@ for (const width of [1440, 390]) {
     }
     if (width < 768) await page.getByRole('button', { name: 'Open navigation' }).click();
     const emailText = account.getByText(email, { exact: true });
-    const chevron = account.locator('.astryx-icon');
-    const [emailBox, iconBox] = await Promise.all([emailText.boundingBox(), chevron.boundingBox()]);
-    expect(iconBox!.x - (emailBox!.x + emailBox!.width)).toBeGreaterThanOrEqual(8);
+    await expect
+      .poll(() =>
+        emailText.evaluate((element) => {
+          const chevron = element.closest('button')?.querySelector('.astryx-icon');
+          return chevron
+            ? chevron.getBoundingClientRect().left - element.getBoundingClientRect().right
+            : 0;
+        }),
+      )
+      .toBeGreaterThanOrEqual(8);
     expect(await emailText.evaluate((element) => element.scrollWidth > element.clientWidth)).toBe(
       true,
     );

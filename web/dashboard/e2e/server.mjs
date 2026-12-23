@@ -372,6 +372,10 @@ const api = createServer(
     }
     const match = url.pathname.match(/\/campaigns\/(\d+)(?:\/([\w-]+))?$/);
     if (match) {
+      if (retryCampaign?.id === match[1] && !match[2] && request.method === 'GET') {
+        send(response, 200, retryCampaign);
+        return;
+      }
       const index = campaigns.findIndex((item) => item.id === match[1]);
       if (index === -1) {
         send(response, 404, {});
@@ -406,7 +410,6 @@ const api = createServer(
             retry_source_id: campaign.id,
             targets: [],
           };
-          campaigns.push(retryCampaign);
         }
         send(response, 202, {
           id: retryCampaign.id,

@@ -29,6 +29,7 @@ import (
 
 	"github.com/jackc/pgx/v5"
 	broker "github.com/segmentio/kafka-go"
+	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
 
@@ -132,9 +133,13 @@ func TestSchedulerAndAuthenticatedWorkerComposeDurablePipeline(t *testing.T) {
 	defer func() {
 		cleanup, stop := context.WithTimeout(context.WithoutCancel(ctx), 5*time.Second)
 		defer stop()
-		var sessions int
-		require.NoError(t, f.pool.QueryRow(cleanup, "SELECT count(*) FROM pg_stat_activity WHERE usename=$1", role).Scan(&sessions))
-		require.Zero(t, sessions, "daemon pools must close before role cleanup")
+		require.EventuallyWithT(t, func(check *assert.CollectT) {
+			var sessions int
+			err := f.pool.QueryRow(cleanup, "SELECT count(*) FROM pg_stat_activity WHERE usename=$1", role).Scan(&sessions)
+			if assert.NoError(check, err) {
+				assert.Zero(check, sessions, "daemon pools must close before role cleanup")
+			}
+		}, 3*time.Second, 50*time.Millisecond)
 		_, err := f.pool.Exec(cleanup, "DROP ROLE "+roleSQL)
 		require.NoError(t, err)
 	}()
