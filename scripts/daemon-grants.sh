@@ -55,6 +55,12 @@ for migration in db/migrations/*.up.sql; do owner < "$migration"; done
 owner -c 'GRANT SELECT(name) ON applications TO fixture_unrelated'
 owner -f /grants/daemon-grants.sql
 owner -f /grants/daemon-grants.sql
+owner -Atc "SELECT has_table_privilege('fixture_admission','public.notification_retries','SELECT')
+    AND has_table_privilege('fixture_scheduler','public.eligible_notification_retry_devices','SELECT')
+    AND has_table_privilege('fixture_delivery','public.notification_retry_targets','SELECT')
+    AND NOT has_table_privilege('fixture_delivery','public.notification_retry_targets','INSERT')
+    AND has_column_privilege('fixture_admission','public.notification_delivery_intents','owner_user_id','SELECT')
+    AND has_column_privilege('fixture_scheduler','public.notification_delivery_intents','application_id','SELECT')" | grep -qx t
 # An unexpected right must fail before granting more or touching unrelated ACLs.
 owner -c 'GRANT DELETE ON notification_runtime TO hello_delivery'
 if owner -f /grants/daemon-grants.sql > "$tmp/drift.log" 2>&1; then echo 'Accepted unsafe privilege drift' >&2; exit 1; fi

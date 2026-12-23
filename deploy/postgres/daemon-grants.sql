@@ -74,6 +74,15 @@ INSERT INTO daemon_grant_spec VALUES
 ('s','audit_logs','INSERT','actor_user_id,application_id,action,entity_type,entity_name,entity_id,before_json,after_json,ip_address,user_agent'),
 ('s','audit_logs_id_seq','USAGE',NULL);
 
+SELECT to_regclass('public.notification_retries') IS NOT NULL AS has_device_retry \gset
+\if :has_device_retry
+INSERT INTO daemon_grant_spec VALUES
+('sa','notification_retries','SELECT',NULL),
+('sad','notification_retry_targets','SELECT',NULL),
+('sa','eligible_notification_retry_devices','SELECT',NULL),
+('sa','notification_delivery_intents','SELECT','application_id,owner_user_id');
+\endif
+
 SELECT to_regclass('public.current_binding_routes') IS NOT NULL AS has_binding_routes \gset
 \if :has_binding_routes
 \ir daemon-grants-m37.sql

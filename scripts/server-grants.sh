@@ -56,6 +56,12 @@ owner -Atc "SELECT has_table_privilege('fixture_server','public.staff_users','SE
     AND NOT has_column_privilege('fixture_server','public.mobile_origin_uses','expires_at','SELECT')
     AND NOT has_table_privilege('fixture_server','public.mobile_origin_uses','SELECT')
     AND NOT has_table_privilege('fixture_server','public.notification_replay_requests','SELECT')
+    AND has_table_privilege('fixture_server','public.notification_retries','SELECT')
+    AND has_table_privilege('fixture_server','public.notification_retries','INSERT')
+    AND has_table_privilege('fixture_server','public.notification_retry_targets','INSERT')
+    AND NOT has_table_privilege('fixture_server','public.notification_retry_targets','DELETE')
+    AND has_table_privilege('fixture_server','public.eligible_notification_retry_devices','SELECT')
+    AND has_column_privilege('fixture_server','public.notifications','payload','INSERT')
     AND has_sequence_privilege('fixture_server','public.notification_send_outbox_id_seq','USAGE')" | grep -qx t
 owner -c 'GRANT DELETE ON TABLE public.device_tokens TO hello_server'
 if owner -f /grants/server-grants.sql >"$tmp/drift.log" 2>&1; then

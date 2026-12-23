@@ -92,6 +92,15 @@ INSERT INTO server_grant_spec VALUES
 ('kaiapps_staging_push','SELECT','application_id,cohort_id,origin_epoch,source_epoch'),
 ('current_binding_routes','SELECT','application_id,binding_id,revision,destination,origin_epoch,source_epoch,resume_from,cohort_id'),
 ('notification_update_outbox','INSERT','event_id,application_id,notification_id,delivery_id,delivery_version,origin_epoch,source_epoch,payload,occurred_at');
+SELECT to_regclass('public.notification_retries') IS NOT NULL AS has_device_retry \gset
+\if :has_device_retry
+INSERT INTO server_grant_spec VALUES
+('notifications','INSERT','payload,priority'),
+('notification_retries','SELECT',NULL),
+('notification_retries','INSERT',NULL),
+('notification_retry_targets','INSERT',NULL),
+('eligible_notification_retry_devices','SELECT',NULL);
+\endif
 -- Optional setup endpoints need metadata rights only, never current-config,
 -- lifecycle, verifier evidence or dispatch-release authority.
 INSERT INTO server_grant_spec VALUES

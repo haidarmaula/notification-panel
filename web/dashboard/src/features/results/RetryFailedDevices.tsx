@@ -29,7 +29,6 @@ export function RetryFailedDevices({
   const preview = useQuery({
     queryKey,
     queryFn: ({ signal }) => data<Preview>(url, signal),
-    enabled: open,
     staleTime: 0,
   });
   const submit = useMutation({
@@ -65,10 +64,19 @@ export function RetryFailedDevices({
 
   return (
     <>
-      <Button label="Retry failed devices" variant="secondary" onClick={() => showDialog(true)} />
+      {retryID ? (
+        <Button label="View retry results" variant="secondary" href={retryHref(retryID)} />
+      ) : (
+        <Button
+          label="Retry failed devices"
+          variant="secondary"
+          isDisabled={preview.isPending}
+          onClick={() => showDialog(true)}
+        />
+      )}
       <Dialog
         aria-label="Retry failed devices"
-        isOpen={open}
+        isOpen={open && (!retryID || submit.isSuccess)}
         onOpenChange={showDialog}
         purpose="form"
         width={480}
@@ -83,7 +91,7 @@ export function RetryFailedDevices({
               <Banner
                 status="info"
                 role="status"
-                title={submit.isSuccess ? 'Retry queued' : 'A retry campaign already exists'}
+                title="Retry queued"
                 description="Delivery results are recorded in the retry campaign."
               />
               <HStack>

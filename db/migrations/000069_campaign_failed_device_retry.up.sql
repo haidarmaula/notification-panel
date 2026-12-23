@@ -1,3 +1,5 @@
+BEGIN;
+
 CREATE TABLE notification_retries (
     application_id BIGINT NOT NULL,
     source_notification_id BIGINT NOT NULL,
@@ -46,3 +48,26 @@ WHERE n.status IN ('COMPLETED','FAILED')
   AND d.observed_opened_at IS NULL
   AND (d.attempt_id IS NULL OR (d.attempt_resolved_at IS NOT NULL
        AND d.last_result_disposition IN ('rejected','not_submitted')));
+
+REVOKE ALL ON notification_retries, notification_retry_targets, eligible_notification_retry_devices FROM PUBLIC;
+DO $$
+DECLARE
+    worker_role name;
+BEGIN
+    IF EXISTS (SELECT FROM pg_roles WHERE rolname='hello_server') THEN
+        GRANT SELECT, INSERT ON public.notification_retries TO hello_server;
+        GRANT INSERT ON public.notification_retry_targets TO hello_server;
+        GRANT SELECT ON public.eligible_notification_retry_devices TO hello_server;
+        GRANT INSERT (payload,priority) ON public.notifications TO hello_server;
+    END IF;
+    FOR worker_role IN SELECT rolname FROM pg_roles WHERE rolname IN ('hello_scheduler','hello_admission') LOOP
+        EXECUTE format('GRANT SELECT ON public.notification_retries, public.notification_retry_targets, public.eligible_notification_retry_devices TO %I',worker_role);
+        EXECUTE format('GRANT SELECT (application_id,owner_user_id) ON public.notification_delivery_intents TO %I',worker_role);
+    END LOOP;
+    IF EXISTS (SELECT FROM pg_roles WHERE rolname='hello_delivery') THEN
+        GRANT SELECT ON public.notification_retry_targets TO hello_delivery;
+    END IF;
+END;
+$$;
+
+COMMIT;

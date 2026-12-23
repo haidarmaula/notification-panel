@@ -57,10 +57,18 @@ for (const width of [390, 1440]) {
         `/apps/${app}/campaigns/${source}/results`,
       );
       await page.getByRole('link', { name: 'Original delivery results' }).click();
-      await trigger.click();
-      await expect(
-        dialog.getByText('A retry campaign already exists', { exact: true }),
-      ).toBeVisible();
+      await page.reload();
+      const view = page.getByRole('link', { name: 'View retry results', exact: true });
+      await expect(view).toHaveAttribute('href', `/apps/${app}/campaigns/9007199254740995/results`);
+      await expect(trigger).toHaveCount(0);
+      await expect(dialog).toBeHidden();
+      await page.screenshot({
+        path: info.outputPath('view-retry-results-1440.png'),
+        animations: 'disabled',
+      });
+      await view.click();
+      await expect(page).toHaveURL(/9007199254740995\/results$/);
+      await expect(dialog).toBeHidden();
       expect(posts).toBe(1);
     }
   });
