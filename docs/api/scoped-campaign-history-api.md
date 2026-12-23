@@ -1,7 +1,8 @@
 # Project campaign history
 
 GET /api/v1/apps/{app_id}/campaigns/{campaign_id}/deliveries and
-GET /api/v1/apps/{app_id}/campaigns/{campaign_id}/reads require the staff API
+GET /api/v1/apps/{app_id}/campaigns/{campaign_id}/reads, along with the
+recipient endpoint below, require the staff API
 key, JWT, notifications.read, an explicit project grant and ACTIVE status.
 
 Missing and foreign campaigns return 404. A visible campaign with no matching
@@ -58,6 +59,29 @@ returns data shaped as:
 }
 ```
 
+## Recipient delivery report
+
+`GET /api/v1/apps/{app_id}/campaigns/{campaign_id}/recipients` returns one row
+per recorded delivery owner. It uses the same scoped modern intents as
+Deliveries. Users without an eligible device at preparation do not have an
+intent and are absent from the report.
+
+Each row includes decimal-string `user_id`, string `external_id`, device
+counts `sent_devices`, `received_devices`, `failed_devices`, `pending_devices`,
+and sorted distinct `failure_reasons` (terminal reason codes, never raw provider
+errors). Sent means provider acceptance. Received means a device reported
+DELIVERED or OPENED. Failed and pending use the stored intent outcome.
+These counts can overlap for the same recipient and for the same device.
+
+Optional `q` matches a case-insensitive literal External ID substring of up to
+120 characters. Optional `outcome` selects recipients with at least one device
+matching `sent`, `received`, `failed`, or `pending`; omitted or empty includes
+all recipients. Filtered rows still show all outcomes for their devices.
+The list and both exports (CSV and Excel) use these same filters. The decimal `after_id` resumes after
+the last returned user ID in ascending order, with `limit` from 1 to 100
+(default 20). Requests do not share a database snapshot, so results can update
+while a campaign is processing or new device receipts arrive.
+
 ## Read history
 
 Reads retain the project user **decimal** cursor contract (`after_id` omitted or
@@ -77,7 +101,9 @@ a complete snapshot with zero counts.
 
 The counts object reports targeted_users, eligible_users, targeted_devices,
 pending_devices, provider_accepted_devices, submission_failed_devices,
-observed_devices, opened_devices, opened_users and failed_observed_devices.
+observed_devices, opened_devices, opened_users and failed_observed_devices,
+plus distinct owner counts for each outcome in provider_accepted_users,
+observed_users and submission_failed_users.
 The first three are frozen at preparation. Provider acceptance means a recorded
 provider acknowledgement. OPENED counts once per device and once per distinct
 original user. A failed device with a late report appears in both failure and

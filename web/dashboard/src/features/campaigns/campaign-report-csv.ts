@@ -1,15 +1,6 @@
 import type { CampaignReportRow } from '../../lib/api/types';
+import { csvCell } from '../../lib/csv';
 import { campaignReportHeader, campaignReportValues } from './campaign-report-data';
-
-function cell(value: string | number): string {
-  const text = String(value);
-  // Spreadsheet applications may interpret even quoted, user-supplied text as a formula.
-  const safe =
-    typeof value === 'string' && /^[\s\p{Cc}]*[=+\-@＝＋－＠]|^[\t\r\n]/u.test(text)
-      ? "'" + text
-      : text;
-  return `"${safe.replaceAll('"', '""')}"`;
-}
 
 export function campaignReportCsv(rows: CampaignReportRow[]): string {
   const lines = rows.map((row) => {
@@ -27,8 +18,8 @@ export function campaignReportCsv(rows: CampaignReportRow[]): string {
       failed,
       openRate === null ? null : (100 * openRate).toFixed(2) + '%',
     ]
-      .map((value) => cell(value ?? ''))
+      .map((value) => csvCell(value ?? ''))
       .join(',');
   });
-  return '\uFEFF' + [campaignReportHeader.map(cell).join(','), ...lines].join('\r\n') + '\r\n';
+  return '\uFEFF' + [campaignReportHeader.map(csvCell).join(','), ...lines].join('\r\n') + '\r\n';
 }

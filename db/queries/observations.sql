@@ -50,7 +50,10 @@ SELECT (p.notification_id IS NOT NULL)::boolean AS snapshot_complete,
     count(d.id) FILTER (WHERE d.observed_delivered_at IS NOT NULL OR d.observed_opened_at IS NOT NULL) AS observed_devices,
     count(d.observed_opened_at) AS opened_devices,
     count(DISTINCT d.owner_user_id) FILTER (WHERE d.observed_opened_at IS NOT NULL) AS opened_users,
-    count(d.id) FILTER (WHERE d.status='FAILED' AND (d.observed_opened_at IS NOT NULL OR d.observed_delivered_at IS NOT NULL)) AS failed_observed_devices
+    count(d.id) FILTER (WHERE d.status='FAILED' AND (d.observed_opened_at IS NOT NULL OR d.observed_delivered_at IS NOT NULL)) AS failed_observed_devices,
+    count(DISTINCT d.owner_user_id) FILTER (WHERE d.provider_accepted_at IS NOT NULL) AS provider_accepted_users,
+    count(DISTINCT d.owner_user_id) FILTER (WHERE d.observed_delivered_at IS NOT NULL OR d.observed_opened_at IS NOT NULL) AS observed_users,
+    count(DISTINCT d.owner_user_id) FILTER (WHERE d.status='FAILED') AS submission_failed_users
 FROM notifications n LEFT JOIN notification_preparations p ON p.application_id=n.application_id AND p.notification_id=n.id
     AND p.origin_epoch=n.origin_epoch AND p.source_epoch=n.source_epoch
 LEFT JOIN notification_delivery_intents d ON d.application_id=p.application_id AND d.notification_id=p.notification_id

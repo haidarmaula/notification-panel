@@ -115,6 +115,9 @@ for (const width of [320, 1440]) {
         `${campaign}/results`,
       ]) {
         await page.goto(route);
+        if (route === `${campaign}/results`) {
+          await page.getByRole('radio', { name: 'Deliveries', exact: true }).click();
+        }
         await expectFullHeaders(page);
         if (route === `${campaign}/results`) {
           const table = page.getByRole('table', { name: 'Delivery records' });

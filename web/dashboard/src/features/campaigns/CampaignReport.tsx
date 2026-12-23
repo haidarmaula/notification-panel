@@ -10,6 +10,7 @@ import { HStack, VStack } from '@astryxdesign/core/Stack';
 import { Text } from '@astryxdesign/core/Text';
 import { ApiError, data, errorMessage } from '../../lib/api/client';
 import type { CampaignReportRow } from '../../lib/api/types';
+import { downloadFile } from '../../lib/download';
 import { campaignReportCsv } from './campaign-report-csv';
 
 type DateValue = DateInputProps['value'];
@@ -24,20 +25,6 @@ function defaultDates() {
   const dateAt = (daysAgo: number) =>
     new Date(nowWib - daysAgo * dayMs).toISOString().slice(0, 10) as NonNullable<DateValue>;
   return { start: dateAt(29), end: dateAt(0) };
-}
-
-function downloadReport(file: Blob, name: string) {
-  const url = URL.createObjectURL(file);
-  const link = document.createElement('a');
-  link.href = url;
-  link.download = name;
-  document.body.append(link);
-  try {
-    link.click();
-  } finally {
-    link.remove();
-    window.setTimeout(() => URL.revokeObjectURL(url), 1000);
-  }
 }
 
 export function CampaignReport({ appId }: { appId: string }) {
@@ -79,7 +66,7 @@ export function CampaignReport({ appId }: { appId: string }) {
           ? await (await import('./campaign-report-excel')).campaignReportExcel(rows)
           : new Blob([campaignReportCsv(rows)], { type: 'text/csv;charset=utf-8' });
       if (controller.signal.aborted) return;
-      downloadReport(file, `campaign-report-${start}-to-${end}.${format}`);
+      downloadFile(file, `campaign-report-${start}-to-${end}.${format}`);
       setFeedback({
         message:
           rows.length === 1 ? 'Downloaded 1 campaign.' : `Downloaded ${rows.length} campaigns.`,

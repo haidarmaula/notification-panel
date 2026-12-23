@@ -148,3 +148,83 @@ func (q *Queries) ListScopedCampaignReads(ctx context.Context, arg ListScopedCam
 	}
 	return items, nil
 }
+
+const listScopedCampaignRecipients = `-- name: ListScopedCampaignRecipients :many
+SELECT d.owner_user_id AS user_id, u.external_id,
+       count(d.provider_accepted_at) AS sent_devices,
+       count(*) FILTER (WHERE d.observed_delivered_at IS NOT NULL OR d.observed_opened_at IS NOT NULL) AS received_devices,
+       count(*) FILTER (WHERE d.status = 'FAILED') AS failed_devices,
+       count(*) FILTER (WHERE d.status = 'PENDING') AS pending_devices,
+       coalesce(array_agg(DISTINCT d.terminal_reason ORDER BY d.terminal_reason)
+           FILTER (WHERE d.status = 'FAILED' AND d.terminal_reason IS NOT NULL), ARRAY[]::text[])::text[] AS failure_reasons
+FROM notification_delivery_intents d
+JOIN users u ON u.application_id = d.application_id AND u.id = d.owner_user_id
+WHERE d.application_id = $1::bigint
+  AND d.notification_id = $2::bigint
+  AND d.owner_user_id > $3::bigint
+  AND ($4::text = '' OR strpos(lower(u.external_id), lower($4::text)) > 0)
+GROUP BY d.owner_user_id, u.external_id
+HAVING CASE $5::text
+    WHEN 'sent' THEN count(d.provider_accepted_at) > 0
+    WHEN 'received' THEN bool_or(d.observed_delivered_at IS NOT NULL OR d.observed_opened_at IS NOT NULL)
+    WHEN 'failed' THEN bool_or(d.status = 'FAILED')
+    WHEN 'pending' THEN bool_or(d.status = 'PENDING')
+    ELSE true
+END
+ORDER BY d.owner_user_id
+LIMIT greatest(0, least($6::integer, 101))
+`
+
+type ListScopedCampaignRecipientsParams struct {
+	ApplicationID int64  `db:"application_id"`
+	CampaignID    int64  `db:"campaign_id"`
+	AfterID       int64  `db:"after_id"`
+	Search        string `db:"search"`
+	Outcome       string `db:"outcome"`
+	PageSize      int32  `db:"page_size"`
+}
+
+type ListScopedCampaignRecipientsRow struct {
+	UserID          int64    `db:"user_id"`
+	ExternalID      string   `db:"external_id"`
+	SentDevices     int64    `db:"sent_devices"`
+	ReceivedDevices int64    `db:"received_devices"`
+	FailedDevices   int64    `db:"failed_devices"`
+	PendingDevices  int64    `db:"pending_devices"`
+	FailureReasons  []string `db:"failure_reasons"`
+}
+
+func (q *Queries) ListScopedCampaignRecipients(ctx context.Context, arg ListScopedCampaignRecipientsParams) ([]ListScopedCampaignRecipientsRow, error) {
+	rows, err := q.db.Query(ctx, listScopedCampaignRecipients,
+		arg.ApplicationID,
+		arg.CampaignID,
+		arg.AfterID,
+		arg.Search,
+		arg.Outcome,
+		arg.PageSize,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListScopedCampaignRecipientsRow{}
+	for rows.Next() {
+		var i ListScopedCampaignRecipientsRow
+		if err := rows.Scan(
+			&i.UserID,
+			&i.ExternalID,
+			&i.SentDevices,
+			&i.ReceivedDevices,
+			&i.FailedDevices,
+			&i.PendingDevices,
+			&i.FailureReasons,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}

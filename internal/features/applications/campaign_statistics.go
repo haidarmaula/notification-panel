@@ -23,6 +23,9 @@ type campaignCounts struct {
 	OpenedDevices           int64 `json:"opened_devices"`
 	OpenedUsers             int64 `json:"opened_users"`
 	FailedObservedDevices   int64 `json:"failed_observed_devices"`
+	ProviderAcceptedUsers   int64 `json:"provider_accepted_users"`
+	ObservedUsers           int64 `json:"observed_users"`
+	SubmissionFailedUsers   int64 `json:"submission_failed_users"`
 }
 
 type campaignStatistics struct {
@@ -51,7 +54,8 @@ func (s *Service) campaignStatistics(ctx context.Context, id pgtype.UUID, campai
 	}
 	out.Counts = &campaignCounts{TargetedUsers: row.TargetedUsers, EligibleUsers: row.EligibleUsers, TargetedDevices: row.TargetedDevices,
 		PendingDevices: row.PendingDevices, ProviderAcceptedDevices: row.ProviderAcceptedDevices, SubmissionFailedDevices: row.SubmissionFailedDevices,
-		ObservedDevices: row.ObservedDevices, OpenedDevices: row.OpenedDevices, OpenedUsers: row.OpenedUsers, FailedObservedDevices: row.FailedObservedDevices}
+		ObservedDevices: row.ObservedDevices, OpenedDevices: row.OpenedDevices, OpenedUsers: row.OpenedUsers, FailedObservedDevices: row.FailedObservedDevices,
+		ProviderAcceptedUsers: row.ProviderAcceptedUsers, ObservedUsers: row.ObservedUsers, SubmissionFailedUsers: row.SubmissionFailedUsers}
 	return out, nil
 }
 

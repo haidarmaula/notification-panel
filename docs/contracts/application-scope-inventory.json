@@ -650,6 +650,7 @@
     {"pattern": "GET /api/v1/apps/{app_id}/uploads/{batch_id}/rows", "source": "internal/features/applications/module.go", "scope": "application-scoped", "disposition": "retain-scoped"},
     {"pattern": "GET /api/v1/apps/{app_id}/audit-logs", "source": "internal/features/applications/module.go", "scope": "application-scoped", "disposition": "retain-scoped"},
     {"pattern": "GET /api/v1/apps/{app_id}/campaigns/{campaign_id}/deliveries", "source": "internal/features/applications/module.go", "scope": "application-scoped", "disposition": "retain-scoped"},
+    {"pattern": "GET /api/v1/apps/{app_id}/campaigns/{campaign_id}/recipients", "source": "internal/features/applications/module.go", "scope": "application-scoped", "disposition": "retain-scoped"},
     {"pattern": "GET /api/v1/apps/{app_id}/campaigns/{campaign_id}/reads", "source": "internal/features/applications/module.go", "scope": "application-scoped", "disposition": "retain-scoped"},
     {"pattern": "GET /api/v1/apps/{app_id}/templates", "source": "internal/features/applications/module.go", "scope": "application-scoped", "disposition": "retain-scoped"},
     {"pattern": "GET /api/v1/apps/{app_id}/templates/{template_id}", "source": "internal/features/applications/module.go", "scope": "application-scoped", "disposition": "retain-scoped"},

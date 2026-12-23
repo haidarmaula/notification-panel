@@ -52,6 +52,7 @@ func (m *Module) RegisterRoutes(mux *http.ServeMux) {
 	register("GET "+prefix+"/{app_id}/campaigns/report", authz.NotificationsRead, m.handler.GetCampaignReport)
 	register("GET "+prefix+"/{app_id}/campaigns/{campaign_id}", authz.NotificationsRead, m.handler.GetCampaign)
 	register("GET "+prefix+"/{app_id}/campaigns/{campaign_id}/deliveries", authz.NotificationsRead, m.handler.ListCampaignDeliveries)
+	register("GET "+prefix+"/{app_id}/campaigns/{campaign_id}/recipients", authz.NotificationsRead, m.handler.ListCampaignRecipients)
 	register("GET "+prefix+"/{app_id}/campaigns/{campaign_id}/statistics", authz.NotificationsRead, m.handler.GetCampaignStatistics)
 	register("GET "+prefix+"/{app_id}/campaigns/{campaign_id}/reads", authz.NotificationsRead, m.handler.ListCampaignReads)
 	register("PUT "+prefix+"/{app_id}/campaigns/{campaign_id}", authz.NotificationsWrite, m.handler.MutateCampaign)

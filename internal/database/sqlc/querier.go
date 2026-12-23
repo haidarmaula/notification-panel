@@ -425,6 +425,7 @@ type Querier interface {
 	ListScopedAuditLogs(ctx context.Context, arg ListScopedAuditLogsParams) ([]ListScopedAuditLogsRow, error)
 	ListScopedCampaignDeliveries(ctx context.Context, arg ListScopedCampaignDeliveriesParams) ([]ListScopedCampaignDeliveriesRow, error)
 	ListScopedCampaignReads(ctx context.Context, arg ListScopedCampaignReadsParams) ([]ListScopedCampaignReadsRow, error)
+	ListScopedCampaignRecipients(ctx context.Context, arg ListScopedCampaignRecipientsParams) ([]ListScopedCampaignRecipientsRow, error)
 	ListScopedCampaigns(ctx context.Context, arg ListScopedCampaignsParams) ([]ListScopedCampaignsRow, error)
 	ListScopedSegmentMembers(ctx context.Context, arg ListScopedSegmentMembersParams) ([]ListScopedSegmentMembersRow, error)
 	ListScopedSegments(ctx context.Context, arg ListScopedSegmentsParams) ([]ListScopedSegmentsRow, error)

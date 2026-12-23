@@ -40,6 +40,21 @@ campaigns.push({
   template_name: null,
   targets: [{ type: 'INDIVIDUAL', id: '42' }],
 });
+const reportCampaignId = '9007199254740994';
+const reportRecipients = Array.from({ length: 104 }, (_, index) => {
+  const failed = index % 7 === 3 || index === 1;
+  const pending = index % 13 === 5;
+  const sent = !pending && (!failed || index === 1);
+  return {
+    user_id: String(1000 + index),
+    external_id: index === 103 ? '=fixture-id' : String(260530 + index),
+    sent_devices: index === 0 ? 2 : Number(sent),
+    received_devices: sent && index % 5 !== 2 ? 1 : 0,
+    failed_devices: failed ? 1 : 0,
+    pending_devices: pending ? 1 : 0,
+    failure_reasons: failed ? [index === 1 ? 'unregistered' : 'ttl_expired'] : [],
+  };
+});
 const templates = [
   {
     id: '3',
@@ -339,15 +354,55 @@ const api = createServer(
         return;
       }
       if (match[2] === 'statistics') {
+        const hasReport = campaign.id === reportCampaignId && campaign.status === 'COMPLETED';
         send(response, 200, {
           schema_version: 1,
-          snapshot_complete: false,
+          snapshot_complete: hasReport,
           observation_coverage: 'reporting_devices_only',
-          counts: null,
+          counts: hasReport
+            ? {
+                targeted_users: reportRecipients.length,
+                provider_accepted_devices: reportRecipients.reduce(
+                  (sum, row) => sum + row.sent_devices,
+                  0,
+                ),
+                observed_devices: reportRecipients.reduce(
+                  (sum, row) => sum + row.received_devices,
+                  0,
+                ),
+                submission_failed_devices: reportRecipients.reduce(
+                  (sum, row) => sum + row.failed_devices,
+                  0,
+                ),
+                provider_accepted_users: reportRecipients.filter((row) => row.sent_devices > 0)
+                  .length,
+                observed_users: reportRecipients.filter((row) => row.received_devices > 0).length,
+                submission_failed_users: reportRecipients.filter((row) => row.failed_devices > 0)
+                  .length,
+                opened_users: 39,
+              }
+            : null,
         });
         return;
       }
-      if (match[2] === 'deliveries' || match[2] === 'reads') {
+      if (match[2] === 'recipients' && campaign.id === reportCampaignId) {
+        const after = Number(url.searchParams.get('after_id') ?? 0);
+        const limit = Number(url.searchParams.get('limit') ?? 20);
+        const field = `${url.searchParams.get('outcome')}_devices`;
+        const matches = reportRecipients.filter(
+          (row) =>
+            Number(row.user_id) > after &&
+            matchesSearch(url, row.external_id) &&
+            (!url.searchParams.has('outcome') || row[field] > 0),
+        );
+        const items = matches.slice(0, limit);
+        send(response, 200, {
+          items,
+          next_after_id: matches.length > limit ? items.at(-1).user_id : null,
+        });
+        return;
+      }
+      if (match[2] === 'deliveries' || match[2] === 'reads' || match[2] === 'recipients') {
         send(response, 200, { items: [], next_after_id: null });
         return;
       }

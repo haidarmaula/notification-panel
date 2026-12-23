@@ -1,10 +1,9 @@
 import { useState } from 'react';
 import { useParams, useSearchParams } from 'react-router-dom';
-import { useQuery } from '@tanstack/react-query';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { ArrowRightIcon, ArrowPathIcon, QueueListIcon } from '@heroicons/react/24/outline';
 import { Button } from '@astryxdesign/core/Button';
 import { Banner } from '@astryxdesign/core/Banner';
-import { Card } from '@astryxdesign/core/Card';
 import { Collapsible } from '@astryxdesign/core/Collapsible';
 import { EmptyState } from '@astryxdesign/core/EmptyState';
 import { Icon } from '@astryxdesign/core/Icon';
@@ -22,6 +21,7 @@ import { PageFrame } from '../../components/ui/PageFrame';
 import { ListEmptyState } from '../../components/ui/ListEmptyState';
 
 import { campaignNavigation } from '../campaigns/navigation';
+import { Recipients } from './Recipients';
 
 type Statistics = {
   schema_version: number;
@@ -157,8 +157,9 @@ export default function Results() {
   const [search] = useSearchParams();
   const navigation = campaignNavigation(appId, search);
   const detailHref = navigation.withContext(path);
-  const [tab, setTab] = useState<'deliveries' | 'reads'>('deliveries');
+  const [tab, setTab] = useState<'recipients' | 'deliveries' | 'reads'>('recipients');
   const [cursors, setCursors] = useState<string[]>([]);
+  const queryClient = useQueryClient();
   const campaign = useQuery({
     queryKey: ['campaign', appId, campaignId],
     queryFn: ({ signal }) => data<Campaign>(path, signal),
@@ -171,7 +172,7 @@ export default function Results() {
   });
   const history = useQuery({
     queryKey: ['history', appId, campaignId, tab, cursors.at(-1) ?? ''],
-    enabled: resultsEnabled,
+    enabled: resultsEnabled && tab !== 'recipients',
     queryFn: ({ signal }) =>
       data<Page<Delivery | Read>>(
         `${path}/${tab}?limit=20${cursors.length ? `&after_id=${encodeURIComponent(cursors.at(-1)!)}` : ''}`,
@@ -180,22 +181,29 @@ export default function Results() {
   });
   const phase = activePhases[campaign.data?.status ?? ''];
   const metrics = [
-    { key: 'targeted_users', label: 'Targeted users', note: 'Snapshot at preparation' },
     {
       key: 'provider_accepted_devices',
-      label: 'Devices accepted by provider',
-      note: 'Provider acknowledgement only',
+      usersKey: 'provider_accepted_users',
+      label: 'Sent',
+      note: 'Accepted by FCM',
     },
     {
       key: 'observed_devices',
-      label: 'Devices reporting receipt',
-      note: 'Based on reports from the recipient app',
+      usersKey: 'observed_users',
+      label: 'Received',
+      note: 'Confirmed by the recipient app',
     },
-    { key: 'opened_users', label: 'Users who opened', note: 'Unique users observed' },
+    {
+      key: 'submission_failed_devices',
+      usersKey: 'submission_failed_users',
+      label: 'Failed',
+      note: 'Recorded delivery failures',
+    },
   ];
   const items = (history.data?.items ?? []) as HistoryRow[];
 
   const historyFooter =
+    tab !== 'recipients' &&
     !history.isPending &&
     !history.isError &&
     (!!history.data?.items.length || cursors.length > 0) ? (
@@ -242,7 +250,8 @@ export default function Results() {
             const refreshed = await campaign.refetch();
             if (refreshed.isSuccess && refreshed.data.status !== 'DRAFT') {
               void statistics.refetch({ cancelRefetch: false });
-              void history.refetch({ cancelRefetch: false });
+              if (tab !== 'recipients') void history.refetch({ cancelRefetch: false });
+              void queryClient.invalidateQueries({ queryKey: ['campaign-recipients', path] });
             }
           }}
         />
@@ -280,19 +289,6 @@ export default function Results() {
               description={phase.description}
             />
           )}
-          {statistics.dataUpdatedAt > 0 && (
-            <Text aria-live="polite" type="supporting" color="secondary">
-              Statistics last checked {timestampFormatter.format(statistics.dataUpdatedAt)}
-            </Text>
-          )}
-          <Collapsible trigger="A message arrived, but no receipt is shown?" defaultIsOpen={false}>
-            <Text>
-              Device reports depend on the recipient app. Check its session, API connection, and
-              reporting of DELIVERED and OPENED events. A zero means the backend has not observed a
-              receipt; it does not prove the message was not received. Do not resend only to refresh
-              these counts.
-            </Text>
-          </Collapsible>
           {statistics.isPending ? (
             <Loading />
           ) : statistics.isError ? (
@@ -312,22 +308,25 @@ export default function Results() {
             )
           ) : (
             <VStack gap={3}>
-              <Grid columns={{ minWidth: 220, max: 4 }} gap={3}>
+              <Grid columns={{ minWidth: 74, max: 3 }} gap={2}>
                 {metrics.map((metric) => (
-                  <Card key={metric.key}>
-                    <VStack gap={1}>
-                      <Text>{metric.label}</Text>
-                      <Text size="2xl" weight="bold">
-                        {count(statistics.data.counts?.[metric.key])}
-                      </Text>
-                      <Text color="secondary">{metric.note}</Text>
-                    </VStack>
-                  </Card>
+                  <VStack key={metric.key} gap={1}>
+                    <Text weight="semibold">{metric.label}</Text>
+                    <Text size="2xl" weight="bold">
+                      {count(statistics.data.counts?.[metric.key])}
+                    </Text>
+                    <Text type="supporting" color="secondary">
+                      Devices · {count(statistics.data.counts?.[metric.usersKey])} users
+                    </Text>
+                    <Text type="supporting" color="secondary">
+                      {metric.note}
+                    </Text>
+                  </VStack>
                 ))}
               </Grid>
               <Text color="secondary">
-                These counts use different units and coverage, so they cannot be added into one
-                delivery total.
+                Outcomes can overlap. {count(statistics.data.counts?.targeted_users)} users targeted
+                · {count(statistics.data.counts?.opened_users)} users opened
               </Text>
             </VStack>
           )}
@@ -336,20 +335,25 @@ export default function Results() {
               value={tab}
               label="Results view"
               onChange={(value) => {
-                if (value === 'deliveries' || value === 'reads') {
+                if (value === 'recipients' || value === 'deliveries' || value === 'reads') {
                   setTab(value);
                   setCursors([]);
                 }
               }}
             >
+              <SegmentedControlItem value="recipients" label="Recipients" />
               <SegmentedControlItem value="deliveries" label="Deliveries" />
               <SegmentedControlItem value="reads" label="Opens" />
             </SegmentedControl>
-            <Text color="secondary">
-              Time zone: {Intl.DateTimeFormat().resolvedOptions().timeZone}
-            </Text>
+            {tab !== 'recipients' && (
+              <Text color="secondary">
+                Time zone: {Intl.DateTimeFormat().resolvedOptions().timeZone}
+              </Text>
+            )}
           </HStack>
-          {history.isPending ? (
+          {tab === 'recipients' ? (
+            <Recipients key={path} path={path} campaignId={campaignId} />
+          ) : history.isPending ? (
             <Loading />
           ) : history.isError ? (
             <Failure error={history.error} retry={() => void history.refetch()} />
@@ -380,6 +384,23 @@ export default function Results() {
               columns={tab === 'deliveries' ? deliveryColumns : openColumns}
             />
           )}
+          <VStack gap={2}>
+            {statistics.dataUpdatedAt > 0 && (
+              <Text aria-live="polite" type="supporting" color="secondary">
+                Statistics last checked {timestampFormatter.format(statistics.dataUpdatedAt)}
+              </Text>
+            )}
+            <Collapsible
+              trigger="A message arrived, but no receipt is shown?"
+              defaultIsOpen={false}
+            >
+              <Text>
+                Device reports depend on the recipient app. Check its session, API connection, and
+                reporting of DELIVERED and OPENED events. A zero means the backend has not observed
+                a receipt. Do not resend only to refresh these counts.
+              </Text>
+            </Collapsible>
+          </VStack>
         </VStack>
       )}
     </PageFrame>

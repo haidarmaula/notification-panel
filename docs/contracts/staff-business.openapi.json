@@ -1572,6 +1572,60 @@
         }
       }
     },
+    "/api/v1/apps/{app_id}/campaigns/{campaign_id}/recipients": {
+      "get": {
+        "tags": ["Campaigns"],
+        "operationId": "listCampaignRecipients",
+        "summary": "List Campaign Recipients and Their Device Outcomes",
+        "description": "One row per recorded delivery owner, in ascending user ID order. Outcome counts can overlap.",
+        "x-required-permission": "notifications.read",
+        "x-active-project-grant": true,
+        "x-reject-unknown-query-parameters": true,
+        "parameters": [
+          { "$ref": "#/components/parameters/AppId" },
+          { "$ref": "#/components/parameters/campaignId" },
+          { "$ref": "#/components/parameters/After" },
+          { "$ref": "#/components/parameters/Limit" },
+          { "name": "q", "in": "query", "description": "Case-insensitive External ID substring.", "schema": { "type": "string", "maxLength": 120 } },
+          { "name": "outcome", "in": "query", "description": "Include owners with at least one device in this outcome.", "schema": { "type": "string", "enum": ["", "sent", "received", "failed", "pending"] } }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful response.",
+            "headers": { "Cache-Control": { "schema": { "type": "string", "const": "no-store" } } },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": ["success", "message", "data"],
+                  "properties": {
+                    "success": { "const": true },
+                    "message": { "type": "string" },
+                    "data": {
+                      "type": "object",
+                      "required": ["items", "next_after_id"],
+                      "properties": {
+                        "items": { "type": "array", "items": { "$ref": "#/components/schemas/CampaignRecipient" } },
+                        "next_after_id": { "type": ["string", "null"] }
+                      },
+                      "additionalProperties": false
+                    }
+                  },
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "400": { "$ref": "#/components/responses/Error400" },
+          "401": { "$ref": "#/components/responses/Error401" },
+          "403": { "$ref": "#/components/responses/Error403" },
+          "404": { "$ref": "#/components/responses/Error404" },
+          "429": { "$ref": "#/components/responses/Error429" },
+          "500": { "$ref": "#/components/responses/Error500" },
+          "503": { "$ref": "#/components/responses/Error503" }
+        }
+      }
+    },
     "/api/v1/apps/{app_id}/campaigns/{campaign_id}/reads": {
       "get": {
         "tags": ["Campaigns"],
@@ -3119,6 +3173,20 @@
           "delivered_at",
           "opened_at"
         ],
+        "additionalProperties": false
+      },
+      "CampaignRecipient": {
+        "type": "object",
+        "required": ["user_id", "external_id", "sent_devices", "received_devices", "failed_devices", "pending_devices", "failure_reasons"],
+        "properties": {
+          "user_id": { "type": "string", "pattern": "^[1-9][0-9]{0,18}$" },
+          "external_id": { "type": "string" },
+          "sent_devices": { "type": "integer", "minimum": 0 },
+          "received_devices": { "type": "integer", "minimum": 0 },
+          "failed_devices": { "type": "integer", "minimum": 0 },
+          "pending_devices": { "type": "integer", "minimum": 0 },
+          "failure_reasons": { "type": "array", "items": { "type": "string" } }
+        },
         "additionalProperties": false
       },
       "CampaignRead": {

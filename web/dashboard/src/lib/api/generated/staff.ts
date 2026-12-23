@@ -369,6 +369,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/apps/{app_id}/campaigns/{campaign_id}/recipients": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List Campaign Recipients and Their Device Outcomes
+         * @description One row per recorded delivery owner, in ascending user ID order. Outcome counts can overlap.
+         */
+        get: operations["listCampaignRecipients"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/apps/{app_id}/campaigns/{campaign_id}/reads": {
         parameters: {
             query?: never;
@@ -752,6 +772,15 @@ export interface components {
             delivered_at: string | null;
             /** Format: date-time */
             opened_at: string | null;
+        };
+        CampaignRecipient: {
+            user_id: string;
+            external_id: string;
+            sent_devices: number;
+            received_devices: number;
+            failed_devices: number;
+            pending_devices: number;
+            failure_reasons: string[];
         };
         CampaignRead: {
             id: components["schemas"]["BusinessId"];
@@ -2643,6 +2672,56 @@ export interface operations {
             403: components["responses"]["Error403"];
             404: components["responses"]["Error404"];
             409: components["responses"]["Error409"];
+            429: components["responses"]["Error429"];
+            500: components["responses"]["Error500"];
+            503: components["responses"]["Error503"];
+        };
+    };
+    listCampaignRecipients: {
+        parameters: {
+            query?: {
+                /** @description Resume after the last item ID. Ordinary pagination has no cross-request snapshot. */
+                after_id?: components["parameters"]["After"];
+                /** @description Maximum items per page. */
+                limit?: components["parameters"]["Limit"];
+                /** @description Case-insensitive External ID substring. */
+                q?: string;
+                /** @description Include owners with at least one device in this outcome. */
+                outcome?: "" | "sent" | "received" | "failed" | "pending";
+            };
+            header?: never;
+            path: {
+                /** @description Public application UUID. */
+                app_id: components["parameters"]["AppId"];
+                /** @description Positive decimal business ID. */
+                campaign_id: components["parameters"]["campaignId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful response. */
+            200: {
+                headers: {
+                    "Cache-Control"?: "no-store";
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @constant */
+                        success: true;
+                        message: string;
+                        data: {
+                            items: components["schemas"]["CampaignRecipient"][];
+                            next_after_id: string | null;
+                        };
+                    };
+                };
+            };
+            400: components["responses"]["Error400"];
+            401: components["responses"]["Error401"];
+            403: components["responses"]["Error403"];
+            404: components["responses"]["Error404"];
             429: components["responses"]["Error429"];
             500: components["responses"]["Error500"];
             503: components["responses"]["Error503"];

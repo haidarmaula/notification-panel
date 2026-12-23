@@ -499,7 +499,7 @@ func (s *Server) forward(w http.ResponseWriter, r *http.Request, id string, valu
 }
 
 var appPath = regexp.MustCompile(`^/apps/[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}(/.*)?$`)
-var itemPath = regexp.MustCompile(`^/(campaigns|users|segments|templates)/[1-9][0-9]*(/(statistics|deliveries|reads|send|schedule))?$`)
+var itemPath = regexp.MustCompile(`^/(campaigns|users|segments|templates)/[1-9][0-9]*(/(statistics|deliveries|recipients|reads|send|schedule))?$`)
 var audiencePath = regexp.MustCompile(`^/(users/[1-9][0-9]*/devices|segments/[1-9][0-9]*/members)(/[1-9][0-9]*)?$`)
 var staffDetailPath = regexp.MustCompile(`^/staff/([1-9][0-9]*)(/(status|password))?$`)
 var registryAppPath = regexp.MustCompile(`^/admin/apps/([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})(/staff-grants(?:/([1-9][0-9]*))?)?$`)
@@ -610,7 +610,7 @@ func allowed(method, path string) bool {
 		return false
 	}
 	if method == "GET" {
-		return item[3] == "" || item[1] == "campaigns" && (item[3] == "statistics" || item[3] == "deliveries" || item[3] == "reads")
+		return item[3] == "" || item[1] == "campaigns" && (item[3] == "statistics" || item[3] == "deliveries" || item[3] == "recipients" || item[3] == "reads")
 	}
 	if item[1] != "campaigns" {
 		return item[3] == "" && (method == "PUT" || method == "DELETE") && (item[1] == "templates" || item[1] == "segments")

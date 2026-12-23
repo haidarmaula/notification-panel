@@ -148,7 +148,7 @@ test('draft results skip delivery requests and refresh into real result states',
     await route.fulfill({ response, json: payload });
   });
   page.on('request', (request) => {
-    if (/\/(statistics|deliveries|reads)(\?|$)/.test(request.url())) resultRequests++;
+    if (/\/(statistics|deliveries|reads|recipients)(\?|$)/.test(request.url())) resultRequests++;
   });
   await page.goto(`${campaign}/results`);
   await expect(page.getByRole('heading', { name: 'Campaign has not been sent' })).toBeVisible();
@@ -171,7 +171,7 @@ test('draft results skip delivery requests and refresh into real result states',
   await expect(page.getByRole('status').filter({ hasText: 'Queued for delivery' })).toBeVisible();
   await expect(page.getByText('Statistics are incomplete')).toHaveCount(0);
   await expect(page.getByText(/Statistics last checked/)).toBeVisible();
-  await expect(page.getByRole('heading', { name: 'No delivery records yet' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'No recipient records yet' })).toBeVisible();
   expect(resultRequests).toBeGreaterThanOrEqual(2);
   status = 'COMPLETED';
   await page.getByRole('button', { name: 'Refresh' }).click();
@@ -255,6 +255,7 @@ test('results separate columns and scroll to technical IDs on narrow screens', a
     }),
   );
   await page.goto(`${campaign}/results`);
+  await page.getByRole('radio', { name: 'Deliveries', exact: true }).click();
   const deliveries = page.getByRole('table', { name: 'Delivery records' });
   await expect(deliveries.getByRole('columnheader')).toHaveText([
     'External ID',
@@ -366,7 +367,7 @@ test('campaign lookup errors stay retryable without requesting delivery data', a
     else await route.continue();
   });
   page.on('request', (request) => {
-    if (/\/(statistics|deliveries|reads)(\?|$)/.test(request.url())) results++;
+    if (/\/(statistics|deliveries|reads|recipients)(\?|$)/.test(request.url())) results++;
   });
   await page.goto(`${campaign}/results`);
   await expect(page.getByText('Unable to complete this request')).toBeVisible();
