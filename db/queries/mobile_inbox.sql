@@ -2,6 +2,7 @@
 SELECT n.id,n.title,n.body,(n.image_bytes IS NOT NULL)::boolean AS has_image
 FROM notifications n
 WHERE n.application_id=sqlc.arg(application_id)::bigint
+  AND n.archived_at IS NULL
   AND EXISTS (SELECT 1 FROM kaiapps_staging_push k WHERE k.application_id=n.application_id)
   AND (sqlc.narg(before_id)::bigint IS NULL OR n.id<sqlc.narg(before_id)::bigint)
   AND EXISTS (SELECT 1 FROM notification_delivery_intents d
@@ -14,6 +15,7 @@ ORDER BY n.id DESC LIMIT 50;
 SELECT n.id,n.title,n.body,n.image_bytes
 FROM notifications n
 WHERE n.application_id=sqlc.arg(application_id)::bigint AND n.id=sqlc.arg(notification_id)::bigint
+  AND n.archived_at IS NULL
   AND n.image_bytes IS NOT NULL
   AND EXISTS (SELECT 1 FROM kaiapps_staging_push k WHERE k.application_id=n.application_id)
   AND EXISTS (SELECT 1 FROM notification_delivery_intents d

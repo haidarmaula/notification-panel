@@ -598,6 +598,7 @@ type Notification struct {
 	LeaseGeneration          int64              `db:"lease_generation"`
 	LeaseUntil               pgtype.Timestamptz `db:"lease_until"`
 	ImageBytes               []byte             `db:"image_bytes"`
+	ArchivedAt               pgtype.Timestamptz `db:"archived_at"`
 }
 
 type NotificationDelivery struct {

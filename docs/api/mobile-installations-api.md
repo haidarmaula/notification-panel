@@ -105,6 +105,7 @@ JSON. An empty object lists the latest 50 messages visible to the account in des
 notification ID order. Pass the last returned ID as the decimal string
 `before` to fetch older items. History includes private messages and image
 broadcasts with a committed delivery intent for the authenticated user.
+Archived campaigns are excluded from history and history image lookup.
 Rows with an image include `has_image: true`. To fetch one history image, send
 only its decimal string `notification_id`. That lookup returns 404 for an
 inaccessible or missing image. An FCM private signal can be resolved by

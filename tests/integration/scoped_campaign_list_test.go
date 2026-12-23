@@ -10,6 +10,7 @@ import (
 	"hello/internal/database"
 	"hello/internal/database/sqlc"
 
+	"github.com/jackc/pgx/v5"
 	"github.com/stretchr/testify/require"
 )
 
@@ -85,4 +86,20 @@ func TestScopedCampaignListFilters(t *testing.T) {
 	rows, err = q.ListScopedCampaigns(ctx, filter)
 	require.NoError(t, err)
 	require.Empty(t, rows)
+
+	_, err = tx.Exec(ctx, "UPDATE notifications SET archived_at=now() WHERE application_id=$1 AND id IN ($2,$3)", app, draft, older)
+	require.NoError(t, err)
+	rows, err = q.ListScopedCampaigns(ctx, sqlc.ListScopedCampaignsParams{ApplicationID: app, PageSize: 10})
+	require.NoError(t, err)
+	require.Len(t, rows, 2)
+	require.Equal(t, newer, rows[0].ID)
+	require.Equal(t, newestDraft, rows[1].ID)
+
+	rows, err = q.ListScopedCampaigns(ctx, sqlc.ListScopedCampaignsParams{ApplicationID: app, PageSize: 10, DeliveryOnly: true})
+	require.NoError(t, err)
+	require.Len(t, rows, 2)
+	require.Equal(t, older, rows[1].ID, "archived campaigns remain visible in delivery history")
+
+	_, err = q.LockScopedCampaign(ctx, sqlc.LockScopedCampaignParams{ApplicationID: app, CampaignID: draft})
+	require.ErrorIs(t, err, pgx.ErrNoRows, "archived drafts cannot be modified")
 }

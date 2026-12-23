@@ -2,6 +2,7 @@
 SELECT id, title, status, updated_at
 FROM notifications
 WHERE application_id = sqlc.arg(application_id)::bigint
+  AND (archived_at IS NULL OR sqlc.arg(delivery_only)::boolean)
   AND (sqlc.arg(search)::text = '' OR strpos(lower(title), lower(sqlc.arg(search)::text)) > 0)
   AND (sqlc.arg(status)::text = '' OR status = sqlc.arg(status)::text)
   AND (NOT sqlc.arg(delivery_only)::boolean OR status IN ('QUEUED', 'PROCESSING', 'COMPLETED', 'FAILED'))
@@ -34,6 +35,7 @@ WHERE n.application_id = sqlc.arg(application_id)::bigint
 -- name: LockScopedCampaign :one
 SELECT status FROM notifications
 WHERE application_id = sqlc.arg(application_id)::bigint AND id = sqlc.arg(campaign_id)::bigint
+  AND archived_at IS NULL
 FOR UPDATE;
 
 -- name: CampaignHasProtectedChildren :one

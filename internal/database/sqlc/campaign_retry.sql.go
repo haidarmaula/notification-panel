@@ -12,10 +12,12 @@ import (
 )
 
 const countEligibleCampaignRetryDevices = `-- name: CountEligibleCampaignRetryDevices :one
-SELECT count(*)::bigint FROM eligible_notification_retry_devices
-WHERE application_id=$1::bigint
-  AND notification_id=$2::bigint
-  AND ($3::uuid IS NULL OR cohort_id=$3::uuid)
+SELECT count(*)::bigint FROM eligible_notification_retry_devices d
+JOIN notifications n ON (n.application_id,n.id)=(d.application_id,d.notification_id)
+WHERE d.application_id=$1::bigint
+  AND d.notification_id=$2::bigint
+  AND n.archived_at IS NULL
+  AND ($3::uuid IS NULL OR d.cohort_id=$3::uuid)
 `
 
 type CountEligibleCampaignRetryDevicesParams struct {
@@ -53,6 +55,7 @@ SELECT application_id,template_name,title,body,payload,priority,image_bytes,$1::
 FROM notifications
 WHERE application_id=$2::bigint AND id=$3::bigint
   AND status IN ('COMPLETED','FAILED')
+  AND archived_at IS NULL
 RETURNING id
 `
 

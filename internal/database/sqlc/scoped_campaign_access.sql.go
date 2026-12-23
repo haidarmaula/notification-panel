@@ -130,21 +130,22 @@ const listScopedCampaigns = `-- name: ListScopedCampaigns :many
 SELECT id, title, status, updated_at
 FROM notifications
 WHERE application_id = $1::bigint
-  AND ($2::text = '' OR strpos(lower(title), lower($2::text)) > 0)
-  AND ($3::text = '' OR status = $3::text)
-  AND (NOT $4::boolean OR status IN ('QUEUED', 'PROCESSING', 'COMPLETED', 'FAILED'))
-  AND CASE WHEN $4::boolean OR $5::boolean
+  AND (archived_at IS NULL OR $2::boolean)
+  AND ($3::text = '' OR strpos(lower(title), lower($3::text)) > 0)
+  AND ($4::text = '' OR status = $4::text)
+  AND (NOT $2::boolean OR status IN ('QUEUED', 'PROCESSING', 'COMPLETED', 'FAILED'))
+  AND CASE WHEN $2::boolean OR $5::boolean
         THEN $6::bigint = 0 OR id < $6::bigint
         ELSE id > $6::bigint END
-ORDER BY CASE WHEN $4::boolean OR $5::boolean THEN id END DESC, id
+ORDER BY CASE WHEN $2::boolean OR $5::boolean THEN id END DESC, id
 LIMIT greatest(0, least($7::integer, 101))
 `
 
 type ListScopedCampaignsParams struct {
 	ApplicationID int64  `db:"application_id"`
+	DeliveryOnly  bool   `db:"delivery_only"`
 	Search        string `db:"search"`
 	Status        string `db:"status"`
-	DeliveryOnly  bool   `db:"delivery_only"`
 	NewestFirst   bool   `db:"newest_first"`
 	AfterID       int64  `db:"after_id"`
 	PageSize      int32  `db:"page_size"`
@@ -160,9 +161,9 @@ type ListScopedCampaignsRow struct {
 func (q *Queries) ListScopedCampaigns(ctx context.Context, arg ListScopedCampaignsParams) ([]ListScopedCampaignsRow, error) {
 	rows, err := q.db.Query(ctx, listScopedCampaigns,
 		arg.ApplicationID,
+		arg.DeliveryOnly,
 		arg.Search,
 		arg.Status,
-		arg.DeliveryOnly,
 		arg.NewestFirst,
 		arg.AfterID,
 		arg.PageSize,
@@ -193,6 +194,7 @@ func (q *Queries) ListScopedCampaigns(ctx context.Context, arg ListScopedCampaig
 const lockScopedCampaign = `-- name: LockScopedCampaign :one
 SELECT status FROM notifications
 WHERE application_id = $1::bigint AND id = $2::bigint
+  AND archived_at IS NULL
 FOR UPDATE
 `
 

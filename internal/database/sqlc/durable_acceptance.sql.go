@@ -410,6 +410,7 @@ UPDATE notifications SET status='QUEUED', queued_at=clock_timestamp(),
     deadline_at=clock_timestamp()+make_interval(secs=>$1::integer),
     origin_epoch=$2,source_epoch=$3
 WHERE application_id=$4::bigint AND id=$5::bigint AND status='DRAFT'
+  AND archived_at IS NULL
 RETURNING id,queued_at,deadline_at
 `
 
@@ -445,6 +446,7 @@ UPDATE notifications SET status='SCHEDULED',scheduled_at=$1,
     deadline_at=$1::timestamptz+make_interval(secs=>$2::integer),
     origin_epoch=$3,source_epoch=$4,updated_at=clock_timestamp()
 WHERE application_id=$5::bigint AND id=$6::bigint AND status='DRAFT'
+  AND archived_at IS NULL
   AND $1::timestamptz > clock_timestamp()
 RETURNING id,scheduled_at,deadline_at
 `

@@ -6,10 +6,12 @@ WHERE r.application_id=sqlc.arg(application_id)::bigint
   AND r.source_notification_id=sqlc.arg(source_id)::bigint;
 
 -- name: CountEligibleCampaignRetryDevices :one
-SELECT count(*)::bigint FROM eligible_notification_retry_devices
-WHERE application_id=sqlc.arg(application_id)::bigint
-  AND notification_id=sqlc.arg(source_id)::bigint
-  AND (sqlc.narg(pilot_cohort)::uuid IS NULL OR cohort_id=sqlc.narg(pilot_cohort)::uuid);
+SELECT count(*)::bigint FROM eligible_notification_retry_devices d
+JOIN notifications n ON (n.application_id,n.id)=(d.application_id,d.notification_id)
+WHERE d.application_id=sqlc.arg(application_id)::bigint
+  AND d.notification_id=sqlc.arg(source_id)::bigint
+  AND n.archived_at IS NULL
+  AND (sqlc.narg(pilot_cohort)::uuid IS NULL OR d.cohort_id=sqlc.narg(pilot_cohort)::uuid);
 
 -- name: CreateCampaignRetryDraft :one
 INSERT INTO notifications(application_id,template_name,title,body,payload,priority,image_bytes,created_by)
@@ -17,6 +19,7 @@ SELECT application_id,template_name,title,body,payload,priority,image_bytes,sqlc
 FROM notifications
 WHERE application_id=sqlc.arg(application_id)::bigint AND id=sqlc.arg(source_id)::bigint
   AND status IN ('COMPLETED','FAILED')
+  AND archived_at IS NULL
 RETURNING id;
 
 -- name: CreateCampaignRetry :exec

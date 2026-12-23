@@ -863,6 +863,14 @@ Server time controls projection ordering. The optional client observation time
 is stored separately. Rollback refuses to drop retained request or fact rows.
 See the [receipt contract](api/mobile-receipts.md).
 
+### Campaign archive
+
+Campaign archive (migration 000070) is a visibility marker on the original
+campaign. It preserves the campaign status, delivery history, receipt evidence
+and identifiers. The operator-only `scripts/sql/archive-reviewed-campaigns.sql`
+requires an active app UUID, a reviewed upper campaign ID and expected count.
+The transaction rejects active work and leaves new campaigns outside the range.
+
 ### Policy-bound retention jobs (M09)
 
 Migration 000032 adds application/class holds, versioned authorization grants and per-batch preview/apply evidence. Its two scoped expiry indexes cover spent origin assertions and expired receipt request deduplication. Receipt removal verifies the independently frozen capability expiry. Grants bind a finite cutoff, operator login OID, application, epochs and row/batch budget. The guarded down migration refuses to remove policy, grant or job evidence. See the [retention job runbook](runbooks/retention.md) for the command, privileges, reconciliation and excluded classes.

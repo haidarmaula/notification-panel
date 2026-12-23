@@ -38,6 +38,10 @@ ID order. Use `newest_first=true` for descending campaign ID without excluding
 drafts and scheduled campaigns. In either order, pass the returned `next_after_id` as `after_id`
 with the same filters.
 GET on /campaigns/{campaign_id} returns a campaign and its scoped targets.
+Archived campaigns are excluded from the main collection. Campaign detail,
+Delivery Results and campaign reports retain historical access. Archived drafts
+cannot be edited, deleted, sent or scheduled, and archived campaigns cannot
+start a new retry.
 Both reads require notifications.read, an explicit grant and an ACTIVE
 project. The collection exposes id, title, status and updated_at. The timestamp is the
 last campaign record update. The detail adds body,

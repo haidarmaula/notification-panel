@@ -83,6 +83,7 @@ UPDATE notifications SET status='QUEUED', queued_at=clock_timestamp(),
     deadline_at=clock_timestamp()+make_interval(secs=>sqlc.arg(push_ttl_seconds)::integer),
     origin_epoch=sqlc.arg(origin_epoch),source_epoch=sqlc.arg(source_epoch)
 WHERE application_id=sqlc.arg(application_id)::bigint AND id=sqlc.arg(campaign_id)::bigint AND status='DRAFT'
+  AND archived_at IS NULL
 RETURNING id,queued_at,deadline_at;
 
 -- name: StoreSendKey :exec
@@ -100,6 +101,7 @@ UPDATE notifications SET status='SCHEDULED',scheduled_at=sqlc.arg(scheduled_at),
     deadline_at=sqlc.arg(scheduled_at)::timestamptz+make_interval(secs=>sqlc.arg(push_ttl_seconds)::integer),
     origin_epoch=sqlc.arg(origin_epoch),source_epoch=sqlc.arg(source_epoch),updated_at=clock_timestamp()
 WHERE application_id=sqlc.arg(application_id)::bigint AND id=sqlc.arg(campaign_id)::bigint AND status='DRAFT'
+  AND archived_at IS NULL
   AND sqlc.arg(scheduled_at)::timestamptz > clock_timestamp()
 RETURNING id,scheduled_at,deadline_at;
 

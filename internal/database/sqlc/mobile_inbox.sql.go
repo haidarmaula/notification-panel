@@ -15,6 +15,7 @@ const getMobileInboxImage = `-- name: GetMobileInboxImage :one
 SELECT n.id,n.title,n.body,n.image_bytes
 FROM notifications n
 WHERE n.application_id=$1::bigint AND n.id=$2::bigint
+  AND n.archived_at IS NULL
   AND n.image_bytes IS NOT NULL
   AND EXISTS (SELECT 1 FROM kaiapps_staging_push k WHERE k.application_id=n.application_id)
   AND EXISTS (SELECT 1 FROM notification_delivery_intents d
@@ -97,6 +98,7 @@ const listMobileInbox = `-- name: ListMobileInbox :many
 SELECT n.id,n.title,n.body,(n.image_bytes IS NOT NULL)::boolean AS has_image
 FROM notifications n
 WHERE n.application_id=$1::bigint
+  AND n.archived_at IS NULL
   AND EXISTS (SELECT 1 FROM kaiapps_staging_push k WHERE k.application_id=n.application_id)
   AND ($2::bigint IS NULL OR n.id<$2::bigint)
   AND EXISTS (SELECT 1 FROM notification_delivery_intents d

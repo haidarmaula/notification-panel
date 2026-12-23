@@ -185,6 +185,14 @@ func TestKaiappsStaging(t *testing.T) {
 	require.NoError(t, err)
 	checkInbox(budi, 2)
 	checkInbox(andi, 1)
+	_, err = f.pool.Exec(ctx, "UPDATE notifications SET archived_at=now() WHERE application_id=$1 AND id=$2", f.app, private)
+	require.NoError(t, err)
+	checkInbox(budi, 1)
+	checkInbox(andi, 1)
+	_, err = f.q.GetMobileInboxImage(ctx, sqlc.GetMobileInboxImageParams{
+		ApplicationID: f.app, UserID: budi, NotificationID: private,
+	})
+	require.ErrorIs(t, err, pgx.ErrNoRows)
 	checkKaiappsProvisioning(t, ctx, f, server)
 }
 
