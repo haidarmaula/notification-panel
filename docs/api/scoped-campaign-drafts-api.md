@@ -45,7 +45,8 @@ Delivery Results and campaign reports retain historical access. Archived drafts
 cannot be edited, deleted, sent or scheduled, and archived campaigns cannot
 start a new retry.
 Both reads require notifications.read, an explicit grant and an ACTIVE
-project. The collection exposes id, title, status and updated_at. The timestamp is the
+project. The collection exposes id, title, status, updated_at and targeted_users
+when a prepared snapshot records the unique target count. The timestamp is the
 last campaign record update. The detail adds body,
 template_id, template_name and targets. IDs are decimal strings. Existing
 UPLOAD targets may appear in detail as stored references.

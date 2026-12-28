@@ -131,6 +131,18 @@ func TestKaiappsStaging(t *testing.T) {
 	}
 	assertAudienceDevices(budi, 1)
 	assertAudienceDevices(andi, 1)
+	assertAudienceSummary := func(wantUsers int64) {
+		t.Helper()
+		summary, err := sqlc.New(server).GetScopedAudienceSummary(ctx, sqlc.GetScopedAudienceSummaryParams{
+			ApplicationID: f.app, Search: "BUDI",
+		})
+		require.NoError(t, err)
+		require.GreaterOrEqual(t, summary.TotalUsers, int64(3))
+		require.Equal(t, int64(1), summary.MatchingUsers)
+		require.Equal(t, wantUsers, summary.UsersWithActiveDevices)
+		require.Equal(t, int64(2), summary.ActiveDevices)
+	}
+	assertAudienceSummary(2)
 
 	prepare := func(campaign int64, want int64) {
 		ready, err := f.q.CampaignAcceptanceReady(ctx, sqlc.CampaignAcceptanceReadyParams{
@@ -188,6 +200,7 @@ func TestKaiappsStaging(t *testing.T) {
 	require.Greater(t, updated.OwnerEpoch, budiPhone.State.OwnerEpoch)
 	assertAudienceDevices(budi, 0)
 	assertAudienceDevices(andi, 2)
+	assertAudienceSummary(1)
 	_, err = lifecycle.Apply(ctx, budiPrincipal, installation.Change{
 		InstallationID: budiPhone.State.PublicID, Proof: budiPhone.Proof, ExpectedVersion: budiPhone.State.Version,
 		Operation: installation.Logout,

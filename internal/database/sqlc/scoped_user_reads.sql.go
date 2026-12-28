@@ -11,6 +11,62 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 )
 
+const getScopedAudienceSummary = `-- name: GetScopedAudienceSummary :one
+WITH scope AS (
+    SELECT $1::bigint AS application_id,
+           EXISTS (SELECT 1 FROM kaiapps_staging_push k WHERE k.application_id = $1::bigint) AS uses_installations
+), user_counts AS (
+    SELECT count(*) AS total_users,
+           count(*) FILTER (WHERE $2::text = ''
+               OR strpos(lower(name), lower($2::text)) > 0
+               OR strpos(lower(external_id), lower($2::text)) > 0
+               OR strpos(lower(id::text), lower($2::text)) > 0) AS matching_users
+    FROM users
+    WHERE application_id = $1::bigint
+), active_registrations AS (
+    SELECT d.user_id
+    FROM scope s
+    JOIN device_tokens d ON d.application_id = s.application_id
+    JOIN users u ON (u.application_id,u.id) = (d.application_id,d.user_id)
+    WHERE NOT s.uses_installations AND d.is_active
+    UNION ALL
+    SELECT i.owner_user_id
+    FROM scope s
+    JOIN mobile_installations i ON i.application_id = s.application_id
+    JOIN installation_bindings b ON (b.application_id,b.installation_id,b.owner_user_id,b.owner_epoch) =
+        (i.application_id,i.id,i.owner_user_id,i.owner_epoch)
+    WHERE s.uses_installations AND b.retired_at IS NULL
+)
+SELECT total_users, matching_users,
+       (SELECT count(DISTINCT user_id) FROM active_registrations) AS users_with_active_devices,
+       (SELECT count(*) FROM active_registrations) AS active_devices
+FROM user_counts
+`
+
+type GetScopedAudienceSummaryParams struct {
+	ApplicationID int64  `db:"application_id"`
+	Search        string `db:"search"`
+}
+
+type GetScopedAudienceSummaryRow struct {
+	TotalUsers             int64 `db:"total_users"`
+	MatchingUsers          int64 `db:"matching_users"`
+	UsersWithActiveDevices int64 `db:"users_with_active_devices"`
+	ActiveDevices          int64 `db:"active_devices"`
+}
+
+func (q *Queries) GetScopedAudienceSummary(ctx context.Context, arg GetScopedAudienceSummaryParams) (GetScopedAudienceSummaryRow, error) {
+	row := q.db.QueryRow(ctx, getScopedAudienceSummary, arg.ApplicationID, arg.Search)
+	var i GetScopedAudienceSummaryRow
+	err := row.Scan(
+		&i.TotalUsers,
+		&i.MatchingUsers,
+		&i.UsersWithActiveDevices,
+		&i.ActiveDevices,
+	)
+	return i, err
+}
+
 const getScopedUser = `-- name: GetScopedUser :one
 SELECT id, external_id, name, email, status, created_at, updated_at
 FROM users

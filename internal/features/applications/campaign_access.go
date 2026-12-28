@@ -26,8 +26,9 @@ var (
 
 type campaignSummary struct {
 	campaignDraftResult
-	Title     string             `json:"title"`
-	UpdatedAt pgtype.Timestamptz `json:"updated_at"`
+	Title         string             `json:"title"`
+	UpdatedAt     pgtype.Timestamptz `json:"updated_at"`
+	TargetedUsers *int64             `json:"targeted_users,omitempty"`
 }
 
 func campaignSummaryFor(id int64, status, title string, updatedAt pgtype.Timestamptz) campaignSummary {
@@ -183,6 +184,9 @@ func (h *Handler) ListCampaigns(w http.ResponseWriter, r *http.Request) {
 	}
 	result := makeReadPage(rows, page.limit, func(row sqlc.ListScopedCampaignsRow) (campaignSummary, string) {
 		item := campaignSummaryFor(row.ID, row.Status, row.Title, row.UpdatedAt)
+		if row.TargetedUsers.Valid {
+			item.TargetedUsers = &row.TargetedUsers.Int64
+		}
 		return item, item.ID
 	})
 	response.JSON(w, http.StatusOK, result, "success")

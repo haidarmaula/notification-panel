@@ -41,9 +41,11 @@ campaigns.push({
   targets: [{ type: 'INDIVIDUAL', id: '42' }],
 });
 const reportCampaignId = '9007199254740994';
+campaigns[1].targeted_users = 3;
 campaigns.push({
   id: '9007199254740996',
   title: 'Archived service notice',
+  targeted_users: 0,
   body: 'Service notice kept for audit.',
   status: 'COMPLETED',
   updated_at: fixtureUpdatedAt,
@@ -211,6 +213,17 @@ const api = createServer(
       return;
     }
     const base = `/api/v1/apps/${appId}`;
+    if (url.pathname === `${base}/users/summary`) {
+      send(response, 200, {
+        total_users: users.length,
+        users_with_active_devices: 1,
+        active_devices: 1,
+        matching_users: users.filter((item) =>
+          matchesSearch(url, item.name, item.external_id, item.id),
+        ).length,
+      });
+      return;
+    }
     if (url.pathname === `${base}/users`) {
       send(response, 200, {
         items: users.filter((item) => matchesSearch(url, item.name, item.external_id, item.id)),
@@ -375,11 +388,12 @@ const api = createServer(
               ? Number(url.searchParams.get('limit'))
               : undefined,
           )
-          .map(({ id, title, status, updated_at }) => ({
+          .map(({ id, title, status, updated_at, targeted_users }) => ({
             id,
             title,
             status,
             updated_at,
+            targeted_users,
           })),
         next_after_id: null,
       });

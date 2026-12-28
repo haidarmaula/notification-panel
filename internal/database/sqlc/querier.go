@@ -320,6 +320,7 @@ type Querier interface {
 	// ==========================================
 	GetRoleByID(ctx context.Context, id int64) (Role, error)
 	GetRoleByName(ctx context.Context, name string) (Role, error)
+	GetScopedAudienceSummary(ctx context.Context, arg GetScopedAudienceSummaryParams) (GetScopedAudienceSummaryRow, error)
 	GetScopedCampaign(ctx context.Context, arg GetScopedCampaignParams) (GetScopedCampaignRow, error)
 	GetScopedCampaignID(ctx context.Context, arg GetScopedCampaignIDParams) (int64, error)
 	GetScopedSegment(ctx context.Context, arg GetScopedSegmentParams) (GetScopedSegmentRow, error)

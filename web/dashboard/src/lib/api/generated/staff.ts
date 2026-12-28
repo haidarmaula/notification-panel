@@ -184,6 +184,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/apps/{app_id}/users/summary": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Audience and Device Counts */
+        get: operations["getProjectAudienceSummary"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/apps/{app_id}/users/{user_id}": {
         parameters: {
             query?: never;
@@ -709,6 +726,8 @@ export interface components {
              * @description Last campaign record update, which may differ from delivery time.
              */
             updated_at: string;
+            /** @description Unique users in the prepared campaign snapshot. Omitted when the snapshot is unavailable. */
+            targeted_users?: number | null;
             status: string;
         };
         CampaignDraft: {
@@ -837,6 +856,18 @@ export interface components {
             entity_id: string | null;
             /** Format: date-time */
             created_at: string;
+        };
+        AudienceSummary: {
+            total_users: number;
+            users_with_active_devices: number;
+            active_devices: number;
+            matching_users: number;
+        };
+        AudienceSummaryResult: {
+            /** @constant */
+            success: true;
+            message: string;
+            data: components["schemas"]["AudienceSummary"];
         };
         UserPage: {
             items: components["schemas"]["User"][];
@@ -1843,6 +1874,49 @@ export interface operations {
             429: components["responses"]["Error429"];
             500: components["responses"]["Error500"];
             503: components["responses"]["Error503"];
+        };
+    };
+    getProjectAudienceSummary: {
+        parameters: {
+            query?: {
+                /** @description Case-insensitive substring of name, external ID, or user ID. Only matching_users uses this filter. */
+                q?: string;
+            };
+            header?: never;
+            path: {
+                /** @description Public application UUID. */
+                app_id: components["parameters"]["AppId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Application totals and the count of users matching the search. */
+            200: {
+                headers: {
+                    "Cache-Control"?: "no-store";
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "success": true,
+                     *       "message": "success",
+                     *       "data": {
+                     *         "total_users": 12,
+                     *         "users_with_active_devices": 8,
+                     *         "active_devices": 10,
+                     *         "matching_users": 2
+                     *       }
+                     *     }
+                     */
+                    "application/json": components["schemas"]["AudienceSummaryResult"];
+                };
+            };
+            400: components["responses"]["Error400"];
+            401: components["responses"]["Error401"];
+            403: components["responses"]["Error403"];
+            404: components["responses"]["Error404"];
         };
     };
     getProjectUser: {

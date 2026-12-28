@@ -38,6 +38,7 @@ export function usePage<T>(path: string, options: { enabled?: boolean; keyword?:
   return {
     query,
     isSettling,
+    term,
     cursors: () => cursors,
     setCursors(update: (current: string[]) => string[]) {
       setPosition((current) => ({

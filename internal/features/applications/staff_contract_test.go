@@ -61,6 +61,7 @@ func TestStaffBusinessWireContracts(t *testing.T) {
 		"Delivery": deliveryDTO{}, "CampaignRead": campaignReadDTO{}, "DevicePage": readPage[scopedDeviceDTO]{}, "CampaignSummaryPage": readPage[campaignSummary]{},
 	}
 	types["UserPage"] = readPage[scopedUserDTO]{}
+	types["AudienceSummary"] = audienceSummary{}
 	types["SegmentPage"] = readPage[scopedSegmentDTO]{}
 	types["SegmentImportPreview"] = segmentImportPreview{}
 	types["MemberPage"] = readPage[scopedMemberDTO]{}

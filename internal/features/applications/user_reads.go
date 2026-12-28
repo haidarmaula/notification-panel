@@ -51,6 +51,13 @@ type scopedDeviceDTO struct {
 	UpdatedAt  pgtype.Timestamptz `json:"updated_at"`
 }
 
+type audienceSummary struct {
+	TotalUsers             int64 `json:"total_users"`
+	UsersWithActiveDevices int64 `json:"users_with_active_devices"`
+	ActiveDevices          int64 `json:"active_devices"`
+	MatchingUsers          int64 `json:"matching_users"`
+}
+
 func userDTO(row sqlc.GetScopedUserRow) scopedUserDTO {
 	return scopedUserDTO{strconv.FormatInt(row.ID, 10), row.ExternalID, row.Name, row.Email, row.Status, row.CreatedAt, row.UpdatedAt}
 }
@@ -138,12 +145,20 @@ func readSearchPage(r *http.Request, filters ...string) (userReadPage, string, u
 	if err != nil {
 		return userReadPage{}, "", nil, err
 	}
-	search := strings.TrimSpace(values.Get("q"))
-	if !utf8.ValidString(search) || utf8.RuneCountInString(search) > 120 || strings.ContainsRune(search, 0) {
-		return userReadPage{}, "", nil, errQuery
+	search, err := readSearchTerm(values)
+	if err != nil {
+		return userReadPage{}, "", nil, err
 	}
 	page, err := parseReadPagination(values)
 	return page, search, values, err
+}
+
+func readSearchTerm(values url.Values) (string, error) {
+	search := strings.TrimSpace(values.Get("q"))
+	if !utf8.ValidString(search) || utf8.RuneCountInString(search) > 120 || strings.ContainsRune(search, 0) {
+		return "", errQuery
+	}
+	return search, nil
 }
 
 func parseReadPagination(v url.Values) (userReadPage, error) {
@@ -201,6 +216,41 @@ func (h *Handler) ListUsers(w http.ResponseWriter, r *http.Request) {
 		return item, item.ID
 	})
 	response.JSON(w, http.StatusOK, result, "success")
+}
+
+// GetAudienceSummary serves application-scoped user and active registration counts.
+func (h *Handler) GetAudienceSummary(w http.ResponseWriter, r *http.Request) {
+	id, err := pathID(r)
+	if err != nil {
+		writeError(w, err)
+		return
+	}
+	values, err := query(r, "q")
+	if err != nil {
+		writeError(w, err)
+		return
+	}
+	search, err := readSearchTerm(values)
+	if err != nil {
+		writeError(w, err)
+		return
+	}
+	scope, err := h.service.requireUserRead(r.Context(), id)
+	if err != nil {
+		writeError(w, err)
+		return
+	}
+	counts, err := h.service.q.GetScopedAudienceSummary(r.Context(), sqlc.GetScopedAudienceSummaryParams{
+		ApplicationID: scope.ApplicationID, Search: search,
+	})
+	if err != nil {
+		writeError(w, err)
+		return
+	}
+	response.JSON(w, http.StatusOK, audienceSummary{
+		TotalUsers: counts.TotalUsers, UsersWithActiveDevices: counts.UsersWithActiveDevices,
+		ActiveDevices: counts.ActiveDevices, MatchingUsers: counts.MatchingUsers,
+	}, "success")
 }
 
 // GetUser serves GET /api/v1/apps/{app_id}/users/{user_id}.

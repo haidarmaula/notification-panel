@@ -673,6 +673,42 @@
         }
       }
     },
+    "/api/v1/apps/{app_id}/users/summary": {
+      "get": {
+        "tags": ["Project users"],
+        "operationId": "getProjectAudienceSummary",
+        "summary": "Get Audience and Device Counts",
+        "x-required-permission": "users.read",
+        "x-active-project-grant": true,
+        "x-reject-unknown-query-parameters": true,
+        "parameters": [
+          { "$ref": "#/components/parameters/AppId" },
+          { "name": "q", "in": "query", "description": "Case-insensitive substring of name, external ID, or user ID. Only matching_users uses this filter.", "schema": { "type": "string", "maxLength": 120 } }
+        ],
+        "responses": {
+          "200": {
+            "description": "Application totals and the count of users matching the search.",
+            "headers": {
+              "Cache-Control": { "schema": { "type": "string", "const": "no-store" } }
+            },
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/AudienceSummaryResult" },
+                "example": {
+                  "success": true,
+                  "message": "success",
+                  "data": { "total_users": 12, "users_with_active_devices": 8, "active_devices": 10, "matching_users": 2 }
+                }
+              }
+            }
+          },
+          "400": { "$ref": "#/components/responses/Error400" },
+          "401": { "$ref": "#/components/responses/Error401" },
+          "403": { "$ref": "#/components/responses/Error403" },
+          "404": { "$ref": "#/components/responses/Error404" }
+        }
+      }
+    },
     "/api/v1/apps/{app_id}/users/{user_id}": {
       "get": {
         "tags": ["Project users"],
@@ -2939,6 +2975,11 @@
             "format": "date-time",
             "description": "Last campaign record update, which may differ from delivery time."
           },
+          "targeted_users": {
+            "type": ["integer", "null"],
+            "minimum": 0,
+            "description": "Unique users in the prepared campaign snapshot. Omitted when the snapshot is unavailable."
+          },
           "status": {
             "type": "string"
           }
@@ -3354,6 +3395,27 @@
           "entity_id",
           "created_at"
         ],
+        "additionalProperties": false
+      },
+      "AudienceSummary": {
+        "type": "object",
+        "properties": {
+          "total_users": { "type": "integer", "minimum": 0 },
+          "users_with_active_devices": { "type": "integer", "minimum": 0 },
+          "active_devices": { "type": "integer", "minimum": 0 },
+          "matching_users": { "type": "integer", "minimum": 0 }
+        },
+        "required": ["total_users", "users_with_active_devices", "active_devices", "matching_users"],
+        "additionalProperties": false
+      },
+      "AudienceSummaryResult": {
+        "type": "object",
+        "properties": {
+          "success": { "const": true },
+          "message": { "type": "string" },
+          "data": { "$ref": "#/components/schemas/AudienceSummary" }
+        },
+        "required": ["success", "message", "data"],
         "additionalProperties": false
       },
       "UserPage": {

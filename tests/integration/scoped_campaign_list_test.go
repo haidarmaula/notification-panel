@@ -52,6 +52,7 @@ func TestScopedCampaignListFilters(t *testing.T) {
 	require.Len(t, rows, 1)
 	require.Equal(t, older, rows[0].ID)
 	require.True(t, rows[0].UpdatedAt.Valid)
+	require.False(t, rows[0].TargetedUsers.Valid)
 
 	filter = sqlc.ListScopedCampaignsParams{ApplicationID: app, PageSize: 1}
 	rows, err = q.ListScopedCampaigns(ctx, filter)
@@ -89,6 +90,14 @@ func TestScopedCampaignListFilters(t *testing.T) {
 
 	_, err = tx.Exec(ctx, "UPDATE notifications SET archived_at=now() WHERE application_id=$1 AND id IN ($2,$3)", app, draft, older)
 	require.NoError(t, err)
+	_, err = tx.Exec(ctx, `UPDATE notifications n SET origin_epoch=r.origin_epoch, source_epoch=r.source_epoch
+		FROM notification_runtime r WHERE n.application_id=$1 AND n.id IN ($2,$3)`, app, older, newer)
+	require.NoError(t, err)
+	_, err = tx.Exec(ctx, `INSERT INTO notification_preparations
+		(notification_id,application_id,origin_epoch,source_epoch,resolved_user_count,eligible_user_count,eligible_device_count)
+		SELECT id,application_id,origin_epoch,source_epoch,CASE WHEN id=$2 THEN 7 ELSE 0 END,0,0
+		FROM notifications WHERE application_id=$1 AND id IN ($2,$3)`, app, older, newer)
+	require.NoError(t, err)
 	rows, err = q.ListScopedCampaigns(ctx, sqlc.ListScopedCampaignsParams{ApplicationID: app, PageSize: 10})
 	require.NoError(t, err)
 	require.Len(t, rows, 2)
@@ -103,13 +112,16 @@ func TestScopedCampaignListFilters(t *testing.T) {
 	for _, tc := range []struct {
 		archive string
 		want    int64
-	}{{"unarchived", newer}, {"archived", older}} {
+		targets int64
+	}{{"unarchived", newer, 0}, {"archived", older, 7}} {
 		rows, err = q.ListScopedCampaigns(ctx, sqlc.ListScopedCampaignsParams{
 			ApplicationID: app, PageSize: 10, DeliveryOnly: true, Archive: tc.archive,
 		})
 		require.NoError(t, err)
 		require.Len(t, rows, 1, tc.archive)
 		require.Equal(t, tc.want, rows[0].ID, tc.archive)
+		require.True(t, rows[0].TargetedUsers.Valid)
+		require.Equal(t, tc.targets, rows[0].TargetedUsers.Int64)
 	}
 
 	_, err = q.LockScopedCampaign(ctx, sqlc.LockScopedCampaignParams{ApplicationID: app, CampaignID: draft})

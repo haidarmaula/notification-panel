@@ -991,6 +991,7 @@ test('filters archived delivery logs and keeps the audit view when returning fro
   const logs = `/apps/${app}/logs`;
   await page.goto(`${logs}?pages=42`);
   await expect(page.getByRole('link', { name: 'Pembaruan aplikasi', exact: true })).toBeVisible();
+  await expect(page.getByText('Targeted users · 3', { exact: true })).toBeVisible();
   const archivedCampaign = page.getByRole('link', { name: 'Archived service notice', exact: true });
   await expect(archivedCampaign).toHaveCount(0);
 
@@ -998,12 +999,33 @@ test('filters archived delivery logs and keeps the audit view when returning fro
   await page.getByRole('option', { name: 'Archived campaigns', exact: true }).click();
   await expect(page).toHaveURL(`${logs}?archive=archived`);
   await expect(archivedCampaign).toBeVisible();
+  await expect(page.getByText('Targeted users · 0', { exact: true })).toBeVisible();
   await expect(page.getByRole('link', { name: 'Pembaruan aplikasi', exact: true })).toHaveCount(0);
   await archivedCampaign.click();
   await expect(page.getByRole('link', { name: 'Campaign details', exact: true })).toBeVisible();
   await page.getByRole('link', { name: 'Back to delivery logs' }).click();
   await expect(page).toHaveURL(`${logs}?archive=archived`);
   await expect(archivedCampaign).toBeVisible();
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await expect(page.getByRole('columnheader', { name: 'Targeted users' })).toBeVisible();
+});
+
+test('keeps application audience totals separate from search results', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await login(page);
+  await page.goto(`/apps/${app}/audience`);
+  const summary = page.getByLabel('Audience summary');
+  await expect(summary.getByText('Total users', { exact: true })).toBeVisible();
+  await expect(summary.getByText('Users with active devices', { exact: true })).toBeVisible();
+  await expect(summary.getByText('Active devices', { exact: true })).toBeVisible();
+  await expect(summary.getByText('1', { exact: true })).toHaveCount(3);
+  const search = page.getByRole('searchbox', { name: 'Search users' });
+  await search.fill('fixture-recipient');
+  await expect(page.getByText('1 matching user', { exact: true })).toBeVisible();
+  await search.fill('no such user');
+  await expect(page.getByText('0 matching users', { exact: true })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'No matching users' })).toBeVisible();
+  await expect(summary.getByText('1', { exact: true })).toHaveCount(3);
 });
 
 test('searches within recipient type without losing selections or submitting the draft', async ({

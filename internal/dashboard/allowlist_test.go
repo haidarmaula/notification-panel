@@ -22,6 +22,7 @@ func TestWorkspaceAllowlist(t *testing.T) {
 		{"POST", "/segments/7/members/42", false}, {"GET", "/segments/7/members/42", false},
 		{"PUT", "/segments/7/members", false}, {"PUT", "/segments/7/members/0", false},
 		{"GET", "/users/42/devices", true}, {"PUT", "/users/42/devices", false}, {"GET", "/users/42/devices/1", false},
+		{"GET", "/users/summary", true}, {"POST", "/users/summary", false},
 		{"POST", "/templates", true}, {"PUT", "/templates/1", true}, {"DELETE", "/templates/1", true},
 		{"DELETE", "/templates", false}, {"DELETE", "/templates/1/send", false},
 		{"POST", "/templates/1/send", false}, {"PUT", "/users/42", false}, {"POST", "/dispatch/open", false},

@@ -7,6 +7,7 @@ import { Button } from '@astryxdesign/core/Button';
 import { Collapsible } from '@astryxdesign/core/Collapsible';
 import { Grid } from '@astryxdesign/core/Grid';
 import { Heading } from '@astryxdesign/core/Heading';
+import { useMediaQuery } from '@astryxdesign/core/hooks';
 import { Link } from '@astryxdesign/core/Link';
 import { Layout, LayoutContent, LayoutFooter, LayoutHeader } from '@astryxdesign/core/Layout';
 import { HStack, VStack } from '@astryxdesign/core/Stack';
@@ -41,12 +42,14 @@ const archiveOptions = [
   { value: 'archived', label: 'Archived campaigns' },
 ];
 const lastUpdated = new Intl.DateTimeFormat('en-GB', { dateStyle: 'medium', timeStyle: 'short' });
+const userCount = new Intl.NumberFormat('en-GB');
 
 const campaignIdPattern = /^[1-9][0-9]{0,18}$/;
 const maxCampaignId = 9223372036854775807n;
 
 export default function Campaigns({ results = false }: { results?: boolean }) {
   usePageFocus();
+  const compact = useMediaQuery('(width < 900px)');
   const { appId = '' } = useParams();
   const navigate = useNavigate();
   const [search, setSearch] = useSearchParams();
@@ -329,9 +332,28 @@ export default function Campaigns({ results = false }: { results?: boolean }) {
                           Updated {lastUpdated.format(new Date(item.updated_at))}
                         </Text>
                       )}
+                      {results && compact && (
+                        <Text type="supporting" color="secondary">
+                          Targeted users ·{' '}
+                          {item.targeted_users == null
+                            ? '—'
+                            : userCount.format(item.targeted_users)}
+                        </Text>
+                      )}
                     </VStack>
                   ),
                 },
+                ...(results && !compact
+                  ? [
+                      {
+                        key: 'targeted_users',
+                        width: pixel(148),
+                        header: 'Targeted users',
+                        renderCell: (item: CampaignSummary) =>
+                          item.targeted_users == null ? '—' : userCount.format(item.targeted_users),
+                      },
+                    ]
+                  : []),
                 {
                   key: 'status',
                   width: pixel(154),

@@ -35,6 +35,7 @@ func (m *Module) RegisterRoutes(mux *http.ServeMux) {
 	register("GET "+prefix, authz.ApplicationsRead, m.handler.ListGranted)
 	register("GET "+prefix+"/{app_id}", authz.ApplicationsRead, m.handler.GetGranted)
 	register("GET "+prefix+"/{app_id}/users", authz.UsersRead, m.handler.ListUsers)
+	register("GET "+prefix+"/{app_id}/users/summary", authz.UsersRead, m.handler.GetAudienceSummary)
 	register("GET "+prefix+"/{app_id}/users/{user_id}", authz.UsersRead, m.handler.GetUser)
 	register("GET "+prefix+"/{app_id}/users/{user_id}/devices", authz.UsersRead, m.handler.ListUserDevices)
 	register("GET "+prefix+"/{app_id}/segments", authz.SegmentsRead, m.handler.ListSegments)

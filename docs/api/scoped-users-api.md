@@ -9,10 +9,15 @@ members. Responses carry Cache-Control: no-store.
 | GET path | Data |
 | --- | --- |
 | /api/v1/apps/{app_id}/users | Page of users |
+| /api/v1/apps/{app_id}/users/summary | Application user and device counts |
 | /api/v1/apps/{app_id}/users/{user_id} | User detail |
 | /api/v1/apps/{app_id}/users/{user_id}/devices | Page of device metadata |
 
 User fields are id, external_id, name, email, status, created_at and updated_at.
+The summary returns total_users, users_with_active_devices, active_devices and
+matching_users. The optional q search filters only matching_users across the
+entire directory. The first three counts apply to the selected application.
+Active means the current device registration is active.
 Device fields are id, platform, is_active, last_seen_at, created_at and updated_at.
 Kaiapps staging lists installations with a current binding for that account.
 Other projects continue to list their stored device token records.

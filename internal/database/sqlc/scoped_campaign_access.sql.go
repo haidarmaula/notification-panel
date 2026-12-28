@@ -127,9 +127,11 @@ func (q *Queries) GetScopedCampaign(ctx context.Context, arg GetScopedCampaignPa
 }
 
 const listScopedCampaigns = `-- name: ListScopedCampaigns :many
-SELECT id, title, status, updated_at
-FROM notifications
-WHERE application_id = $1::bigint
+SELECT n.id, n.title, n.status, n.updated_at, p.resolved_user_count AS targeted_users
+FROM notifications n
+LEFT JOIN notification_preparations p ON (p.application_id,p.notification_id,p.origin_epoch,p.source_epoch) =
+    (n.application_id,n.id,n.origin_epoch,n.source_epoch)
+WHERE n.application_id = $1::bigint
   AND CASE $2::text
         WHEN 'archived' THEN archived_at IS NOT NULL
         WHEN 'unarchived' THEN archived_at IS NULL
@@ -157,10 +159,11 @@ type ListScopedCampaignsParams struct {
 }
 
 type ListScopedCampaignsRow struct {
-	ID        int64              `db:"id"`
-	Title     string             `db:"title"`
-	Status    string             `db:"status"`
-	UpdatedAt pgtype.Timestamptz `db:"updated_at"`
+	ID            int64              `db:"id"`
+	Title         string             `db:"title"`
+	Status        string             `db:"status"`
+	UpdatedAt     pgtype.Timestamptz `db:"updated_at"`
+	TargetedUsers pgtype.Int8        `db:"targeted_users"`
 }
 
 func (q *Queries) ListScopedCampaigns(ctx context.Context, arg ListScopedCampaignsParams) ([]ListScopedCampaignsRow, error) {
@@ -186,6 +189,7 @@ func (q *Queries) ListScopedCampaigns(ctx context.Context, arg ListScopedCampaig
 			&i.Title,
 			&i.Status,
 			&i.UpdatedAt,
+			&i.TargetedUsers,
 		); err != nil {
 			return nil, err
 		}

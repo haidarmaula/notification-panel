@@ -2,6 +2,7 @@ import { Heading, Text } from '@astryxdesign/core/Text';
 import { Link } from '@astryxdesign/core/Link';
 import { TextInput } from '@astryxdesign/core/TextInput';
 import { EmptyState } from '@astryxdesign/core/EmptyState';
+import { Grid } from '@astryxdesign/core/Grid';
 import { MetadataList, MetadataListItem } from '@astryxdesign/core/MetadataList';
 import { Section } from '@astryxdesign/core/Section';
 import { Stack } from '@astryxdesign/core/Stack';
@@ -24,11 +25,29 @@ import { date, hasPageNavigation, useDirectoryFilter, usePage } from './data-hoo
 import { Pager, QueryState } from './shared';
 type User = components['schemas']['User'];
 type Device = components['schemas']['Device'];
+type AudienceSummary = components['schemas']['AudienceSummary'];
+const count = new Intl.NumberFormat('en-GB');
+const audienceMetrics = [
+  { key: 'total_users', label: 'Total users' },
+  { key: 'users_with_active_devices', label: 'Users with active devices' },
+  { key: 'active_devices', label: 'Active devices' },
+] as const;
+
 export default function Audience() {
   const { appId = '' } = useParams();
   const filter = useDirectoryFilter();
   const searchInput = useRef<HTMLInputElement>(null);
   const page = usePage<User>(`/apps/${appId}/users`, { keyword: filter.keyword });
+  const summary = useQuery({
+    queryKey: ['audience-summary', appId, page.term],
+    queryFn: ({ signal }) => {
+      const search = page.term ? `?${new URLSearchParams({ q: page.term })}` : '';
+      return data<AudienceSummary>(`/apps/${appId}/users/summary${search}`, signal);
+    },
+    placeholderData: (previous, previousQuery) =>
+      previousQuery?.queryKey[1] === appId ? previous : undefined,
+  });
+  const showMatchingCount = page.term && !page.isSettling && !summary.isPlaceholderData;
   return (
     <PageFrame
       footer={hasPageNavigation(page) ? <Pager page={page} /> : undefined}
@@ -40,6 +59,37 @@ export default function Audience() {
         </Link>
       }
     >
+      {summary.isError ? (
+        <Stack gap={2} hAlign="start">
+          <Text color="secondary" role="status">
+            Audience counts are unavailable.
+          </Text>
+          <Button
+            label="Retry counts"
+            variant="secondary"
+            size="sm"
+            onClick={() => void summary.refetch()}
+          />
+        </Stack>
+      ) : (
+        <Stack gap={2}>
+          <Grid columns={{ minWidth: 190, max: 3 }} gap={4} aria-label="Audience summary">
+            {audienceMetrics.map(({ key, label }) => (
+              <Stack key={key} gap={1}>
+                <Text type="supporting" color="secondary">
+                  {label}
+                </Text>
+                <Text size="2xl" weight="semibold">
+                  {summary.data ? count.format(summary.data[key]) : '—'}
+                </Text>
+              </Stack>
+            ))}
+          </Grid>
+          <Text type="supporting" color="secondary">
+            Active devices have an active registration.
+          </Text>
+        </Stack>
+      )}
       <Stack width="100%" maxWidth={420}>
         <TextInput
           ref={searchInput}
@@ -50,6 +100,12 @@ export default function Audience() {
           onChange={filter.setKeyword}
           hasClear
         />
+        {showMatchingCount && summary.data && !summary.isError && (
+          <Text type="supporting" color="secondary" role="status">
+            {count.format(summary.data.matching_users)}{' '}
+            {summary.data.matching_users === 1 ? 'matching user' : 'matching users'}
+          </Text>
+        )}
       </Stack>
       <QueryState query={{ ...page.query, isPending: page.isSettling || page.query.isPending }}>
         {page.query.data?.items.length ? (

@@ -1,7 +1,9 @@
 -- name: ListScopedCampaigns :many
-SELECT id, title, status, updated_at
-FROM notifications
-WHERE application_id = sqlc.arg(application_id)::bigint
+SELECT n.id, n.title, n.status, n.updated_at, p.resolved_user_count AS targeted_users
+FROM notifications n
+LEFT JOIN notification_preparations p ON (p.application_id,p.notification_id,p.origin_epoch,p.source_epoch) =
+    (n.application_id,n.id,n.origin_epoch,n.source_epoch)
+WHERE n.application_id = sqlc.arg(application_id)::bigint
   AND CASE sqlc.arg(archive)::text
         WHEN 'archived' THEN archived_at IS NOT NULL
         WHEN 'unarchived' THEN archived_at IS NULL
