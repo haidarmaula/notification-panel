@@ -71,6 +71,8 @@ func TestKaiappsStaging(t *testing.T) {
 	})
 	_, err = f.pool.Exec(ctx, "GRANT USAGE ON SCHEMA "+schema+" TO "+login+"; "+
 		"GRANT SELECT,UPDATE ON applications,users TO "+login+"; "+
+		"GRANT SELECT ON device_tokens TO "+login+"; "+
+		"GRANT SELECT(application_id) ON kaiapps_staging_push TO "+login+"; "+
 		"GRANT SELECT,INSERT,UPDATE ON mobile_installations,installation_bindings TO "+login+"; "+
 		"GRANT USAGE ON SEQUENCE mobile_installations_id_seq,installation_bindings_id_seq TO "+login+"; "+
 		"GRANT EXECUTE ON FUNCTION approve_kaiapps_staging_route(bigint,bigint), provision_kaiapps_identity(bigint,text,text,text,timestamptz) TO "+login)
@@ -114,6 +116,21 @@ func TestKaiappsStaging(t *testing.T) {
 	require.NoError(t, sqlc.New(tx).ApproveKaiappsStagingRoute(ctx, approval))
 	require.NoError(t, tx.Commit(ctx))
 	countRoutes(2)
+
+	assertAudienceDevices := func(userID int64, want int) {
+		t.Helper()
+		devices, err := sqlc.New(server).ListScopedUserDevices(ctx, sqlc.ListScopedUserDevicesParams{
+			ApplicationID: f.app, UserID: userID, PageSize: 10,
+		})
+		require.NoError(t, err)
+		require.Len(t, devices, want)
+		for _, device := range devices {
+			require.Equal(t, "ANDROID", device.Platform)
+			require.True(t, device.IsActive)
+		}
+	}
+	assertAudienceDevices(budi, 1)
+	assertAudienceDevices(andi, 1)
 
 	prepare := func(campaign int64, want int64) {
 		ready, err := f.q.CampaignAcceptanceReady(ctx, sqlc.CampaignAcceptanceReadyParams{
@@ -169,6 +186,8 @@ func TestKaiappsStaging(t *testing.T) {
 	})
 	require.NoError(t, err)
 	require.Greater(t, updated.OwnerEpoch, budiPhone.State.OwnerEpoch)
+	assertAudienceDevices(budi, 0)
+	assertAudienceDevices(andi, 2)
 	_, err = lifecycle.Apply(ctx, budiPrincipal, installation.Change{
 		InstallationID: budiPhone.State.PublicID, Proof: budiPhone.Proof, ExpectedVersion: budiPhone.State.Version,
 		Operation: installation.Logout,

@@ -14,6 +14,8 @@ members. Responses carry Cache-Control: no-store.
 
 User fields are id, external_id, name, email, status, created_at and updated_at.
 Device fields are id, platform, is_active, last_seen_at, created_at and updated_at.
+Kaiapps staging lists installations with a current binding for that account.
+Other projects continue to list their stored device token records.
 The stored active flag does not establish delivery eligibility. Name, email and
 last_seen_at may be null. IDs are positive decimal strings.
 
