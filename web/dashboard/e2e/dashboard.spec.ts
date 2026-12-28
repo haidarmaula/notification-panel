@@ -218,7 +218,9 @@ test('finds a saved template from a new campaign and saves a prefilled draft', a
   );
   await page.getByRole('button', { name: 'Add Penerima Uji #42' }).click();
   await page.getByRole('button', { name: 'Save draft', exact: true }).click();
-  await expect(page.getByRole('heading', { name: 'Informasi layanan', exact: true })).toBeVisible();
+  await expect(
+    page.getByRole('heading', { name: 'Informasi layanan', exact: true, level: 1 }),
+  ).toBeVisible();
   await expect(page.getByText('Draft', { exact: true })).toBeVisible();
 });
 
