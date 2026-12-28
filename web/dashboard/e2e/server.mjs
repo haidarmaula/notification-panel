@@ -41,6 +41,17 @@ campaigns.push({
   targets: [{ type: 'INDIVIDUAL', id: '42' }],
 });
 const reportCampaignId = '9007199254740994';
+campaigns.push({
+  id: '9007199254740996',
+  title: 'Archived service notice',
+  body: 'Service notice kept for audit.',
+  status: 'COMPLETED',
+  updated_at: fixtureUpdatedAt,
+  archived_at: fixtureUpdatedAt,
+  template_id: null,
+  template_name: null,
+  targets: [{ type: 'INDIVIDUAL', id: '42' }],
+});
 let retryCampaign;
 const reportRecipients = Array.from({ length: 104 }, (_, index) => {
   const failed = index % 7 === 3 || index === 1;
@@ -343,12 +354,16 @@ const api = createServer(
       }
       const statusFilter = url.searchParams.get('status');
       const deliveryOnly = url.searchParams.get('delivery_only') === 'true';
+      const archive = url.searchParams.get('archive');
       const statuses = ['QUEUED', 'PROCESSING', 'COMPLETED', 'FAILED'];
       const matches = campaigns.filter(
-        ({ title, status }) =>
+        ({ title, status, archived_at }) =>
           matchesSearch(url, title) &&
           (!statusFilter || status === statusFilter) &&
-          (!deliveryOnly || statuses.includes(status)),
+          (!deliveryOnly || statuses.includes(status)) &&
+          (archive === 'archived'
+            ? Boolean(archived_at)
+            : !archived_at || (deliveryOnly && archive !== 'unarchived')),
       );
       if (deliveryOnly || url.searchParams.get('newest_first') === 'true')
         matches.sort((a, b) => (BigInt(a.id) > BigInt(b.id) ? -1 : 1));

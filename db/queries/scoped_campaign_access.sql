@@ -2,7 +2,11 @@
 SELECT id, title, status, updated_at
 FROM notifications
 WHERE application_id = sqlc.arg(application_id)::bigint
-  AND (archived_at IS NULL OR sqlc.arg(delivery_only)::boolean)
+  AND CASE sqlc.arg(archive)::text
+        WHEN 'archived' THEN archived_at IS NOT NULL
+        WHEN 'unarchived' THEN archived_at IS NULL
+        ELSE archived_at IS NULL OR sqlc.arg(delivery_only)::boolean
+      END
   AND (sqlc.arg(search)::text = '' OR strpos(lower(title), lower(sqlc.arg(search)::text)) > 0)
   AND (sqlc.arg(status)::text = '' OR status = sqlc.arg(status)::text)
   AND (NOT sqlc.arg(delivery_only)::boolean OR status IN ('QUEUED', 'PROCESSING', 'COMPLETED', 'FAILED'))

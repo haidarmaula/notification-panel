@@ -100,6 +100,18 @@ func TestScopedCampaignListFilters(t *testing.T) {
 	require.Len(t, rows, 2)
 	require.Equal(t, older, rows[1].ID, "archived campaigns remain visible in delivery history")
 
+	for _, tc := range []struct {
+		archive string
+		want    int64
+	}{{"unarchived", newer}, {"archived", older}} {
+		rows, err = q.ListScopedCampaigns(ctx, sqlc.ListScopedCampaignsParams{
+			ApplicationID: app, PageSize: 10, DeliveryOnly: true, Archive: tc.archive,
+		})
+		require.NoError(t, err)
+		require.Len(t, rows, 1, tc.archive)
+		require.Equal(t, tc.want, rows[0].ID, tc.archive)
+	}
+
 	_, err = q.LockScopedCampaign(ctx, sqlc.LockScopedCampaignParams{ApplicationID: app, CampaignID: draft})
 	require.ErrorIs(t, err, pgx.ErrNoRows, "archived drafts cannot be modified")
 }

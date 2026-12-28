@@ -36,6 +36,10 @@ const campaignStatuses = [
   ...deliveryStatuses,
   { value: 'CANCELLED', label: 'Cancelled' },
 ];
+const archiveOptions = [
+  { value: 'unarchived', label: 'Unarchived campaigns' },
+  { value: 'archived', label: 'Archived campaigns' },
+];
 const lastUpdated = new Intl.DateTimeFormat('en-GB', { dateStyle: 'medium', timeStyle: 'short' });
 
 const campaignIdPattern = /^[1-9][0-9]{0,18}$/;
@@ -55,6 +59,7 @@ export default function Campaigns({ results = false }: { results?: boolean }) {
   const keyword = limitSearchTerm(search.get('q') ?? '');
   const { term, isSettling } = useSearchTerm(keyword);
   const status = options.find((option) => option.value === search.get('status'))?.value ?? 'all';
+  const archived = results && search.get('archive') === 'archived';
   const [lookup, setLookup] = useState('');
   const [lookupError, setLookupError] = useState('');
   const cursors =
@@ -70,11 +75,12 @@ export default function Campaigns({ results = false }: { results?: boolean }) {
       else next.delete('pages');
       return next;
     });
-  function updateFilter(key: 'q' | 'status', value: string) {
+  function updateFilter(key: 'q' | 'status' | 'archive', value: string) {
     setSearch(
       (current) => {
         const next = new URLSearchParams(current);
-        if (value && (key !== 'status' || value !== 'all')) next.set(key, value);
+        if (value && value !== (key === 'q' ? '' : key === 'status' ? 'all' : 'unarchived'))
+          next.set(key, value);
         else next.delete(key);
         next.delete('pages');
         return next;
@@ -87,7 +93,10 @@ export default function Campaigns({ results = false }: { results?: boolean }) {
   if (after) params.set('after_id', after);
   if (term) params.set('q', term);
   if (status !== 'all') params.set('status', status);
-  if (results) params.set('delivery_only', 'true');
+  if (results) {
+    params.set('delivery_only', 'true');
+    params.set('archive', archived ? 'archived' : 'unarchived');
+  }
   const query = useQuery({
     queryKey: ['campaigns', appId, params.toString()],
     enabled: !isSettling,
@@ -178,8 +187,12 @@ export default function Campaigns({ results = false }: { results?: boolean }) {
     >
       <LayoutContent>
         <VStack gap={4}>
-          <VStack width="100%" maxWidth={420}>
-            <Grid columns={{ minWidth: 150, max: 2 }} columnGap={3} rowGap={3}>
+          <VStack width="100%" maxWidth={results ? 640 : 420}>
+            <Grid
+              columns={{ minWidth: results ? 192 : 150, max: results ? 3 : 2 }}
+              columnGap={3}
+              rowGap={3}
+            >
               <TextInput
                 ref={searchInput}
                 label="Search campaigns"
@@ -197,6 +210,15 @@ export default function Campaigns({ results = false }: { results?: boolean }) {
                 value={status}
                 onChange={(value) => updateFilter('status', value)}
               />
+              {results && (
+                <Selector
+                  label="Campaign archive"
+                  options={archiveOptions}
+                  width="100%"
+                  value={archived ? 'archived' : 'unarchived'}
+                  onChange={(value) => updateFilter('archive', value)}
+                />
+              )}
             </Grid>
           </VStack>
           <HStack gap={4} wrap="wrap" hAlign="start" vAlign="center">
@@ -236,14 +258,28 @@ export default function Campaigns({ results = false }: { results?: boolean }) {
           ) : rows.length === 0 ? (
             <ListEmptyState
               icon={MegaphoneIcon}
-              title={results ? 'No delivery activity yet' : 'Start with your first message'}
+              title={
+                archived
+                  ? 'No archived delivery logs'
+                  : results
+                    ? 'No delivery activity yet'
+                    : 'Start with your first message'
+              }
               description={
-                results
-                  ? 'Campaigns appear here after they are submitted for delivery.'
-                  : 'Create a draft, choose recipients, then review before sending.'
+                archived
+                  ? 'Delivery logs appear here when their campaigns are archived.'
+                  : results
+                    ? 'Campaigns appear here after they are submitted for delivery.'
+                    : 'Create a draft, choose recipients, then review before sending.'
               }
               action={
-                results ? (
+                archived ? (
+                  <Button
+                    label="Show unarchived campaigns"
+                    variant="secondary"
+                    onClick={() => updateFilter('archive', 'unarchived')}
+                  />
+                ) : results ? (
                   <Button
                     label="View campaigns"
                     variant="secondary"
@@ -262,7 +298,7 @@ export default function Campaigns({ results = false }: { results?: boolean }) {
                       title: 'No matching campaigns',
                       description: 'Try a different title or status.',
                       onClear: () => {
-                        setSearch({}, { replace: true });
+                        setSearch(archived ? { archive: 'archived' } : {}, { replace: true });
                         searchInput.current?.focus();
                       },
                     }

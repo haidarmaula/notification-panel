@@ -45,15 +45,13 @@ func campaignLookupError(err error) error {
 	return err
 }
 
-func (s *Service) listCampaigns(ctx context.Context, id pgtype.UUID, page userReadPage, search, status string, deliveryOnly, newestFirst bool) ([]sqlc.ListScopedCampaignsRow, error) {
+func (s *Service) listCampaigns(ctx context.Context, id pgtype.UUID, params sqlc.ListScopedCampaignsParams) ([]sqlc.ListScopedCampaignsRow, error) {
 	scope, err := authz.NewApplicationAuthorizer(s.q).RequireApplication(ctx, id, authz.NotificationsRead)
 	if err != nil {
 		return nil, err
 	}
-	return s.q.ListScopedCampaigns(ctx, sqlc.ListScopedCampaignsParams{
-		ApplicationID: scope.ApplicationID, AfterID: page.after, PageSize: page.limit + 1,
-		Search: search, Status: status, DeliveryOnly: deliveryOnly, NewestFirst: newestFirst,
-	})
+	params.ApplicationID = scope.ApplicationID
+	return s.q.ListScopedCampaigns(ctx, params)
 }
 
 func (s *Service) getCampaign(ctx context.Context, id pgtype.UUID, campaignID int64) (sqlc.GetScopedCampaignRow, error) {
@@ -148,7 +146,7 @@ func (h *Handler) ListCampaigns(w http.ResponseWriter, r *http.Request) {
 		writeError(w, err)
 		return
 	}
-	page, search, filters, err := readSearchPage(r, "status", "delivery_only", "newest_first")
+	page, search, filters, err := readSearchPage(r, "status", "delivery_only", "newest_first", "archive")
 	if err != nil {
 		writeError(w, err)
 		return
@@ -170,7 +168,15 @@ func (h *Handler) ListCampaigns(w http.ResponseWriter, r *http.Request) {
 		writeError(w, errQuery)
 		return
 	}
-	rows, err := h.service.listCampaigns(r.Context(), id, page, search, status, deliveryOnly == "true", newestFirst == "true")
+	archive := filters.Get("archive")
+	if archive != "" && (deliveryOnly != "true" || (archive != "archived" && archive != "unarchived")) {
+		writeError(w, errQuery)
+		return
+	}
+	rows, err := h.service.listCampaigns(r.Context(), id, sqlc.ListScopedCampaignsParams{
+		AfterID: page.after, PageSize: page.limit + 1, Search: search, Status: status,
+		DeliveryOnly: deliveryOnly == "true", NewestFirst: newestFirst == "true", Archive: archive,
+	})
 	if err != nil {
 		writeError(w, err)
 		return

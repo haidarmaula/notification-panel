@@ -4,7 +4,7 @@ export function campaignNavigation(
   fromLogs = search.get('from') === 'logs',
 ) {
   const list = new URLSearchParams();
-  for (const key of ['q', 'status', 'pages']) {
+  for (const key of fromLogs ? ['q', 'status', 'pages', 'archive'] : ['q', 'status', 'pages']) {
     const value = search.get(key);
     if (value) list.set(key, value);
   }

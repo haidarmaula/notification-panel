@@ -983,6 +983,29 @@ test('finds campaigns by title and status and keeps delivery logs focused on dis
   ).toBeLessThanOrEqual(1);
 });
 
+test('filters archived delivery logs and keeps the audit view when returning from results', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 320, height: 740 });
+  await login(page);
+  const logs = `/apps/${app}/logs`;
+  await page.goto(`${logs}?pages=42`);
+  await expect(page.getByRole('link', { name: 'Pembaruan aplikasi', exact: true })).toBeVisible();
+  const archivedCampaign = page.getByRole('link', { name: 'Archived service notice', exact: true });
+  await expect(archivedCampaign).toHaveCount(0);
+
+  await page.getByRole('combobox', { name: 'Campaign archive' }).click();
+  await page.getByRole('option', { name: 'Archived campaigns', exact: true }).click();
+  await expect(page).toHaveURL(`${logs}?archive=archived`);
+  await expect(archivedCampaign).toBeVisible();
+  await expect(page.getByRole('link', { name: 'Pembaruan aplikasi', exact: true })).toHaveCount(0);
+  await archivedCampaign.click();
+  await expect(page.getByRole('link', { name: 'Campaign details', exact: true })).toBeVisible();
+  await page.getByRole('link', { name: 'Back to delivery logs' }).click();
+  await expect(page).toHaveURL(`${logs}?archive=archived`);
+  await expect(archivedCampaign).toBeVisible();
+});
+
 test('searches within recipient type without losing selections or submitting the draft', async ({
   page,
 }) => {

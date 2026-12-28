@@ -2327,6 +2327,8 @@ export interface operations {
                 status?: "DRAFT" | "SCHEDULED" | "QUEUED" | "PROCESSING" | "COMPLETED" | "FAILED" | "CANCELLED";
                 /** @description Include only queued, processing, completed, or failed campaigns. Order by descending campaign ID and continue with the returned next_after_id. */
                 delivery_only?: boolean;
+                /** @description With delivery_only=true, select archived or unarchived campaigns. Omit to include both. */
+                archive?: "archived" | "unarchived";
                 /** @description Order by descending campaign ID without restricting campaign status. */
                 newest_first?: boolean;
             };

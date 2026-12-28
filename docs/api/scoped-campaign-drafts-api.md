@@ -34,7 +34,9 @@ GET on the collection accepts `q` for a case-insensitive title substring
 for the unfiltered list. Filters apply before pagination. The default cursor
 order is ascending campaign ID. With `delivery_only=true`, the collection
 shows queued, processing, completed and failed campaigns in descending campaign
-ID order. Use `newest_first=true` for descending campaign ID without excluding
+ID order. When using `delivery_only=true`, pass `archive=unarchived` to exclude
+archived campaigns or `archive=archived` for the audit list. Omitting `archive`
+keeps both in the delivery-only response. Use `newest_first=true` for descending campaign ID without excluding
 drafts and scheduled campaigns. In either order, pass the returned `next_after_id` as `after_id`
 with the same filters.
 GET on /campaigns/{campaign_id} returns a campaign and its scoped targets.

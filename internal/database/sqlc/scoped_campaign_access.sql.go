@@ -130,19 +130,24 @@ const listScopedCampaigns = `-- name: ListScopedCampaigns :many
 SELECT id, title, status, updated_at
 FROM notifications
 WHERE application_id = $1::bigint
-  AND (archived_at IS NULL OR $2::boolean)
-  AND ($3::text = '' OR strpos(lower(title), lower($3::text)) > 0)
-  AND ($4::text = '' OR status = $4::text)
-  AND (NOT $2::boolean OR status IN ('QUEUED', 'PROCESSING', 'COMPLETED', 'FAILED'))
-  AND CASE WHEN $2::boolean OR $5::boolean
-        THEN $6::bigint = 0 OR id < $6::bigint
-        ELSE id > $6::bigint END
-ORDER BY CASE WHEN $2::boolean OR $5::boolean THEN id END DESC, id
-LIMIT greatest(0, least($7::integer, 101))
+  AND CASE $2::text
+        WHEN 'archived' THEN archived_at IS NOT NULL
+        WHEN 'unarchived' THEN archived_at IS NULL
+        ELSE archived_at IS NULL OR $3::boolean
+      END
+  AND ($4::text = '' OR strpos(lower(title), lower($4::text)) > 0)
+  AND ($5::text = '' OR status = $5::text)
+  AND (NOT $3::boolean OR status IN ('QUEUED', 'PROCESSING', 'COMPLETED', 'FAILED'))
+  AND CASE WHEN $3::boolean OR $6::boolean
+        THEN $7::bigint = 0 OR id < $7::bigint
+        ELSE id > $7::bigint END
+ORDER BY CASE WHEN $3::boolean OR $6::boolean THEN id END DESC, id
+LIMIT greatest(0, least($8::integer, 101))
 `
 
 type ListScopedCampaignsParams struct {
 	ApplicationID int64  `db:"application_id"`
+	Archive       string `db:"archive"`
 	DeliveryOnly  bool   `db:"delivery_only"`
 	Search        string `db:"search"`
 	Status        string `db:"status"`
@@ -161,6 +166,7 @@ type ListScopedCampaignsRow struct {
 func (q *Queries) ListScopedCampaigns(ctx context.Context, arg ListScopedCampaignsParams) ([]ListScopedCampaignsRow, error) {
 	rows, err := q.db.Query(ctx, listScopedCampaigns,
 		arg.ApplicationID,
+		arg.Archive,
 		arg.DeliveryOnly,
 		arg.Search,
 		arg.Status,
