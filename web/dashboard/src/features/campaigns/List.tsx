@@ -347,7 +347,7 @@ export default function Campaigns({ results = false }: { results?: boolean }) {
                   ? [
                       {
                         key: 'targeted_users',
-                        width: pixel(148),
+                        width: pixel(176),
                         header: 'Targeted users',
                         renderCell: (item: CampaignSummary) =>
                           item.targeted_users == null ? '—' : userCount.format(item.targeted_users),
