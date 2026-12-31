@@ -2,6 +2,7 @@
 """Render synthetic preflight inputs and Docker copy archives."""
 
 import base64
+import copy
 import json
 import pathlib
 import sys
@@ -118,6 +119,15 @@ def render(root, image, network, mode, *exact_ids):
                            routes=[dict(platform="ANDROID", address_type="FCM_REGISTRATION_TOKEN",
                                         provider_namespace="mobile", provider_route_key="android")])],
         )
+        candidate_worker = copy.deepcopy(worker)
+        candidate_worker["database_url"] = database_url("worker_candidate")
+        routes = candidate_worker["delivery"]["routes"]
+        routes.append(dict(routes[0], key="ios", platform="IOS"))
+        policies["worker-candidate.json"] = candidate_worker
+        candidate_mobile = copy.deepcopy(policies["mobile.json"])
+        routes = candidate_mobile["projects"][0]["routes"]
+        routes.append(dict(routes[0], provider_route_key="ios", platform="IOS"))
+        policies["mobile-candidate.json"] = candidate_mobile
     for name, value in policies.items():
         (root / name).write_text(json.dumps(value, separators=(",", ":")) + "\n")
 

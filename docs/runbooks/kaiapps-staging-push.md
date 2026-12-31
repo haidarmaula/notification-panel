@@ -79,10 +79,38 @@ probes the old upstream. The release controller must hold its operations
 lock and supply the readiness and upstream identity probes. The ordinary
 staging release procedure still requires its dispatch hold.
 
+Migration 000072 adds the owner-only generation switch for a FULL staging
+application with an existing Android route. It uses the same verified
+provider configuration, keeps dispatch policy unchanged, and publishes the
+generation and iOS route in one transaction. Before invoking it, reserve the
+candidate using the existing capacity workflow. Approve both candidate
+policy digests, confirm all four candidate leases, and verify that both
+delivery instances have registered their generation fences. The active
+worker keeps settling previously authorized requests after the switch.
+Keep the previous allocation reserved until its process has stopped and the
+runtime executor has reconciled and released it.
+If the activation connection fails around commit, inspect
+`kaiapps_ios_runtime_activations` and the active generation and route before
+continuing with ingress. Reverting the ingress only returns mobile traffic
+to the previous server. A runtime recovery still has to preserve the active
+generation fence and pending delivery evidence.
+
+An active worker from before migration 000072 cannot report this capability.
+The ordinary release path cannot bootstrap the capability without its hold.
+Approve and verify a separate worker bootstrap before attempting this
+activation on such an environment.
+
 Run the gateway fixture with the pinned staging Nginx image present locally:
 
 ```bash
 HELLO_TEST_MOBILE_INGRESS=1 python3 -m unittest discover -s deploy/staging -p ops_mobile_cutover_test.py
+```
+
+Run the service fixture for the runtime switch. It uses an internal Docker
+network and its synthetic Firebase provider:
+
+```bash
+bash scripts/application-onboarding-preflight-fixture.sh --preflight-services
 ```
 
 ## Acceptance on two physical phones

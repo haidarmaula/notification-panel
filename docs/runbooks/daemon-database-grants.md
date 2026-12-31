@@ -14,6 +14,11 @@ generation and live runtime instance when it acquires send work, reserves an
 attempt, and authorizes the provider call. Result settlement retains the
 existing attempt and campaign lease checks.
 
+Migration 000072 adds registration of fenced delivery instances and a
+read-only check for planned replacement. Apply the updated grants before
+starting the matching managed worker. The runtime records the instance after
+its initial heartbeat and before processing delivery work.
+
 A security administrator provisions these ordinary groups in the reviewed
 target cluster. The template verifies they exist, own no objects, hold no other
 roles, and lack login, replication, bypass-RLS, superuser, database creation,

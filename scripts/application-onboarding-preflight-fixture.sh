@@ -34,6 +34,8 @@ name=$(basename "$tmp" | tr '[:upper:].' '[:lower:]-')
 pg=$name-db
 broker=$name-kafka
 worker=$name-worker
+candidate_worker=$name-worker-candidate
+candidate_server=$name-server-candidate
 scheduler=$name-scheduler
 admission=$name-admission
 server=$name-server
@@ -52,6 +54,8 @@ cohort_coordinator=$name-cohort-coordinator
 cohort_verifier=$name-cohort-verifier
 worker_tag="hello-preflight-fixture:$name"
 shared_tag="hello-preflight-fixture:$name-shared"
+candidate_worker_tag="hello-preflight-fixture:$name-worker-candidate"
+candidate_server_tag="hello-preflight-fixture:$name-server-candidate"
 release_tag="hello-preflight-fixture:$name-release"
 cohort_tag="hello-preflight-fixture:$name-cohort"
 cohort_images=''
@@ -64,10 +68,10 @@ var_owned=false
 network_owned=false
 executor_network_owned=false
 cleanup() {
-    local rc=$? id ids
+    local rc=$? id ids image
     trap - EXIT
     if (( rc != 0 )); then
-        for id in "$pg" "$broker" "$worker" "$scheduler" "$admission" "$server" "$verifier" "$bootstrap" "$provisioner"; do
+        for id in "$pg" "$broker" "$worker" "$candidate_worker" "$scheduler" "$admission" "$server" "$candidate_server" "$verifier" "$bootstrap" "$provisioner"; do
             if [[ $(d inspect --format "{{index .Config.Labels \"$label\"}}" "$id" 2>/dev/null) == "$name" ]]; then
                 d logs --tail 20 "$id" >&2 || true
             fi
@@ -80,7 +84,7 @@ cleanup() {
             d rm -fv "$id" >/dev/null || rc=1
         done
     fi
-    for id in "$worker" "$scheduler" "$admission" "$server" "$provider" "$verifier" "$provisioner" "$bootstrap" "$activation_container" "$release_container" "$cohort_approver" "$cohort_coordinator" "$cohort_verifier" "$pg" "$broker"; do
+    for id in "$worker" "$candidate_worker" "$scheduler" "$admission" "$server" "$candidate_server" "$provider" "$verifier" "$provisioner" "$bootstrap" "$activation_container" "$release_container" "$cohort_approver" "$cohort_coordinator" "$cohort_verifier" "$pg" "$broker"; do
         if [[ $(d inspect --format "{{index .Config.Labels \"$label\"}}" "$id" 2>/dev/null) == "$name" ]]; then
             d rm -fv "$id" >/dev/null || rc=1
         fi
@@ -93,6 +97,9 @@ cleanup() {
     if $activation_image_owned; then d image rm "$activation_tag" >/dev/null || rc=1; fi
     if $bootstrap_image_owned; then d image rm "$bootstrap_tag" >/dev/null || rc=1; fi
     if $shared_image_owned; then d image rm "$shared_tag" >/dev/null || rc=1; fi
+    for image in "$candidate_worker_tag" "$candidate_server_tag"; do
+        if d image inspect "$image" >/dev/null 2>&1; then d image rm "$image" >/dev/null || rc=1; fi
+    done
     if $etc_owned; then rm -rf -- /etc/hello || rc=1; fi
     if $var_owned; then rm -rf -- /var/lib/hello || rc=1; fi
     rm -rf -- "$tmp" || rc=1
@@ -127,6 +134,16 @@ file_digest() {
     local sum
     sum=$(shasum -a 256 "$1") || return
     printf '%s\n' "${sum%% *}"
+}
+server_policy_digest() {
+    python3 - "$tmp/server.json" "$tmp/$1" <<'PY'
+import hashlib
+from pathlib import Path
+import sys
+
+parts = (hashlib.sha256(Path(name).read_bytes()).digest() for name in sys.argv[1:])
+print(hashlib.sha256(b"".join(parts)).hexdigest())
+PY
 }
 policy_digest=$(file_digest "$tmp/policy.json")
 worker_digest=$(file_digest "$tmp/worker.json")
@@ -324,16 +341,9 @@ SQL
     scheduler_digest=$(file_digest "$tmp/scheduler.json")
     admission_digest=$(file_digest "$tmp/admission.json")
     "$timeout_bin" -k 5s 180s env CGO_ENABLED=0 GOOS=linux GOARCH="$arch" "$go_bin" build -trimpath -o "$tmp/image/scheduler" ./cmd/scheduler
-    server_digest=$(python3 - "$tmp" <<'PY'
-import hashlib
-import pathlib
-import sys
-
-root = pathlib.Path(sys.argv[1])
-parts = (hashlib.sha256((root / name).read_bytes()).digest() for name in ("server.json", "mobile.json"))
-print(hashlib.sha256(b"".join(parts)).hexdigest())
-PY
-    )
+    server_digest=$(server_policy_digest mobile.json)
+    candidate_server_digest=$(server_policy_digest mobile-candidate.json)
+    candidate_worker_digest=$(file_digest "$tmp/worker-candidate.json")
     inputs archive -:etc:0755:0.0 -:etc/hello:0755:0.0 \
         server.json:etc/hello/server.json:0640:0.65532 mobile.json:etc/hello/mobile.json:0640:0.65532 \
         certs/ca.crt:etc/hello/fixture-ca.crt:0640:0.65532 certs/client.crt:etc/hello/fixture-client.crt:0640:0.65532 \
@@ -359,6 +369,19 @@ PY
         'ADD policy.tar /' 'ENTRYPOINT ["/worker"]' |
         "$timeout_bin" -k 5s 90s docker build -q --platform "linux/$arch" -t "$worker_tag" -f - "$tmp/image" >/dev/null
     image_owned=true
+    inputs archive mobile-candidate.json:etc/hello/mobile.json:0640:0.65532 > "$tmp/image/mobile-candidate.tar"
+    inputs archive worker-candidate.json:etc/hello/worker.json:0640:0.65532 > "$tmp/image/worker-candidate.tar"
+    for candidate in server worker; do
+        if [[ "$candidate" == server ]]; then
+            base_archive=shared.tar;candidate_archive=mobile-candidate.tar;tag=$candidate_server_tag
+            binaries='server mobile-client'
+        else
+            base_archive=policy.tar;candidate_archive=worker-candidate.tar;tag=$candidate_worker_tag
+            binaries=worker
+        fi
+        printf '%s\n' 'FROM scratch' "COPY --chmod=0555 $binaries /" "ADD $base_archive /" "ADD $candidate_archive /" |
+            "$timeout_bin" -k 5s 90s docker build -q --platform "linux/$arch" -t "$tag" -f - "$tmp/image" >/dev/null
+    done
     create_daemon() {
         local container=$1
         shift
@@ -847,10 +870,92 @@ PY
     apply_release_cli "$full_operation" "$full_grant" "$full_instance" "$((pilot_revision + 1))"
     [[ $(sql -c "SELECT count(*) FROM application_onboarding_approvals WHERE id IN ('$pilot_approval','$full_approval') AND consumed_at IS NOT NULL") == 2 ]] || fail 'Successful releases did not consume their approvals'
     [[ $(sql -c "SELECT dispatch_mode FROM application_dispatch_policy WHERE application_id=$app_id") == FULL ]] || fail 'FULL policy was not persisted'
+    enqueue_android() {
+        local key
+        key=$(sql -c 'SELECT gen_random_uuid()')
+        printf '%s\n' "$staff_token" | d exec -i "$1" /mobile-client android-campaign \
+            "$app" "$campaign_staff" "$campaign_user" "$key"
+    }
+    assert_android_accepted() {
+        local campaign=$1 deadline=$((SECONDS + 30)) result
+        [[ "$campaign" =~ ^[0-9]+$ ]] || fail 'Expected a synthetic campaign ID'
+        while (( SECONDS < deadline )); do
+            result=$(sql -c "SELECT count(*),count(*) FILTER (WHERE x.provider_accepted_at IS NOT NULL
+                AND x.attempt_count=1 AND x.owner_user_id=$campaign_user AND b.platform='ANDROID')
+                FROM notification_delivery_intents x LEFT JOIN installation_bindings b
+                  ON (b.application_id,b.id)=(x.application_id,x.binding_id)
+                WHERE x.application_id=$app_id AND x.notification_id=$campaign")
+            if [[ "$result" == '1|1' ]]; then
+                [[ $(sql -c "SELECT resolved_user_count,eligible_user_count,eligible_device_count FROM notification_preparations
+                    WHERE application_id=$app_id AND notification_id=$campaign") == '1|1|1' ]] || fail 'Unexpected synthetic audience'
+                return
+            fi
+            sleep .25
+        done
+        fail "Synthetic Android campaign $campaign did not complete exactly one accepted attempt"
+    }
+    before_android=$(enqueue_android "$server")
+    assert_android_accepted "$before_android"
+    policy_snapshot=$(sql -c "SELECT to_jsonb(p) FROM application_dispatch_policy p WHERE application_id=$app_id")
+
+    sql -v app="$app" -v app_id="$app_id" -v config="$config" -v cohort="$cohort" \
+        -v delivery="$candidate_worker_digest" -v server="$candidate_server_digest" <<'SQL'
+CREATE ROLE fixture_worker_candidate LOGIN IN ROLE hello_delivery PASSWORD 'worker_candidate_only';
+GRANT EXECUTE ON FUNCTION acknowledge_application_runtime(uuid,bigint,text,bytea,uuid) TO fixture_worker_candidate;
+UPDATE application_onboarding SET candidate_configuration_id=:'config' WHERE application_id=:app_id;
+INSERT INTO kaiapps_staging_push(application_id,cohort_id,origin_epoch,source_epoch,android_route,provider_namespace)
+SELECT :app_id,:'cohort',origin_epoch,source_epoch,'android','mobile' FROM notification_runtime WHERE singleton;
+SELECT setup.revision AS setup_revision,n.origin_epoch,n.source_epoch,gen_random_uuid() AS replacement FROM application_onboarding setup
+CROSS JOIN notification_runtime n WHERE setup.application_id=:app_id AND n.singleton \gset
+SET SESSION AUTHORIZATION fixture_executor;
+SELECT reserve_application_onboarding_runtime(:'app',:'replacement',:'config',2,1,:setup_revision,:'origin_epoch',:'source_epoch');
+RESET SESSION AUTHORIZATION;
+INSERT INTO application_worker_preflight_scopes(application_id,configuration_id,environment,generation,
+    profile_revision,delivery_policy_sha256,worker_role)
+VALUES(:app_id,:'config','staging',2,1,decode(:'delivery','hex'),'fixture_worker_candidate'::regrole::oid);
+INSERT INTO application_runtime_component_scopes(application_id,generation,component,login_role,policy_sha256)
+SELECT application_id,2,component,
+    CASE WHEN component='DELIVERY' THEN 'fixture_worker_candidate'::regrole::oid ELSE login_role END,
+    CASE component WHEN 'DELIVERY' THEN decode(:'delivery','hex') WHEN 'SERVER' THEN decode(:'server','hex') ELSE policy_sha256 END
+FROM application_runtime_component_scopes WHERE application_id=:app_id AND generation=1;
+SQL
+    create_daemon "$candidate_server" --entrypoint /server "$candidate_server_tag" --deployment
+    create_daemon "$candidate_worker" --entrypoint /worker "$candidate_worker_tag" --run-approved-delivery
+    d start "$candidate_server" "$candidate_worker" >/dev/null
+    revision=$(sql -c "SELECT revision FROM application_onboarding WHERE application_id=$app_id")
+    activate_ios="SELECT activate_kaiapps_ios_runtime('$app',1,2,$revision,'android','ios',decode('$candidate_server_digest','hex'),decode('$candidate_worker_digest','hex'));"
+    if sql -c "SET SESSION AUTHORIZATION fixture_worker; $activate_ios" >/dev/null 2>&1; then
+        fail 'Delivery worker could activate a replacement'
+    fi
+    deadline=$((SECONDS + 30))
+    until [[ $(sql -c "SELECT onboarding_runtime_prepared($app_id,2,'$config') AND count(*)=2 FROM application_delivery_generation_fences WHERE application_id=$app_id") == t ]]; do
+        (( SECONDS < deadline )) || fail 'Replacement processes did not become ready'
+        assert_running "$candidate_worker"
+        assert_running "$candidate_server"
+        sleep .25
+    done
+    if sql -c "BEGIN; DELETE FROM application_delivery_generation_fences WHERE application_id=$app_id AND generation=1; $activate_ios ROLLBACK;" >/dev/null 2>&1; then
+        fail 'Activation accepted a worker without the generation fence'
+    fi
+    d exec "$provider" /provider arm-onboarding-barrier
+    during_android=$(enqueue_android "$server")
+    d exec "$provider" /provider await-onboarding-barrier
+    [[ $(sql -c "$activate_ios") == 2 ]] || fail 'Replacement generation was not activated'
+    [[ $(sql -c "SELECT runtime_generation FROM application_onboarding WHERE application_id=$app_id") == 2 ]] || fail 'Generation did not change'
+    [[ $(sql -c "SELECT android_route,ios_route FROM kaiapps_staging_push WHERE application_id=$app_id") == 'android|ios' ]] || fail 'Routes changed unexpectedly'
+    [[ $(sql -c "SELECT to_jsonb(p) FROM application_dispatch_policy p WHERE application_id=$app_id") == "$policy_snapshot" ]] || fail 'Dispatch policy changed during activation'
+    [[ $(sql -c 'SELECT NOT sealed AND NOT migration_hold AND deployment_hold IS NULL FROM notification_runtime WHERE singleton') == t ]] || fail 'Activation paused dispatch'
+    # Let the old worker observe its replacement before completing this request.
+    sleep 3.2
+    d exec "$provider" /provider release-onboarding-barrier
+    assert_android_accepted "$during_android"
+    after_android=$(enqueue_android "$candidate_server")
+    assert_android_accepted "$after_android"
+    [[ $(d logs "$provider" 2>&1 | awk '/accepted synthetic FCM request/{n++} END{print n+0}') == 4 ]] || fail 'Unexpected physical provider request count'
     released_state=$(lifecycle)
     sql -c 'UPDATE notification_runtime SET sealed=true WHERE singleton'
     [[ $(sql -c "$prepared") == f ]] || fail 'Sealed runtime remained prepared'
-    [[ $(d wait "$worker") == 1 ]] || fail 'Delivery daemon did not fail closed after the runtime was sealed'
+    [[ $(d wait "$candidate_worker") == 1 ]] || fail 'Delivery daemon did not fail closed after the runtime was sealed'
     # Shared daemons stay running, but a sealed runtime must stop extending their leases.
     deadline=$((SECONDS + 20))
     while true; do
@@ -864,9 +969,9 @@ PY
     assert_running "$scheduler"
     assert_running "$admission"
     assert_running "$server"
-    [[ $(sql -c 'SELECT count(*) FROM application_runtime_acknowledgements') == 4 ]] || fail 'Expected four runtime acknowledgements'
+    [[ $(sql -c 'SELECT count(*) FROM application_runtime_acknowledgements') == 8 ]] || fail 'Expected four runtime acknowledgements per generation'
     [[ $(lifecycle) == "$released_state" ]] || fail 'Sealing changed lifecycle or dispatch state'
-    printf '%s\n' 'Services fixture passed: delegated activation, HTTPS enrollment while held, one simulated PILOT push, signed DELIVERED receipt, and FULL release with CLI replay'
+    printf '%s\n' 'Services fixture passed: one simulated PILOT push, signed receipt, FULL release and three synthetic Android deliveries before, across and after runtime activation without a hold'
     exit
 fi
 

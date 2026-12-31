@@ -55,7 +55,7 @@ done
 [[ "$ready" == true ]] || { echo 'PostgreSQL startup deadline exceeded' >&2; exit 1; }
 for migration in db/migrations/*.up.sql; do
     case "$migration" in
-        db/migrations/000062_*|db/migrations/000063_*|db/migrations/000064_*) ;;
+        db/migrations/000062_*|db/migrations/000063_*|db/migrations/000064_*|db/migrations/000072_*) ;;
         *) sql postgres < "$migration" ;;
     esac
 done
@@ -415,6 +415,8 @@ issuer_sql postgres < "$tmp/issuer-cutover/rollback.sql"
 [[ "$(issuer_ack "$old_digest" "$old_executor")" == 1 ]]
 [[ "$(issuer_sql postgres -c 'SELECT count(*) FROM application_server_policy_rotations')" == 2 ]]
 deny P0001 issuer_sql postgres < db/migrations/000064_staging_server_policy_rotation.down.sql
+empty_sql < db/migrations/000072_kaiapps_ios_runtime_activation.down.sql
+empty_sql < db/migrations/000071_delivery_generation_fence.down.sql
 empty_sql < db/migrations/000064_staging_server_policy_rotation.down.sql
 deployment_down=db/migrations/000063_notification_deployment_hold.down.sql
 empty_sql -c 'UPDATE notification_runtime SET deployment_hold=gen_random_uuid()'
@@ -422,7 +424,6 @@ deny P0001 empty_sql < "$deployment_down"
 empty_sql -c 'UPDATE notification_runtime SET deployment_hold=NULL'
 empty_sql < "$deployment_down"
 empty_sql < "$rotation_down"
-empty_sql < db/migrations/000071_delivery_generation_fence.down.sql
 empty_sql < "$rotation_up"
 deny 55000 empty_sql <<'SQL'
 BEGIN;

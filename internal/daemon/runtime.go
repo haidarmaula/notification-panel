@@ -69,8 +69,7 @@ func (c *Configuration) Run(ctx context.Context, logger *slog.Logger) (err error
 			return ErrConfiguration
 		}
 		if lease != nil {
-			lease.active, err = lease.refresh(startup)
-			if err != nil {
+			if err := lease.start(startup, pool); err != nil {
 				return startupFailure(ctx, err)
 			}
 		}

@@ -28,16 +28,12 @@ const fixtureIssuer = "fixture@integration-fixture.iam.gserviceaccount.com"
 const fixtureBearer = "disposable-worker-integration-access-token"
 
 const onboardingPayloadPath = "/tmp/onboarding-payload.json"
+const onboardingBarrier = "/tmp/onboarding-barrier"
 
 func main() {
-	if len(os.Args) == 2 && os.Args[1] == "read-onboarding-payload" && os.Getenv("HELLO_PROVIDER_ONBOARDING") == "synthetic" {
-		payload, err := os.ReadFile(onboardingPayloadPath)
-		if err != nil {
-			log.Fatal("missing synthetic push payload")
-		}
-		if _, err := os.Stdout.Write(payload); err != nil {
-			log.Fatal("cannot relay synthetic push payload")
-		}
+	capture := os.Getenv("HELLO_PROVIDER_ONBOARDING") == "synthetic"
+	if len(os.Args) == 2 && capture {
+		runOnboardingFixtureCommand(os.Args[1])
 		return
 	}
 	data, err := os.ReadFile("/fixtures/oauth-public.pem")
@@ -62,10 +58,9 @@ func main() {
 	}
 	load := os.Getenv("HELLO_PROVIDER_LOAD") == "synthetic"
 	local := os.Getenv("HELLO_PROVIDER_LOCAL") == "synthetic"
-	capture := os.Getenv("HELLO_PROVIDER_ONBOARDING") == "synthetic"
 	stats := &loadStats{seen: make(map[string]time.Time)}
 	server := &http.Server{
-		ReadTimeout: 5 * time.Second, WriteTimeout: 5 * time.Second, IdleTimeout: 10 * time.Second,
+		ReadTimeout: 5 * time.Second, WriteTimeout: 9 * time.Second, IdleTimeout: 10 * time.Second,
 		MaxHeaderBytes: 16 * 1024, TLSConfig: &tls.Config{MinVersion: tls.VersionTLS12, Certificates: []tls.Certificate{cert}},
 		Handler: http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 			r.Body = http.MaxBytesReader(w, r.Body, 16*1024)
@@ -113,6 +108,11 @@ func main() {
 						http.Error(w, "fixture capture unavailable", http.StatusInternalServerError)
 						return
 					}
+					if capture && os.Rename(onboardingBarrier+".armed", onboardingBarrier+".received") == nil &&
+						!waitForOnboardingFile(onboardingBarrier+".release", 7*time.Second) {
+						http.Error(w, "fixture barrier timed out", http.StatusRequestTimeout)
+						return
+					}
 					w.Header().Set("Content-Type", "application/json")
 					_, _ = w.Write([]byte(`{"name":"projects/integration-fixture/messages/accepted-1"}`))
 					log.Print("accepted synthetic FCM request")
@@ -128,6 +128,42 @@ func main() {
 	if err := server.ServeTLS(listener, "", ""); err != nil {
 		log.Fatal("fixture stopped")
 	}
+}
+
+func runOnboardingFixtureCommand(command string) {
+	var err error
+	switch command {
+	case "read-onboarding-payload":
+		var payload []byte
+		payload, err = os.ReadFile(onboardingPayloadPath)
+		if err == nil {
+			_, err = os.Stdout.Write(payload)
+		}
+	case "arm-onboarding-barrier":
+		err = os.WriteFile(onboardingBarrier+".armed", nil, 0600)
+	case "await-onboarding-barrier":
+		if !waitForOnboardingFile(onboardingBarrier+".received", 20*time.Second) {
+			log.Fatal("synthetic provider request did not reach barrier")
+		}
+	case "release-onboarding-barrier":
+		err = os.WriteFile(onboardingBarrier+".release", nil, 0600)
+	default:
+		log.Fatal("unknown synthetic provider command")
+	}
+	if err != nil {
+		log.Fatal("synthetic provider command failed")
+	}
+}
+
+func waitForOnboardingFile(path string, timeout time.Duration) bool {
+	deadline := time.Now().Add(timeout)
+	for time.Now().Before(deadline) {
+		if _, err := os.Stat(path); err == nil {
+			return true
+		}
+		time.Sleep(20 * time.Millisecond)
+	}
+	return false
 }
 
 func validAssertion(r *http.Request, public *rsa.PublicKey) bool {
@@ -178,9 +214,11 @@ func readSend(r *http.Request, load, local, onboarding bool) (token, delivery, m
 	fixture := ttl <= 5*time.Minute && (m.Token == "execution-address-0" || m.Token == "execution-address-1") && m.Data["fixture"] == "integration"
 	if onboarding {
 		// HTTPS campaign creation accepts the title, body and recipients. Bind
-		// the synthetic capture mode to that exact harmless fixture message.
-		fixture = ttl <= 5*time.Minute && m.Token == "execution-address-0" &&
-			m.Notification.Title == "Fixture pilot" && m.Notification.Body == "Synthetic enrollment test"
+		// capture to the synthetic Android address and the fixture payload.
+		alert := m.Notification.Title == "Fixture pilot" && m.Notification.Body == "Synthetic enrollment test"
+		signal := m.Notification.Title == "" && m.Notification.Body == "" && m.Data["private_signal"] == "1" &&
+			m.Data["installation_id"] != "" && len(m.Data) == 9
+		fixture = ttl <= 5*time.Minute && m.Token == "execution-address-0" && (alert || signal)
 	}
 	if local {
 		n, numErr := strconv.Atoi(strings.TrimPrefix(m.Token, "load-"))

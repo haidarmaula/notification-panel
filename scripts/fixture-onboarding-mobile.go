@@ -29,7 +29,7 @@ const fixtureStaffPassword = "isolated-release-fixture-only"
 
 var staffSubcommands = []string{
 	"staff-hash", "staff-login", "register", "upload", "enrollment", "verify",
-	"activate", "test-cohort", "release", "test-installations", "test-cohort-targets", "pilot-campaign",
+	"activate", "test-cohort", "release", "test-installations", "test-cohort-targets", "pilot-campaign", "android-campaign",
 }
 
 func main() { os.Exit(run(os.Args)) }
@@ -92,8 +92,8 @@ func staffRequest(args []string) error {
 	}
 	do := newFixtureDo(client)
 	switch args[0] {
-	case "pilot-campaign":
-		return sendPilotCampaign(args[1:], do)
+	case "pilot-campaign", "android-campaign":
+		return sendPilotCampaign(args[1:], do, args[0] == "pilot-campaign")
 	case "staff-login":
 		return fixtureStaffLogin(do)
 	case "test-installations", "test-cohort-targets":
@@ -362,7 +362,7 @@ func pollFixtureVerification(location string, headers map[string]string, do fixt
 	return errors.New("fixture OAuth verification did not finish")
 }
 
-func sendPilotCampaign(args []string, do fixtureDo) error {
+func sendPilotCampaign(args []string, do fixtureDo, grantStaff bool) error {
 	if len(args) != 4 {
 		return errors.New("expected app, staff, enrolled user and send key")
 	}
@@ -384,12 +384,15 @@ func sendPilotCampaign(args []string, do fixtureDo) error {
 	if err != nil || len(token) == 0 {
 		return errors.New("missing fixture access token on stdin")
 	}
-	headers := map[string]string{"Authorization": "Bearer " + strings.TrimSpace(string(token)), "If-None-Match": "*"}
-	if _, err := do(http.MethodPut, "/api/v1/admin/apps/"+app.String()+"/staff-grants/"+args[1], headers,
-		map[string]bool{"is_active": true}, http.StatusCreated, nil); err != nil {
-		return err
+	headers := map[string]string{"Authorization": "Bearer " + strings.TrimSpace(string(token))}
+	if grantStaff {
+		headers["If-None-Match"] = "*"
+		if _, err := do(http.MethodPut, "/api/v1/admin/apps/"+app.String()+"/staff-grants/"+args[1], headers,
+			map[string]bool{"is_active": true}, http.StatusCreated, nil); err != nil {
+			return err
+		}
+		delete(headers, "If-None-Match")
 	}
-	delete(headers, "If-None-Match")
 
 	path := "/api/v1/apps/" + app.String() + "/campaigns"
 	type campaignResponse struct {

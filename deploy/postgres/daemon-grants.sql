@@ -103,7 +103,9 @@ INSERT INTO daemon_routines VALUES
 INSERT INTO daemon_routines
 SELECT 'd', signature FROM (VALUES
     (to_regprocedure('public.delivery_worker_scope(uuid)')),
-    (to_regprocedure('public.lock_delivery_generation(bigint,bigint,uuid)'))
+    (to_regprocedure('public.lock_delivery_generation(bigint,bigint,uuid)')),
+    (to_regprocedure('public.register_delivery_generation_fence(uuid,bigint,uuid)')),
+    (to_regprocedure('public.delivery_generation_replaced(uuid,bigint,uuid)'))
 ) AS scope(signature)
 WHERE signature IS NOT NULL;
 
