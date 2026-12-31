@@ -4,6 +4,7 @@
 import base64
 import copy
 import json
+import os
 import pathlib
 import sys
 import tarfile
@@ -122,7 +123,8 @@ def render(root, image, network, mode, *exact_ids):
         candidate_worker = copy.deepcopy(worker)
         candidate_worker["database_url"] = database_url("worker_candidate")
         routes = candidate_worker["delivery"]["routes"]
-        routes.append(dict(routes[0], key="ios", platform="IOS"))
+        if os.environ.get("HELLO_TEST_LEGACY_HANDOFF") != "1":
+            routes.append(dict(routes[0], key="ios", platform="IOS"))
         policies["worker-candidate.json"] = candidate_worker
         candidate_mobile = copy.deepcopy(policies["mobile.json"])
         routes = candidate_mobile["projects"][0]["routes"]

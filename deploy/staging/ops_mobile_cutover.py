@@ -9,7 +9,9 @@ import os
 from pathlib import Path
 import re
 import stat
+import sys
 from uuid import UUID
+from urllib.parse import unquote, urlsplit
 
 from ops_common import atomic
 
@@ -73,6 +75,39 @@ def candidate_policies(server_bytes, mobile_bytes, app_id, ios_app_id, ios_route
     mobile = (json.dumps(mobile, separators=(',', ':')) + '\n').encode()
     digest = hashlib.sha256(hashlib.sha256(server).digest() + hashlib.sha256(mobile).digest())
     return server, mobile, digest.hexdigest()
+
+
+def candidate_android_worker(worker_bytes, profile_bytes, candidate_database_url, candidate_image):
+    """Render a new login and pinned worker image without changing Android delivery."""
+    worker = json.loads(worker_bytes, object_pairs_hook=unique_fields)
+    profile = json.loads(profile_bytes, object_pairs_hook=unique_fields)
+    old = urlsplit(worker['database_url'])
+    new = urlsplit(candidate_database_url)
+    candidate_login = unquote(new.username or '')
+    if ((new.scheme, new.hostname, new.port, new.path, new.query, new.fragment)
+            != (old.scheme, old.hostname, old.port, old.path, old.query, old.fragment)
+            or new.scheme not in ('postgres', 'postgresql') or not new.password
+            or not re.fullmatch(r'[a-z_][a-z0-9_]{0,62}', candidate_login)
+            or candidate_login == unquote(old.username or '')):
+        raise ValueError('Expected a dedicated login on the existing database endpoint.')
+    delivery = worker['delivery']
+    app_id = delivery['application_id']
+    routes = delivery['routes']
+    if (worker['mode'] != 'delivery_only' or delivery['environment'] != 'staging'
+            or str(UUID(app_id)) != app_id or not routes
+            or any(route['platform'] != 'ANDROID' for route in routes)):
+        raise ValueError('Expected an Android-only staging delivery policy.')
+    image = re.compile(r'[a-z0-9][a-z0-9._:/-]{0,254}@sha256:[a-f0-9]{64}')
+    if (profile['environment'] != 'staging' or type(profile['revision']) is not int or profile['revision'] < 1
+            or not image.fullmatch(profile['delivery_image']) or not image.fullmatch(candidate_image)
+            or profile['delivery_image'] == candidate_image):
+        raise ValueError('Expected a distinct pinned staging worker image.')
+
+    worker['database_url'] = candidate_database_url
+    profile['delivery_image'] = candidate_image
+    profile['revision'] += 1
+    return tuple((json.dumps(policy, separators=(',', ':')) + '\n').encode()
+                 for policy in (worker, profile))
 
 
 @contextmanager
@@ -139,6 +174,9 @@ def switch_mobile_upstream(path, active, candidate, *, require_candidate, valida
 
 
 def main():
+    if len(sys.argv) > 1 and sys.argv[1] == 'android-worker':
+        render_android_worker(sys.argv[2:])
+        return
     parser = argparse.ArgumentParser(description='Render protected candidate policy files without activating them.')
     parser.add_argument('--server-policy', type=Path, required=True)
     parser.add_argument('--mobile-policy', type=Path, required=True)
@@ -160,6 +198,26 @@ def main():
     except (OSError, TypeError, KeyError, ValueError):
         parser.exit(1, 'Could not render candidate policies. Check the protected inputs and output directory.\n')
     print('Prepared protected candidate policies.')
+
+
+def render_android_worker(argv):
+    parser = argparse.ArgumentParser(description='Render protected Android-only replacement worker policies.')
+    parser.add_argument('--worker-policy', type=Path, required=True)
+    parser.add_argument('--runtime-profile', type=Path, required=True)
+    parser.add_argument('--candidate-database-url-file', type=Path, required=True)
+    parser.add_argument('--candidate-image', required=True)
+    parser.add_argument('--out', type=Path, required=True)
+    args = parser.parse_args(argv)
+    try:
+        worker, profile = candidate_android_worker(
+            args.worker_policy.read_bytes(), args.runtime_profile.read_bytes(),
+            args.candidate_database_url_file.read_text().strip(), args.candidate_image)
+        args.out.mkdir(mode=0o700, exist_ok=False)
+        atomic(args.out / 'worker.json', worker)
+        atomic(args.out / 'runtime-preparation-policy.json', profile)
+    except (OSError, TypeError, KeyError, ValueError):
+        parser.exit(1, 'Could not render the Android worker. Check the protected inputs and output directory.\n')
+    print('Prepared protected Android worker and runtime profile.')
 
 
 if __name__ == '__main__':

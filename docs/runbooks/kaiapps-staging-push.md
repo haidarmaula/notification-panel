@@ -95,10 +95,42 @@ continuing with ingress. Reverting the ingress only returns mobile traffic
 to the previous server. A runtime recovery still has to preserve the active
 generation fence and pending delivery evidence.
 
-An active worker from before migration 000072 cannot report this capability.
-The ordinary release path cannot bootstrap the capability without its hold.
-Approve and verify a separate worker bootstrap before attempting this
-activation on such an environment.
+### Upgrade an active legacy Android worker
+
+An active worker from before migration 000072 cannot report the generation
+fence. Use the Android-only bootstrap before the additive iOS switch.
+
+1. Build and verify the replacement image and review the protected runtime
+   profile. Use `ops_mobile_cutover.py android-worker` to render the dedicated
+   worker login and the profile revision with the pinned image. Install
+   migrations 000071 through 000074 and the daemon grants before starting
+   a candidate. Use an online migration path with a short lock timeout.
+2. Apply `upgrade_staging_worker_profile` against the observed generation,
+   profile revision and both policy digests. It preserves the existing
+   capacity limits and the active worker's reservation. Approve the new
+   executor scope and reserve the Android-only replacement using the new
+   profile. Keep the same verified Firebase configuration, source, encryption
+   material and Android route. Approve the candidate delivery policy digest
+   and reuse the three shared component policies.
+3. Verify the candidate's four leases, approved image and registered delivery
+   fence. Call `handoff_staging_legacy_delivery` with the exact old and new
+   policy digests. If it reports busy, let dispatch continue and retry during a
+   natural gap. It changes the generation only when there are no active
+   campaign leases or unresolved pending attempts. Queued work stays eligible.
+4. Confirm the new generation and Android delivery are healthy. Confirm the
+   old worker has exited, then reconcile and release the old allocation.
+   Proceed with the additive iOS candidate and public gateway switch.
+
+The legacy worker's old database login cannot claim or charge after the
+handoff. Recovery requires a newly approved generation. The ordinary staging
+deployment and rollback commands still acquire a hold.
+
+Verify the legacy handoff with the pre-fence worker binary and the isolated
+service fixture:
+
+```bash
+HELLO_TEST_LEGACY_HANDOFF=1 bash scripts/application-onboarding-preflight-fixture.sh --preflight-services
+```
 
 Run the gateway fixture with the pinned staging Nginx image present locally:
 

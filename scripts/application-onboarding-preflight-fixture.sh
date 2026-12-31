@@ -5,7 +5,11 @@ set -euo pipefail
 cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.."
 mode=${1:-}
 case "$mode" in --preflight|--preflight-services) ;; *) exit 2 ;; esac
+legacy_handoff=${HELLO_TEST_LEGACY_HANDOFF:-0}
 fail() { printf '%s\n' "$*" >&2; exit 1; }
+if [[ "$legacy_handoff" == 1 && "$mode" != --preflight-services ]]; then
+    fail 'Legacy handoff requires the isolated services fixture'
+fi
 if [[ "$mode" == --preflight ]]; then
     [[ $(uname -s) == Linux && $EUID == 0 && -S /var/run/docker.sock ]] ||
         fail 'Full preflight requires root and a local Docker socket on a disposable Linux host'
@@ -56,6 +60,7 @@ worker_tag="hello-preflight-fixture:$name"
 shared_tag="hello-preflight-fixture:$name-shared"
 candidate_worker_tag="hello-preflight-fixture:$name-worker-candidate"
 candidate_server_tag="hello-preflight-fixture:$name-server-candidate"
+legacy_worker_tag="hello-preflight-fixture:$name-worker-legacy"
 release_tag="hello-preflight-fixture:$name-release"
 cohort_tag="hello-preflight-fixture:$name-cohort"
 cohort_images=''
@@ -91,15 +96,15 @@ cleanup() {
     done
     if $executor_network_owned; then d network rm "$name-executor" >/dev/null || rc=1; fi
     if $network_owned; then d network rm "$name" >/dev/null || rc=1; fi
+    for image in "$candidate_worker_tag" "$candidate_server_tag" "$legacy_worker_tag"; do
+        if d image inspect "$image" >/dev/null 2>&1; then d image rm "$image" >/dev/null || rc=1; fi
+    done
     if $image_owned; then d image rm "$worker_tag" >/dev/null || rc=1; fi
     if $release_image_owned; then d image rm "$release_tag" >/dev/null || rc=1; fi
     for id in $cohort_images; do d image rm "$id" >/dev/null || rc=1; done
     if $activation_image_owned; then d image rm "$activation_tag" >/dev/null || rc=1; fi
     if $bootstrap_image_owned; then d image rm "$bootstrap_tag" >/dev/null || rc=1; fi
     if $shared_image_owned; then d image rm "$shared_tag" >/dev/null || rc=1; fi
-    for image in "$candidate_worker_tag" "$candidate_server_tag"; do
-        if d image inspect "$image" >/dev/null 2>&1; then d image rm "$image" >/dev/null || rc=1; fi
-    done
     if $etc_owned; then rm -rf -- /etc/hello || rc=1; fi
     if $var_owned; then rm -rf -- /var/lib/hello || rc=1; fi
     rm -rf -- "$tmp" || rc=1
@@ -369,6 +374,19 @@ SQL
         'ADD policy.tar /' 'ENTRYPOINT ["/worker"]' |
         "$timeout_bin" -k 5s 90s docker build -q --platform "linux/$arch" -t "$worker_tag" -f - "$tmp/image" >/dev/null
     image_owned=true
+    if [[ "$legacy_handoff" == 1 ]]; then
+        # Build the fixture's old worker from before the generation checks.
+        legacy_ref=594c57fabd408fb6f9a0369aa7f0e750f14623e3
+        mkdir "$tmp/legacy"
+        git archive "$legacy_ref" | tar -x -C "$tmp/legacy"
+        (
+            cd "$tmp/legacy"
+            "$timeout_bin" -k 5s 180s env CGO_ENABLED=0 GOOS=linux GOARCH="$arch" \
+                "$go_bin" build -trimpath -o "$tmp/image/legacy-worker" ./cmd/worker
+        )
+        printf '%s\n' "FROM $worker_tag" 'COPY --chmod=0555 legacy-worker /worker' |
+            "$timeout_bin" -k 5s 90s docker build -q --platform "linux/$arch" -t "$legacy_worker_tag" -f - "$tmp/image" >/dev/null
+    fi
     inputs archive mobile-candidate.json:etc/hello/mobile.json:0640:0.65532 > "$tmp/image/mobile-candidate.tar"
     inputs archive worker-candidate.json:etc/hello/worker.json:0640:0.65532 > "$tmp/image/worker-candidate.tar"
     for candidate in server worker; do
@@ -894,12 +912,43 @@ PY
         done
         fail "Synthetic Android campaign $campaign did not complete exactly one accepted attempt"
     }
+    if [[ "$legacy_handoff" == 1 ]]; then
+        # Fixture setup only. Seed a running pre-fence worker before measuring
+        # continuity. All campaigns in the handoff test use live workers.
+        d stop "$worker" >/dev/null
+        d rm "$worker" >/dev/null
+        sql -c "DELETE FROM application_delivery_generation_fences WHERE application_id=$app_id AND generation=1;
+            UPDATE application_runtime_acknowledgements SET acknowledged_at=clock_timestamp()-interval '30 seconds',
+                lease_expires_at=clock_timestamp()-interval '15 seconds'
+            WHERE application_id=$app_id AND generation=1 AND component='DELIVERY';"
+        create_daemon "$worker" "$legacy_worker_tag" --run-approved-delivery
+        d start "$worker" >/dev/null
+        assert_renewal "$worker" DELIVERY "$worker_digest"
+    fi
     before_android=$(enqueue_android "$server")
     assert_android_accepted "$before_android"
     policy_snapshot=$(sql -c "SELECT to_jsonb(p) FROM application_dispatch_policy p WHERE application_id=$app_id")
+    expected_fences=2
+    candidate_profile=1
+    candidate_executor=fixture_executor
+    if [[ "$legacy_handoff" == 1 ]]; then
+        expected_fences=1
+        candidate_server_digest=$server_digest
+        candidate_profile=2
+        candidate_executor=fixture_executor_candidate
+        replacement_profile_digest=$(printf '%s' "$candidate_worker_digest" | shasum -a 256 | cut -d ' ' -f 1)
+        upgrade_profile="SELECT upgrade_staging_worker_profile('$app',1,1,decode('$policy_digest','hex'),decode('$replacement_profile_digest','hex'));"
+        [[ $(sql -c "$upgrade_profile") == 2 ]] || fail 'Could not upgrade the pinned delivery profile online'
+        sql -v app_id="$app_id" <<'SQL'
+CREATE ROLE fixture_executor_candidate LOGIN IN ROLE hello_onboarding_runtime_executor;
+INSERT INTO application_runtime_executor_scopes(role_id,application_id,environment,profile_revision)
+VALUES('fixture_executor_candidate'::regrole::oid,:app_id,'staging',2);
+SQL
+    fi
 
     sql -v app="$app" -v app_id="$app_id" -v config="$config" -v cohort="$cohort" \
-        -v delivery="$candidate_worker_digest" -v server="$candidate_server_digest" <<'SQL'
+        -v delivery="$candidate_worker_digest" -v server="$candidate_server_digest" \
+        -v profile="$candidate_profile" -v executor="$candidate_executor" <<'SQL'
 CREATE ROLE fixture_worker_candidate LOGIN IN ROLE hello_delivery PASSWORD 'worker_candidate_only';
 GRANT EXECUTE ON FUNCTION acknowledge_application_runtime(uuid,bigint,text,bytea,uuid) TO fixture_worker_candidate;
 UPDATE application_onboarding SET candidate_configuration_id=:'config' WHERE application_id=:app_id;
@@ -907,31 +956,37 @@ INSERT INTO kaiapps_staging_push(application_id,cohort_id,origin_epoch,source_ep
 SELECT :app_id,:'cohort',origin_epoch,source_epoch,'android','mobile' FROM notification_runtime WHERE singleton;
 SELECT setup.revision AS setup_revision,n.origin_epoch,n.source_epoch,gen_random_uuid() AS replacement FROM application_onboarding setup
 CROSS JOIN notification_runtime n WHERE setup.application_id=:app_id AND n.singleton \gset
-SET SESSION AUTHORIZATION fixture_executor;
-SELECT reserve_application_onboarding_runtime(:'app',:'replacement',:'config',2,1,:setup_revision,:'origin_epoch',:'source_epoch');
+SET SESSION AUTHORIZATION :"executor";
+SELECT reserve_application_onboarding_runtime(:'app',:'replacement',:'config',2,:profile,:setup_revision,:'origin_epoch',:'source_epoch');
 RESET SESSION AUTHORIZATION;
 INSERT INTO application_worker_preflight_scopes(application_id,configuration_id,environment,generation,
     profile_revision,delivery_policy_sha256,worker_role)
-VALUES(:app_id,:'config','staging',2,1,decode(:'delivery','hex'),'fixture_worker_candidate'::regrole::oid);
+VALUES(:app_id,:'config','staging',2,:profile,decode(:'delivery','hex'),'fixture_worker_candidate'::regrole::oid);
 INSERT INTO application_runtime_component_scopes(application_id,generation,component,login_role,policy_sha256)
 SELECT application_id,2,component,
     CASE WHEN component='DELIVERY' THEN 'fixture_worker_candidate'::regrole::oid ELSE login_role END,
     CASE component WHEN 'DELIVERY' THEN decode(:'delivery','hex') WHEN 'SERVER' THEN decode(:'server','hex') ELSE policy_sha256 END
 FROM application_runtime_component_scopes WHERE application_id=:app_id AND generation=1;
 SQL
-    create_daemon "$candidate_server" --entrypoint /server "$candidate_server_tag" --deployment
     create_daemon "$candidate_worker" --entrypoint /worker "$candidate_worker_tag" --run-approved-delivery
-    d start "$candidate_server" "$candidate_worker" >/dev/null
+    if [[ "$legacy_handoff" == 1 ]]; then
+        candidate_api=$server
+        d start "$candidate_worker" >/dev/null
+    else
+        candidate_api=$candidate_server
+        create_daemon "$candidate_server" --entrypoint /server "$candidate_server_tag" --deployment
+        d start "$candidate_server" "$candidate_worker" >/dev/null
+    fi
     revision=$(sql -c "SELECT revision FROM application_onboarding WHERE application_id=$app_id")
     activate_ios="SELECT activate_kaiapps_ios_runtime('$app',1,2,$revision,'android','ios',decode('$candidate_server_digest','hex'),decode('$candidate_worker_digest','hex'));"
     if sql -c "SET SESSION AUTHORIZATION fixture_worker; $activate_ios" >/dev/null 2>&1; then
         fail 'Delivery worker could activate a replacement'
     fi
     deadline=$((SECONDS + 30))
-    until [[ $(sql -c "SELECT onboarding_runtime_prepared($app_id,2,'$config') AND count(*)=2 FROM application_delivery_generation_fences WHERE application_id=$app_id") == t ]]; do
+    until [[ $(sql -c "SELECT onboarding_runtime_prepared($app_id,2,'$config') AND count(*)=$expected_fences FROM application_delivery_generation_fences WHERE application_id=$app_id") == t ]]; do
         (( SECONDS < deadline )) || fail 'Replacement processes did not become ready'
         assert_running "$candidate_worker"
-        assert_running "$candidate_server"
+        assert_running "$candidate_api"
         sleep .25
     done
     if sql -c "BEGIN; DELETE FROM application_delivery_generation_fences WHERE application_id=$app_id AND generation=1; $activate_ios ROLLBACK;" >/dev/null 2>&1; then
@@ -940,16 +995,39 @@ SQL
     d exec "$provider" /provider arm-onboarding-barrier
     during_android=$(enqueue_android "$server")
     d exec "$provider" /provider await-onboarding-barrier
-    [[ $(sql -c "$activate_ios") == 2 ]] || fail 'Replacement generation was not activated'
+    if [[ "$legacy_handoff" == 1 ]]; then
+        handoff="SELECT handoff_staging_legacy_delivery('$app',1,2,$revision,decode('$worker_digest','hex'),decode('$candidate_worker_digest','hex'));"
+        [[ $(sql -c "$handoff") == f ]] || fail 'Legacy handoff crossed unresolved provider work'
+        [[ $(sql -c "SELECT runtime_generation FROM application_onboarding WHERE application_id=$app_id") == 1 ]] || fail 'Legacy handoff changed generation while busy'
+        d exec "$provider" /provider release-onboarding-barrier
+        assert_android_accepted "$during_android"
+        deadline=$((SECONDS + 20))
+        until [[ $(sql -c "$handoff") == t ]]; do
+            (( SECONDS < deadline )) || fail 'No natural gap for legacy handoff'
+            sleep .25
+        done
+        [[ $(sql -c "SELECT android_route,ios_route FROM kaiapps_staging_push WHERE application_id=$app_id") == 'android|' ]] || fail 'Legacy handoff changed routes'
+        [[ $(sql -c "BEGIN; SET SESSION AUTHORIZATION fixture_worker;
+            WITH attempted AS (UPDATE notifications SET lease_generation=lease_generation+1
+                WHERE application_id=$app_id AND id=$during_android RETURNING id)
+            SELECT count(*) FROM attempted; ROLLBACK;") == 0 ]] || fail 'Retired legacy worker acquired a new lease'
+        [[ $(sql -c "BEGIN; SET SESSION AUTHORIZATION fixture_worker;
+            WITH attempted AS (UPDATE notification_delivery_intents SET attempt_count=attempt_count+1
+                WHERE application_id=$app_id AND notification_id=$during_android RETURNING id)
+            SELECT count(*) FROM attempted; ROLLBACK;") == 0 ]] || fail 'Retired legacy worker charged a new attempt'
+        [[ $(d wait "$worker") == 1 ]] || fail 'Legacy worker did not retire'
+    else
+        [[ $(sql -c "$activate_ios") == 2 ]] || fail 'Replacement generation was not activated'
+        [[ $(sql -c "SELECT android_route,ios_route FROM kaiapps_staging_push WHERE application_id=$app_id") == 'android|ios' ]] || fail 'Routes changed unexpectedly'
+        # Let the old worker observe its replacement before completing this request.
+        sleep 3.2
+        d exec "$provider" /provider release-onboarding-barrier
+        assert_android_accepted "$during_android"
+    fi
     [[ $(sql -c "SELECT runtime_generation FROM application_onboarding WHERE application_id=$app_id") == 2 ]] || fail 'Generation did not change'
-    [[ $(sql -c "SELECT android_route,ios_route FROM kaiapps_staging_push WHERE application_id=$app_id") == 'android|ios' ]] || fail 'Routes changed unexpectedly'
     [[ $(sql -c "SELECT to_jsonb(p) FROM application_dispatch_policy p WHERE application_id=$app_id") == "$policy_snapshot" ]] || fail 'Dispatch policy changed during activation'
     [[ $(sql -c 'SELECT NOT sealed AND NOT migration_hold AND deployment_hold IS NULL FROM notification_runtime WHERE singleton') == t ]] || fail 'Activation paused dispatch'
-    # Let the old worker observe its replacement before completing this request.
-    sleep 3.2
-    d exec "$provider" /provider release-onboarding-barrier
-    assert_android_accepted "$during_android"
-    after_android=$(enqueue_android "$candidate_server")
+    after_android=$(enqueue_android "$candidate_api")
     assert_android_accepted "$after_android"
     [[ $(d logs "$provider" 2>&1 | awk '/accepted synthetic FCM request/{n++} END{print n+0}') == 4 ]] || fail 'Unexpected physical provider request count'
     released_state=$(lifecycle)
@@ -971,7 +1049,7 @@ SQL
     assert_running "$server"
     [[ $(sql -c 'SELECT count(*) FROM application_runtime_acknowledgements') == 8 ]] || fail 'Expected four runtime acknowledgements per generation'
     [[ $(lifecycle) == "$released_state" ]] || fail 'Sealing changed lifecycle or dispatch state'
-    printf '%s\n' 'Services fixture passed: one simulated PILOT push, signed receipt, FULL release and three synthetic Android deliveries before, across and after runtime activation without a hold'
+    printf '%s\n' "Services fixture passed: three synthetic Android deliveries with dispatch FULL (legacy handoff: $legacy_handoff)"
     exit
 fi
 

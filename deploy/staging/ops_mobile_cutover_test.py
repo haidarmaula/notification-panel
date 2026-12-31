@@ -8,7 +8,7 @@ import time
 import unittest
 import uuid
 
-from ops_mobile_cutover import candidate_policies, switch_mobile_upstream
+from ops_mobile_cutover import candidate_android_worker, candidate_policies, switch_mobile_upstream
 
 
 ROUTES = Path(__file__).with_name('mobile-public-routes.conf')
@@ -19,6 +19,28 @@ HOST = 'hello-api-staging.koperasi-astra.com'
 
 
 class CandidatePolicyTest(unittest.TestCase):
+    def test_android_worker_upgrade_preserves_policy_except_login_and_image(self):
+        old_dsn = 'postgres://android_old:fixture@postgres:5432/hello?sslmode=verify-full'
+        candidate_dsn = old_dsn.replace('android_old', 'android_candidate')
+        old_image = 'hello/delivery@sha256:' + 'a' * 64
+        new_image = 'hello/delivery@sha256:' + 'b' * 64
+        worker = {'database_url': old_dsn, 'mode': 'delivery_only', 'log_source_id': 'fixture',
+                  'delivery': {'application_id': APP, 'environment': 'staging',
+                               'routes': [{'platform': 'ANDROID', 'key': 'android'}]}}
+        profile = {'environment': 'staging', 'revision': 2, 'delivery_image': old_image,
+                   'max_overlap': 1, 'max_database_connections': 4}
+        sources = (json.dumps(worker), json.dumps(profile))
+        worker_bytes, profile_bytes = candidate_android_worker(*sources, candidate_dsn, new_image)
+        self.assertEqual(json.loads(worker_bytes), dict(worker, database_url=candidate_dsn))
+        self.assertEqual(json.loads(profile_bytes), dict(profile, revision=3, delivery_image=new_image))
+        for dsn, image in ((old_dsn, new_image), (candidate_dsn, old_image),
+                           (old_dsn.replace('android_old', '%61ndroid_old'), new_image),
+                           (candidate_dsn.replace('@postgres', '@another'), new_image),
+                           (candidate_dsn.replace('verify-full', 'disable'), new_image)):
+            with self.subTest(dsn=dsn, image=image):
+                with self.assertRaises(ValueError):
+                    candidate_android_worker(*sources, dsn, image)
+
     def test_candidate_preserves_existing_project_and_android_route(self):
         server = {'ingress': {'endpoint': {'listen': '127.0.0.1:8080'}},
                   'monitoring': {'listen': '127.0.0.1:19101'}, 'api_key': 'fixture'}
