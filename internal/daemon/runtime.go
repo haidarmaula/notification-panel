@@ -52,7 +52,11 @@ func (c *Configuration) Run(ctx context.Context, logger *slog.Logger) (err error
 	}()
 	if c.role == deployment.Worker && c.delivery != nil {
 		state := observability.New("delivery_recovery", "delivery_updates")
-		poller, client, err := c.delivery.open(startup, pool, state.Provider())
+		lease, err := c.prepareDeliveryLease(startup, pool)
+		if err != nil {
+			return startupFailure(ctx, err)
+		}
+		poller, client, err := c.delivery.open(startup, pool, state.Provider(), lease)
 		if err != nil {
 			return startupFailure(ctx, ErrConfiguration)
 		}
@@ -64,9 +68,11 @@ func (c *Configuration) Run(ctx context.Context, logger *slog.Logger) (err error
 		if err != nil {
 			return ErrConfiguration
 		}
-		lease, err := c.startDeliveryLease(startup, pool)
-		if err != nil {
-			return startupFailure(ctx, err)
+		if lease != nil {
+			lease.active, err = lease.refresh(startup)
+			if err != nil {
+				return startupFailure(ctx, err)
+			}
 		}
 		cancelStartup()
 		return state.Run(ctx, c.monitoring, pool, logger, func(ctx context.Context) error {

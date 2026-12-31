@@ -223,6 +223,24 @@ func (q *Queries) GetExecutionProviderRoute(ctx context.Context, arg GetExecutio
 	return i, err
 }
 
+const lockDeliveryGeneration = `-- name: LockDeliveryGeneration :one
+SELECT public.lock_delivery_generation($1::bigint,
+    $2::bigint,$3::uuid)::boolean AS allowed
+`
+
+type LockDeliveryGenerationParams struct {
+	ApplicationID int64       `db:"application_id"`
+	Generation    int64       `db:"generation"`
+	InstanceID    pgtype.UUID `db:"instance_id"`
+}
+
+func (q *Queries) LockDeliveryGeneration(ctx context.Context, arg LockDeliveryGenerationParams) (bool, error) {
+	row := q.db.QueryRow(ctx, lockDeliveryGeneration, arg.ApplicationID, arg.Generation, arg.InstanceID)
+	var allowed bool
+	err := row.Scan(&allowed)
+	return allowed, err
+}
+
 const lockDeviceExecutionCampaign = `-- name: LockDeviceExecutionCampaign :one
 SELECT n.status,n.deadline_at,n.origin_epoch,n.source_epoch FROM notifications n
 WHERE n.application_id=$1::bigint AND n.id=$2::bigint

@@ -8,6 +8,12 @@ each daemon's protected configuration. Run the template again after installing
 migration 000037 so route readers and prepared intents use the approved route
 decision. The companion file is loaded relative to the main template.
 
+After migration 000071, reapply the template before starting a managed
+delivery worker built against that migration. The worker checks its active
+generation and live runtime instance when it acquires send work, reserves an
+attempt, and authorizes the provider call. Result settlement retains the
+existing attempt and campaign lease checks.
+
 A security administrator provisions these ordinary groups in the reviewed
 target cluster. The template verifies they exist, own no objects, hold no other
 roles, and lack login, replication, bypass-RLS, superuser, database creation,

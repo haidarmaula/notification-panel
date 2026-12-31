@@ -101,7 +101,10 @@ INSERT INTO daemon_routines VALUES
 ('s','public.clear_finished_replay_claim(bigint,uuid,uuid,integer,bigint,uuid)');
 
 INSERT INTO daemon_routines
-SELECT 'd', signature FROM (SELECT to_regprocedure('public.delivery_worker_scope(uuid)') AS signature) scope
+SELECT 'd', signature FROM (VALUES
+    (to_regprocedure('public.delivery_worker_scope(uuid)')),
+    (to_regprocedure('public.lock_delivery_generation(bigint,bigint,uuid)'))
+) AS scope(signature)
 WHERE signature IS NOT NULL;
 
 DO $$

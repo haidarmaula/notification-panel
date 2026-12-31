@@ -76,6 +76,39 @@ SELECT 1/0;
 \else
 SELECT 1/0;
 \endif
+\if :{?delivery_instance}
+SET SESSION AUTHORIZATION fixture_worker_a;
+SELECT lock_delivery_generation(:app_id,1,:'delivery_instance')
+    AND NOT lock_delivery_generation(:app_id,2,:'delivery_instance')
+    AND NOT lock_delivery_generation(:app_id,1,gen_random_uuid()) AS delivery_generation_checked \gset
+RESET SESSION AUTHORIZATION;
+\if :delivery_generation_checked
+\else
+SELECT 1/0;
+\endif
+SAVEPOINT stale_delivery_generation;
+UPDATE application_onboarding SET runtime_generation=2 WHERE application_id=:app_id;
+SET SESSION AUTHORIZATION fixture_worker_a;
+SELECT NOT lock_delivery_generation(:app_id,1,:'delivery_instance') AS stale_generation_denied \gset
+RESET SESSION AUTHORIZATION;
+\if :stale_generation_denied
+\else
+SELECT 1/0;
+\endif
+ROLLBACK TO SAVEPOINT stale_delivery_generation;
+SAVEPOINT expired_delivery_instance;
+UPDATE application_runtime_acknowledgements SET acknowledged_at=clock_timestamp()-interval '30 seconds',
+    lease_expires_at=clock_timestamp()-interval '15 seconds'
+WHERE application_id=:app_id AND generation=1 AND component='DELIVERY';
+SET SESSION AUTHORIZATION fixture_worker_a;
+SELECT NOT lock_delivery_generation(:app_id,1,:'delivery_instance') AS expired_instance_denied \gset
+RESET SESSION AUTHORIZATION;
+\if :expired_instance_denied
+\else
+SELECT 1/0;
+\endif
+ROLLBACK TO SAVEPOINT expired_delivery_instance;
+\endif
 \if :{?test_cohort}
 CREATE ROLE fixture_cohort_coordinator LOGIN;
 CREATE ROLE fixture_cohort_verifier LOGIN;

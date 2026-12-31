@@ -55,9 +55,11 @@ func (p ExecutionPolicy) Validate() error {
 // Execution owns one random process identity and immutable policy. Its operations
 // use the delivery ledger and outbox; it never calls a provider or broker.
 type Execution struct {
-	db     Transactor
-	owner  pgtype.UUID
-	policy ExecutionPolicy
+	db                Transactor
+	owner             pgtype.UUID
+	policy            ExecutionPolicy
+	runtimeGeneration int64
+	runtimeInstance   pgtype.UUID
 }
 
 // ExecutionLease is an opaque acknowledged-commit capability. It cannot be
@@ -96,6 +98,20 @@ func NewExecution(db Transactor, policy ExecutionPolicy) (*Execution, error) {
 	return &Execution{db: db, owner: owner, policy: policy}, nil
 }
 
+// NewManagedExecution also binds send authority to a delivery runtime lease.
+func NewManagedExecution(db Transactor, policy ExecutionPolicy, generation int64, instance pgtype.UUID) (*Execution, error) {
+	if generation < 1 || !executionUUID(instance) {
+		return nil, ErrExecutionInput
+	}
+	execution, err := NewExecution(db, policy)
+	if err != nil {
+		return nil, err
+	}
+	execution.runtimeGeneration = generation
+	execution.runtimeInstance = instance
+	return execution, nil
+}
+
 // Acquire increments the campaign generation only after the previous lease is
 // absent/expired and work is due or ready for finalization. Errors return no capability,
 // including unknown commit acknowledgement. The accepted TTL is never extended.
@@ -119,6 +135,11 @@ func (s *Execution) acquire(ctx context.Context, application pgtype.UUID, notifi
 		recoveryMatches := discovered != nil && discovered.origin == runtime.OriginEpoch && discovered.source == runtime.SourceEpoch
 		if !freshAllowed && !recoveryMatches {
 			return ErrExecutionHeld
+		}
+		if sendAllowed {
+			if err := s.lockSendGeneration(ctx, q, appID); err != nil {
+				return err
+			}
 		}
 		if err := lockExecutionCampaign(ctx, q, appID, notificationID, runtime); err != nil {
 			return err
@@ -224,6 +245,9 @@ func (s *Execution) Reserve(ctx context.Context, lease *ExecutionLease, delivery
 	var provisional *AttemptReservation
 	err := s.transaction(ctx, func(ctx context.Context, q *sqlc.Queries) error {
 		if err := s.lockLeaseBase(ctx, q, lease); err != nil {
+			return err
+		}
+		if err := s.lockSendGeneration(ctx, q, lease.applicationID); err != nil {
 			return err
 		}
 		identity, err := q.GetExecutionIntentIdentity(ctx, sqlc.GetExecutionIntentIdentityParams{
@@ -369,6 +393,26 @@ func (s *Execution) lockLeaseBase(ctx context.Context, q *sqlc.Queries, lease *E
 	leaseStillValid := sendAllowed && appID == lease.applicationID &&
 		runtime.OriginEpoch == lease.origin && runtime.SourceEpoch == lease.source
 	if !leaseStillValid {
+		return ErrExecutionHeld
+	}
+	return nil
+}
+
+// Only transactions that authorize new delivery work check the runtime generation.
+// A worker can still settle a charged attempt or release its campaign lease.
+func (s *Execution) lockSendGeneration(ctx context.Context, q *sqlc.Queries, appID int64) error {
+	if s.runtimeGeneration == 0 {
+		return nil
+	}
+	allowed, err := q.LockDeliveryGeneration(ctx, sqlc.LockDeliveryGenerationParams{
+		ApplicationID: appID,
+		Generation:    s.runtimeGeneration,
+		InstanceID:    s.runtimeInstance,
+	})
+	if err != nil {
+		return err
+	}
+	if !allowed {
 		return ErrExecutionHeld
 	}
 	return nil

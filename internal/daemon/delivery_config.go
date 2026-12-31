@@ -190,8 +190,14 @@ func decodeKey(encoded string, size int) ([]byte, error) {
 	return key, nil
 }
 
-func (d *deliveryConfig) open(ctx context.Context, db dispatch.Transactor, observer fcm.Observer) (*dispatch.DeliveryPoller, *fcm.Client, error) {
-	execution, err := dispatch.NewExecution(db, d.execution)
+func (d *deliveryConfig) open(ctx context.Context, db dispatch.Transactor, observer fcm.Observer, lease *deliveryLease) (*dispatch.DeliveryPoller, *fcm.Client, error) {
+	var execution *dispatch.Execution
+	var err error
+	if lease == nil {
+		execution, err = dispatch.NewExecution(db, d.execution)
+	} else {
+		execution, err = dispatch.NewManagedExecution(db, d.execution, lease.generation, lease.instance)
+	}
 	if err != nil {
 		return nil, nil, ErrConfiguration
 	}

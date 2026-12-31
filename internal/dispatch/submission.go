@@ -181,6 +181,9 @@ func (s *Execution) loadSubmission(parent context.Context, r *AttemptReservation
 		if err := s.lockLeaseBase(ctx, q, lease); err != nil {
 			return err
 		}
+		if err := s.lockSendGeneration(ctx, q, lease.applicationID); err != nil {
+			return err
+		}
 		identity, err := q.GetExecutionIntentIdentity(ctx, sqlc.GetExecutionIntentIdentityParams{
 			ApplicationID:  lease.applicationID,
 			NotificationID: lease.notificationID,

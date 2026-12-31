@@ -178,8 +178,10 @@ deny 42501 sql fixture_worker_a -c "$(shared_ack ADMISSION ef)"
 assert_query 4 postgres 'one readiness acknowledgement per runtime component' 'SELECT count(*) FROM application_runtime_acknowledgements'
 prepared="SELECT onboarding_runtime_prepared($app_a_id,1,'$config_a')"
 assert_query t postgres 'all four live approvals make the exact runtime prepared' "$prepared"
+assert_query f fixture_worker_a 'a prepared worker cannot authorize sends' "SELECT lock_delivery_generation($app_a_id,1,'$instance_a')"
+deny 42501 sql fixture_scheduler -c "SELECT lock_delivery_generation($app_a_id,1,'$instance_a')"
 sql postgres -v app="$app_a" -v config="$config_a" -v app_id="$app_a_id" -v commit_activation=false \
-    -v test_cohort=true -f /fixture-sql/fixture-onboarding-first-activation.sql
+    -v test_cohort=true -v delivery_instance="$instance_a" -f /fixture-sql/fixture-onboarding-first-activation.sql
 assert_query f postgres 'different configuration cannot use runtime evidence' "SELECT onboarding_runtime_prepared($app_a_id,1,'$config_b')"
 deny 42501 sql fixture_worker_a -c "$prepared"
 deny 23514 sql postgres -c "UPDATE application_runtime_component_scopes SET policy_sha256=decode(repeat('ab',32),'hex') WHERE component='SERVER'"
@@ -420,6 +422,7 @@ deny P0001 empty_sql < "$deployment_down"
 empty_sql -c 'UPDATE notification_runtime SET deployment_hold=NULL'
 empty_sql < "$deployment_down"
 empty_sql < "$rotation_down"
+empty_sql < db/migrations/000071_delivery_generation_fence.down.sql
 empty_sql < "$rotation_up"
 deny 55000 empty_sql <<'SQL'
 BEGIN;

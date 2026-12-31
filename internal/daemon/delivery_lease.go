@@ -17,11 +17,13 @@ var errDeliveryLease = errors.New("delivery runtime lease unavailable")
 const deliveryLeaseRefresh = 3 * time.Second
 
 type deliveryLease struct {
-	active  bool
-	refresh func(context.Context) (bool, error)
+	active     bool
+	generation int64
+	instance   pgtype.UUID
+	refresh    func(context.Context) (bool, error)
 }
 
-func (c *Configuration) startDeliveryLease(ctx context.Context, pool *pgxpool.Pool) (*deliveryLease, error) {
+func (c *Configuration) prepareDeliveryLease(ctx context.Context, pool *pgxpool.Pool) (*deliveryLease, error) {
 	app := c.delivery.application
 	scope := func(ctx context.Context) (generation int64, active bool, err error) {
 		err = pool.QueryRow(ctx, `SELECT generation,active FROM public.delivery_worker_scope($1)`, app).Scan(&generation, &active)
@@ -36,6 +38,12 @@ func (c *Configuration) startDeliveryLease(ctx context.Context, pool *pgxpool.Po
 			return nil, errDeliveryLease
 		}
 		return nil, nil
+	}
+	var authorized bool
+	err = pool.QueryRow(ctx, `SELECT coalesce(has_function_privilege(
+		to_regprocedure('public.lock_delivery_generation(bigint,bigint,uuid)'), 'EXECUTE'), false)`).Scan(&authorized)
+	if err != nil || !authorized {
+		return nil, errDeliveryLease
 	}
 	instance := pgtype.UUID{Valid: true}
 	if _, err := rand.Read(instance.Bytes[:]); err != nil {
@@ -58,11 +66,7 @@ func (c *Configuration) startDeliveryLease(ctx context.Context, pool *pgxpool.Po
 		}
 		return active, nil
 	}
-	active, err := refresh(ctx)
-	if err != nil {
-		return nil, err
-	}
-	return &deliveryLease{active: active, refresh: refresh}, nil
+	return &deliveryLease{generation: generation, instance: instance, refresh: refresh}, nil
 }
 
 func (l *deliveryLease) run(ctx context.Context, work func(context.Context) error) error {

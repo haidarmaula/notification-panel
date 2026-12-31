@@ -1,6 +1,10 @@
 -- name: LockExecutionApplication :one
 SELECT id,status FROM applications WHERE public_id=sqlc.arg(application_public_id) FOR SHARE;
 
+-- name: LockDeliveryGeneration :one
+SELECT public.lock_delivery_generation(sqlc.arg(application_id)::bigint,
+    sqlc.arg(generation)::bigint,sqlc.arg(instance_id)::uuid)::boolean AS allowed;
+
 -- name: AcquireExecutionLease :one
 UPDATE notifications n SET lease_owner=sqlc.arg(owner),lease_generation=n.lease_generation+1,
     lease_until=clock_timestamp()+make_interval(secs=>sqlc.arg(lease_seconds)::integer)

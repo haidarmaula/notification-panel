@@ -490,6 +490,7 @@ type Querier interface {
 	LockApplicationByPublicID(ctx context.Context, publicID pgtype.UUID) (Application, error)
 	LockApplicationOnboarding(ctx context.Context, applicationID int64) (ApplicationOnboarding, error)
 	LockCampaignAcceptance(ctx context.Context, arg LockCampaignAcceptanceParams) (LockCampaignAcceptanceRow, error)
+	LockDeliveryGeneration(ctx context.Context, arg LockDeliveryGenerationParams) (bool, error)
 	// Per-device operations read campaign state. Hold it stable against updates
 	// while allowing other deliveries in that campaign to perform their checks.
 	LockDeviceExecutionCampaign(ctx context.Context, arg LockDeviceExecutionCampaignParams) (LockDeviceExecutionCampaignRow, error)

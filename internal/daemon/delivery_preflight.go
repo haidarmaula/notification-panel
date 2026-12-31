@@ -173,7 +173,7 @@ func (c *Configuration) checkDeliveryStartup(ctx context.Context) (err error) {
 		return errDatabase
 	}
 	state := observability.New("delivery_recovery", "delivery_updates")
-	_, client, err := c.delivery.open(startup, pool, state.Provider())
+	_, client, err := c.delivery.open(startup, pool, state.Provider(), nil)
 	if err != nil {
 		return ErrConfiguration
 	}
