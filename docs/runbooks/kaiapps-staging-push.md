@@ -57,6 +57,34 @@ Firebase App Check directly to Hello.
    binding with no route decision. The binding route procedure still governs
    held or retired routes. [Binding route cutover](binding-route-cutover.md)
 
+## Prepare an additive server candidate
+
+`deploy/staging/ops_mobile_cutover.py` renders candidate policy files in a
+new private directory. Start with the active protected server and mobile
+policy files. The renderer keeps the Firebase project, Android App Check
+identity, Android routes, and issuer keys. It adds the approved iOS App Check
+identity and FCM route and assigns two unused loopback ports. The output
+`server.sha256` binds both rendered files to the expected SERVER lease.
+
+Validate the server with mutual TLS on the candidate port and confirm its
+lease matches that digest. Before switching the public mobile gateway, the
+release must also verify the approved delivery generation can send through
+both routes. Keep the old backend serving the private gateway and any
+in-flight requests while the public gateway reloads.
+
+The gateway helper checks the current upstream, patches only the loopback
+port on the mounted inode, validates and reloads Nginx, and probes the new
+upstream through a fresh gateway connection. The rollback restores and
+probes the old upstream. The release controller must hold its operations
+lock and supply the readiness and upstream identity probes. The ordinary
+staging release procedure still requires its dispatch hold.
+
+Run the gateway fixture with the pinned staging Nginx image present locally:
+
+```bash
+HELLO_TEST_MOBILE_INGRESS=1 python3 -m unittest discover -s deploy/staging -p ops_mobile_cutover_test.py
+```
+
 ## Acceptance on two physical phones
 
 - Sign in as two distinct eligible accounts and allow notifications. Confirm
