@@ -9,7 +9,23 @@ import subprocess
 import tempfile
 import urllib.error
 import urllib.request
-from cd_protocol import REPOSITORY, checked_run, signed_message, verify_message, checked_schema
+from cd_protocol import (REPOSITORY, MANUAL_STAGING_PURPOSE, MANUAL_STAGING_SCHEMA_VERSION,
+                         checked_run, signed_message, verify_message, checked_schema)
+
+
+def authorization(sha, run_id, run_attempt):
+    migrations=Path(__file__).resolve().parents[2]/'db/migrations'
+    # The online runtime upgrade requires an operator. The automatic receiver
+    # neither fetches this tag namespace nor accepts this signed payload.
+    manual=(migrations/'000074_staging_worker_profile_upgrade.up.sql').is_file()
+    schema=MANUAL_STAGING_SCHEMA_VERSION if manual else int(os.environ['STAGING_SCHEMA_VERSION'])
+    checked_schema(migrations.glob('*.up.sql'),schema,manual=manual)
+    payload={'version':1,'repository':REPOSITORY,'sha':sha,'schema':schema,
+             'ci_run_id':run_id,'ci_run_attempt':run_attempt}
+    if manual:
+        payload.update(version=2,purpose=MANUAL_STAGING_PURPOSE)
+        return 'staging-manual-ready/'+sha,payload,manual
+    return 'staging-ready/'+sha,payload,manual
 
 
 def main():
@@ -28,11 +44,7 @@ def main():
     checked_run(run,jobs,sha)
     if api('git/ref/heads/main')['object']['sha']!=sha:
         print('Newer main commit exists; skipping stale CI completion.');return
-    schema=int(os.environ['STAGING_SCHEMA_VERSION'])
-    if schema<1:raise RuntimeError('Explicit staging schema compatibility is required.')
-    checked_schema(Path('db/migrations').glob('*.up.sql'),schema)
-    payload={'version':1,'repository':REPOSITORY,'sha':sha,'schema':schema,'ci_run_id':run_id,'ci_run_attempt':run['run_attempt']}
-    tag='staging-ready/'+sha
+    tag,payload,manual=authorization(sha,run_id,run['run_attempt'])
     with tempfile.TemporaryDirectory() as directory:
         key=Path(directory)/'signing.pem';key.write_text(os.environ['STAGING_CD_SIGNING_KEY']);key.chmod(0o600)
         public=Path(directory)/'verification.pem'
@@ -46,11 +58,11 @@ def main():
             if existing['object']['type']!='tag':raise RuntimeError('Existing readiness ref is not signed metadata.')
             prior=api('git/tags/'+existing['object']['sha'])
             if prior['object'].get('sha')!=sha or prior['object'].get('type')!='commit':raise RuntimeError('Existing tag target mismatch.')
-            verify_message(prior['message'],public,sha,schema)
+            verify_message(prior['message'],public,sha,payload['schema'],manual=manual)
             print('Valid readiness tag already exists; preserving original authorization.');return
         obj=api('git/tags',{'tag':tag,'message':message,'object':sha,'type':'commit','tagger':{'name':'github-actions[bot]','email':'41898282+github-actions[bot]@users.noreply.github.com','date':datetime.now(timezone.utc).isoformat()}})
         api('git/refs',{'ref':'refs/tags/'+tag,'sha':obj['sha']})
-    print('Published signed staging authorization for '+sha+' from CI run '+str(run_id)+'.')
+    print('Published signed '+('manual staging' if manual else 'staging')+' authorization for '+sha+' from CI run '+str(run_id)+'.')
 
 
 if __name__=='__main__':main()

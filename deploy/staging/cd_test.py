@@ -41,6 +41,22 @@ class CDProtocolTests(unittest.TestCase):
             obj['payload']=base64.b64encode(json.dumps(raw).encode()).decode()
             with self.assertRaises(ValueError):verify_message(json.dumps(obj),d/'trusted.pub',SHA,STAGING_SCHEMA_VERSION+1)
 
+    def test_online_schema_authorization_cannot_trigger_automatic_deployment(self):
+        from cd_publish import authorization
+        tag,payload,manual=authorization(SHA,123,1)
+        self.assertTrue(manual)
+        self.assertEqual(tag,'staging-manual-ready/'+SHA)
+        self.assertEqual(payload['schema'],74)
+        with tempfile.TemporaryDirectory() as directory:
+            private=Path(directory)/'key.pem'
+            public=Path(directory)/'pub.pem'
+            subprocess.run(['openssl','genpkey','-algorithm','ED25519','-out',str(private)],check=True,capture_output=True)
+            subprocess.run(['openssl','pkey','-in',str(private),'-pubout','-out',str(public)],check=True,capture_output=True)
+            message=signed_message(payload,private)
+            self.assertEqual(verify_message(message,public,SHA,74,manual=True),payload)
+            with self.assertRaises(ValueError):verify_message(message,public,SHA,74)
+            with self.assertRaises(ValueError):checked_schema(['000075_next.up.sql'],75,manual=True)
+
 
 
 

@@ -1,5 +1,11 @@
 # Automatic staging CD
 
+Schema 74 uses the manual runtime cutover. After the same Backend CI gates
+pass, the publisher emits `staging-manual-ready/<sha>` with a signed manual
+cutover purpose. The automatic receiver does not fetch that namespace and
+rejects its payload even under an automatic tag. The marker records CI
+authorization for the manual procedure.
+
 Every push to `main` runs the existing **Backend CI** workflow. Deployment is
 eligible only after all seven named jobs succeed: quality, simulated delivery,
 full integration/sealed recovery, six image checks, monitoring/PITR, reachable
